@@ -1084,7 +1084,10 @@ verdict deletereclone $OK
 phase organize
 org_step() {  # org_step <step> <marker> : runs one step, waits for its MCSMOKE line
   adb logcat -c >/dev/null 2>&1 || true
-  timeout 30 adb shell am start -n $HOST/.OrganizeSmokeActivity --es step $1 >/dev/null 2>&1
+  # A unique data uri per start: after `am force-stop` the first step's OrganizeSmokeActivity is the
+  # ROOT of the new task, and a later NEW_TASK start of the same component with an equal intent
+  # filter only brings that task to front (result code 3, no onCreate, no step ran).
+  timeout 30 adb shell am start -n $HOST/.OrganizeSmokeActivity -d "hzorganize://step/$1/$(date +%s%N)" --es step $1 >/dev/null 2>&1
   for i in $(seq 1 40); do
     sleep 3
     timeout 60 adb logcat -d -v threadtime > $OUT/organize-$1-logcat.txt 2>/dev/null || true
