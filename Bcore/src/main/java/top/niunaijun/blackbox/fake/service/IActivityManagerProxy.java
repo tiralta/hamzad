@@ -215,6 +215,10 @@ public class IActivityManagerProxy extends ClassInvocationStub {
 
     private static final ThreadLocal<Boolean> sSameProcessAcquire = new ThreadLocal<>();
 
+    static final top.niunaijun.blackbox.utils.ProviderMissCache PROVIDER_MISSES =
+            new top.niunaijun.blackbox.utils.ProviderMissCache(
+                    top.niunaijun.blackbox.utils.ProviderMissCache.DEFAULT_TTL_MS);
+
     private static IBinder acquireSameProcessProvider(ProviderInfo providerInfo, String auth) {
         if (Boolean.TRUE.equals(sSameProcessAcquire.get())) {
             return null;
@@ -309,6 +313,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     return content;
                 }
 
+                // 0.2.22: a copy provider that just failed to come up (no binder) answers
+                // "not found" at once for a few seconds instead of a full engine round trip and
+                // a new install attempt in the provider's process per lookup (ProviderMissCache).
+                if (PROVIDER_MISSES.isMiss((String) auth, BActivityThread.getUserId(),
+                        android.os.SystemClock.elapsedRealtime())) {
+                    return null;
+                }
                 ProviderInfo openHostProviderInfo = BlackBoxCore.getPackageManager()
                         .resolveContentProvider((String) auth, GET_META_DATA);
                 if (openHostProviderInfo != null
@@ -411,8 +422,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                         args[authIndex] = ProxyManifest.getProxyAuthorities(appConfig.bpid);
                         args[getUserIndex()] = BlackBoxCore.getHostUserId();
                     }
-                    if (providerBinder == null)
+                    if (providerBinder == null) {
+                        if (BActivityThread.getAppPid() != -1) {
+                            PROVIDER_MISSES.recordMiss((String) auth, BActivityThread.getUserId(),
+                                    android.os.SystemClock.elapsedRealtime());
+                        }
                         return null;
+                    }
 
                     content = method.invoke(who, args);
                     Reflector.with(content).field("info").set(providerInfo);
@@ -1192,12 +1208,6 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             String permission = (String) args[0];
             if (permission.equals(Manifest.permission.ACCOUNT_MANAGER)
                     || permission.equals(Manifest.permission.SEND_SMS)) {
-                return PackageManager.PERMISSION_GRANTED;
-            }
-            // 0.2.22: API 33/34 DeviceConfig reads check READ_DEVICE_CONFIG in the copy itself
-            // (GSF GservicesProvider.onCreate); see DeviceConfigAccess / SystemProviderStub.
-            if (top.niunaijun.blackbox.utils.DeviceConfigAccess.grantInCopy(permission,
-                    android.os.Build.VERSION.SDK_INT, BActivityThread.getAppConfig() != null)) {
                 return PackageManager.PERMISSION_GRANTED;
             }
             
