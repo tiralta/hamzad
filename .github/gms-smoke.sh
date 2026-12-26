@@ -425,7 +425,8 @@ soak() {
     res "soak-death $(grep -m1 -E 'Process com\.google\.android\.gms.*has died|Killing [0-9]+:com\.google\.android\.gms|lowmemorykiller.*gms|crashloop|CRASHLOOP' $f | cut -c1-300)"
   fi
   # 0.2.22 diagnostics (never a gate): Gservices provider misses / READ_DEVICE_CONFIG refusals in
-  # the copy (the API 34 Play Store bind ANR came with ~460 misses per Play Store process start),
+  # the copy (the API 34 Play Store bind ANR came with ~460 misses per Play Store process start,
+  # each a full engine round trip; ProviderMissCache now answers repeats at once),
   # and on an ANR the system's dropbox entry, which carries the ANR stack traces (/data/anr is
   # not readable on this image), so the blocked main thread is in the artifacts.
   local gsmiss rdc
