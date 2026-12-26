@@ -1194,6 +1194,12 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     || permission.equals(Manifest.permission.SEND_SMS)) {
                 return PackageManager.PERMISSION_GRANTED;
             }
+            // 0.2.22: API 33/34 DeviceConfig reads check READ_DEVICE_CONFIG in the copy itself
+            // (GSF GservicesProvider.onCreate); see DeviceConfigAccess / SystemProviderStub.
+            if (top.niunaijun.blackbox.utils.DeviceConfigAccess.grantInCopy(permission,
+                    android.os.Build.VERSION.SDK_INT, BActivityThread.getAppConfig() != null)) {
+                return PackageManager.PERMISSION_GRANTED;
+            }
             
             
             if (isAudioPermission(permission)) {

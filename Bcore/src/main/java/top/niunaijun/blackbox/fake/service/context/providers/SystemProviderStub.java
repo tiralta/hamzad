@@ -118,6 +118,17 @@ public class SystemProviderStub extends ClassInvocationStub implements BContentP
                             "settings write refused for the copy, dropped: " + cause);
                     return new Bundle();
                 }
+                // 0.2.22: a DeviceConfig read the Settings provider refuses (API 33/34,
+                // READ_DEVICE_CONFIG) reads as "no flags": null, which NameValueCache turns
+                // into an empty map, so DeviceConfig gives the caller's default. Throwing it
+                // broke GSF's GservicesProvider in every copy (Gservices read storm, Play
+                // Store bind ANR on GMS smoke API 34). See DeviceConfigAccess.
+                if (mSettingsProvider && top.niunaijun.blackbox.utils.DeviceConfigAccess
+                        .answerRefusedReadAsEmpty(args, cause, Build.VERSION.SDK_INT)) {
+                    top.niunaijun.blackbox.utils.Slog.w("SystemProviderStub",
+                            "device config read refused for the copy, no flags: " + cause);
+                    return null;
+                }
                 throw cause;
             }
         }

@@ -424,6 +424,19 @@ soak() {
     res "soak-crash $(grep -A30 -m1 -E 'FATAL EXCEPTION' $own | sed -E 's/^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ +[0-9]+ [A-Z] [^:]+: //' | tr '\n' '|' | cut -c1-1400)"
     res "soak-death $(grep -m1 -E 'Process com\.google\.android\.gms.*has died|Killing [0-9]+:com\.google\.android\.gms|lowmemorykiller.*gms|crashloop|CRASHLOOP' $f | cut -c1-300)"
   fi
+  # 0.2.22 diagnostics (never a gate): Gservices provider misses / READ_DEVICE_CONFIG refusals in
+  # the copy (the API 34 Play Store bind ANR came with ~460 misses per Play Store process start),
+  # and on an ANR the system's dropbox entry, which carries the ANR stack traces (/data/anr is
+  # not readable on this image), so the blocked main thread is in the artifacts.
+  local gsmiss rdc
+  gsmiss=$(grep -c "Failed to find provider info for com.google.android.gsf.gservices" $own)
+  rdc=$(grep -c "requires:android.permission.READ_DEVICE_CONFIG" $own)
+  res "(info) $name gservicesMiss=$gsmiss readDeviceConfigDenied=$rdc"
+  if [ "$anr" != 0 ]; then
+    timeout 90 adb shell dumpsys dropbox --print data_app_anr 2>&1 | head -c 8000000 > $OUT/$name-anr-dropbox.txt || true
+    echo "---- $name: ANR main thread (dropbox data_app_anr)"
+    grep -m3 -A45 '^"main"' $OUT/$name-anr-dropbox.txt | head -150 || true
+  fi
   res "$name soak${secs}s fatal=$fatal anr=$anr doesNotBelong=$dnb deadObject=$dead engineTimeout=$eng hostDeaths=$((deaths+died)) list=$listok/$lists relaunch=$relaunched crashloopBackoffs=$crashloop backoffRefusals=$backoff uidMismatch=$uidmm unknownCallingPkg=$unk serviceCreateFail=$svcfail amSecurityEx=$amsec gmsApiRounds=$rounds gmsApiBad=$badr"
   if [ $ok = 1 ]; then res "$name PASS"; else res "$name FAIL"; RESULT=1; fi
 }
