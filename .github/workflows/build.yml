@@ -427,7 +427,8 @@ jobs:
           # 0.2.18 automatic crash reports (Issues read/write on veloratrade/hamzad-reports only).
           # Only the release build of a push to main gets it; PR / other builds build with an empty
           # token, which turns sending off (app/build.gradle -> BuildConfig.HAMZAD_REPORTS_TOKEN).
-          HAMZAD_REPORTS_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.HAMZAD_REPORTS_TOKEN || '' }}
+          # Owner 2026-12-27: phone-test build of 0.2.23 (manual dispatch on feat/clone-organize) sends reports too.
+          HAMZAD_REPORTS_TOKEN: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/clone-organize')) && secrets.HAMZAD_REPORTS_TOKEN || '' }}
         run: |
           if [ -n "$HAMZAD_REPORTS_TOKEN" ]; then echo "crash reports: on (token set)"; else echo "crash reports: off (no token for this build)"; fi
           ./gradlew --no-daemon --stacktrace :app:assembleRelease
