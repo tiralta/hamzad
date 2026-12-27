@@ -429,6 +429,8 @@ jobs:
           # token, which turns sending off (app/build.gradle -> BuildConfig.HAMZAD_REPORTS_TOKEN).
           # Owner 2026-12-27: phone-test build of 0.2.23 (manual dispatch on feat/clone-organize) sends reports too.
           HAMZAD_REPORTS_TOKEN: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/clone-organize')) && secrets.HAMZAD_REPORTS_TOKEN || '' }}
+          # 0.2.22 rule: the token is compiled in only for the owner's private test build (app/build.gradle).
+          HAMZAD_PRIVATE_TEST: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/clone-organize') && '1' || '' }}
         run: |
           if [ -n "$HAMZAD_REPORTS_TOKEN" ]; then echo "crash reports: on (token set)"; else echo "crash reports: off (no token for this build)"; fi
           ./gradlew --no-daemon --stacktrace :app:assembleRelease
@@ -451,7 +453,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MultiClone-apk
+          # Private test build (token inside, never share/publish) gets its own clearly named artifact.
+          name: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/clone-organize') && 'MultiClone-apk-PRIVATE-TEST-do-not-share' || 'MultiClone-apk' }}
           path: ${{ steps.apk.outputs.path }}
           retention-days: 30
 
