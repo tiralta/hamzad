@@ -71,6 +71,10 @@ final class IoProbe {
         file("MediaStore.pdf", pdfName, pdf, SEEN[0]);
         String apk = safe(() -> media(a, apkName, "application/vnd.android.package-archive", false));
         file("MediaStore.apk", apkName, apk, SEEN[0]);
+        // 0.2.24: a picture saved the way apps "save to gallery" (MediaStore.Images, Pictures/)
+        String imgName = "mcsmoke-img-" + stamp + ".png";
+        String img = safe(() -> image(a, imgName));
+        file("MediaStore.png", imgName, img, SEEN[0]);
         String share = safe(() -> share(a, stamp));
         // file names the smoke looks up in the phone's real /sdcard/Download
         String files = "mcsmoke-dm-" + stamp + ".txt,mcsmoke-http-" + stamp + ".txt,mcsmoke-media-" + stamp
@@ -189,6 +193,34 @@ final class IoProbe {
         } catch (Throwable ignored) {
         }
         return n == data.length ? "OK:" + n : "ERR:read_" + n;
+    }
+
+    /** 1x1 PNG (70 bytes). */
+    static final byte[] PNG = android.util.Base64.decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            android.util.Base64.DEFAULT);
+
+    private static String image(Context c, String name) throws Exception {
+        if (Build.VERSION.SDK_INT < 29) return "SKIP:api";
+        ContentResolver cr = c.getContentResolver();
+        Uri collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MCSmoke");
+        v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri item = cr.insert(collection, v);
+        if (item == null) return "ERR:insert_null";
+        SEEN[0] = item.toString();
+        try (OutputStream os = cr.openOutputStream(item)) {
+            if (os == null) return "ERR:no_stream";
+            os.write(PNG);
+        }
+        ContentValues done = new ContentValues();
+        done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        if (cr.update(item, done, null, null) != 1) return "ERR:unpend";
+        long n = count(cr, item);
+        return n == PNG.length ? "OK:" + n : "ERR:read_" + n;
     }
 
     private static String share(Activity a, String stamp) throws Exception {

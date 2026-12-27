@@ -235,11 +235,15 @@ public class HostIdentityCallerTest {
     // ---- MediaStore: Downloads is the phone's real collection
 
     @Test
-    public void downloadsAreRealOtherCollectionsVirtual() {
+    public void downloadsAndGalleryAreRealOtherCollectionsVirtual() {
         assertTrue(HostIdentity.isRealMediaPath("/external_primary/downloads"));
         assertTrue(HostIdentity.isRealMediaPath("/external_primary/downloads/123"));
         assertTrue(HostIdentity.isRealMediaPath("/external/downloads/7"));
-        assertFalse(HostIdentity.isRealMediaPath("/external_primary/images/media"));
+        // 0.2.24: pictures / videos / audio a copy saves are the phone's (its gallery shows them)
+        assertTrue(HostIdentity.isRealMediaPath("/external_primary/images/media"));
+        assertTrue(HostIdentity.isRealMediaPath("/external/images/media/42"));
+        assertTrue(HostIdentity.isRealMediaPath("/external_primary/video/media"));
+        assertTrue(HostIdentity.isRealMediaPath("/external/audio/media/5"));
         assertFalse(HostIdentity.isRealMediaPath("/external/file"));
         assertFalse(HostIdentity.isRealMediaPath("/downloads"));
         assertFalse(HostIdentity.isRealMediaPath(null));

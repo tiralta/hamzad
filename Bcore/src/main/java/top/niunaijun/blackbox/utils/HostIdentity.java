@@ -711,12 +711,16 @@ public final class HostIdentity {
     /**
      * MediaStore collections that are the phone's real ones inside a copy (0.2.5: the public
      * Download folder is the real one): content://media/<volume>/downloads[/...]. Pure, on the
-     * URI path. Images / video / audio stay in the copy's own gallery.
+     * URI path. 0.2.24 (owner: "it downloads but nothing is in the gallery"): images / video /
+     * audio a copy saves go to the phone's real MediaStore too, so they show in the phone's
+     * gallery (before, they went to the copy's private gallery that no phone app sees).
      */
     public static boolean isRealMediaPath(String path) {
         if (path == null) return false;
         String[] seg = path.startsWith("/") ? path.substring(1).split("/") : path.split("/");
-        return seg.length >= 2 && "downloads".equals(seg[1]);
+        if (seg.length < 2) return false;
+        String c = seg[1];
+        return "downloads".equals(c) || "images".equals(c) || "video".equals(c) || "audio".equals(c);
     }
 
     // ---------------------------------------------------------------- reflection helpers

@@ -913,6 +913,23 @@ for M in DownloadManager HttpURLConnection MediaStore.txt MediaStore.pdf MediaSt
     IO_OK=0
   fi
 done
+# 0.2.24 (gate): a picture the copy saves with MediaStore.Images (Pictures/MCSmoke) must be a real
+# file in the phone's /sdcard/Pictures and a row in the phone's real MediaStore (what the gallery
+# lists). Before 0.2.24 it went to the copy's private gallery: "downloads but nothing in the gallery".
+IL=$(grep -oE "MCSMOKE.*IOFILE m=MediaStore.png .*" $OUT/io-logcat.txt | tail -1 | sed 's/^.*IOFILE //')
+IFN=$(echo "$IL" | grep -oE " name=[^ ]+" | cut -d= -f2)
+ICR=$(echo "$IL" | grep -oE " res=[^ ]+" | cut -d= -f2-)
+IGOT=""; IROW=""
+if [ -n "$IFN" ]; then
+  IGOT=$(timeout 30 adb shell ls -l /sdcard/Pictures/MCSmoke/ 2>&1 | tr -d '\r' | awk -v n="$IFN" '$NF==n {print $5; exit}')
+  IROW=$(timeout 30 adb shell "content query --uri content://media/external/images/media --projection _display_name:_size --where \"_display_name='$IFN'\"" 2>&1 | tr -d '\r' | grep -c "$IFN" || true)
+fi
+if [ -n "$IFN" ] && [ "$IGOT" = "70" ] && [ "${IROW:-0}" -ge 1 ]; then
+  res "io gallery PASS path=/sdcard/Pictures/MCSmoke/$IFN bytes=$IGOT mediastoreRows=$IROW (copy: res=$ICR)"
+else
+  res "io gallery FAIL path=/sdcard/Pictures/MCSmoke/${IFN:-?} bytes=${IGOT:-missing} mediastoreRows=${IROW:-0} (copy: res=${ICR:-none})"
+  IO_OK=0
+fi
 verdict io $IO_OK
 
 # ---- copiesgrid (0.2.16, gate): «کلون‌های من» with more than 10 copies. 0.2.15 showed the right
