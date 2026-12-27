@@ -622,6 +622,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             // Wrapping our list in the old type throws ClassCastException, so fall back to the
             // real call when the running OS expects another type.
             if (!ParceledListSliceCompat.isReturnParceledListSlice(method)) {
+                // 0.2.24 (NewBlackbox PR #66): PackageInfoList is built around the copy's own list,
+                // so a copy sees its virtual apps, not the phone's whole list; else the real call.
+                try {
+                    int f = MethodParameterUtils.toInt(args[0]);
+                    Object list = ParceledListSliceCompat.createPackageInfoList(
+                            BlackBoxCore.getBPackageManager().getInstalledPackages(f, BlackBoxCore.getUserId()), method);
+                    if (list != null) return list;
+                } catch (Throwable ignored) {
+                }
                 return method.invoke(who, args);
             }
             int flags = MethodParameterUtils.toInt(args[0]);

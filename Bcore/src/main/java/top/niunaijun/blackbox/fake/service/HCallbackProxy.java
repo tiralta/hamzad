@@ -194,6 +194,12 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
             int taskId = BRIActivityManager.get(BRActivityManagerNative.get().getDefault()).getTaskForActivity(token, false);
             BlackBoxCore.getBActivityManager().onActivityCreated(taskId, token, stubRecord.mActivityRecord);
 
+            // 0.2.24 (NewBlackbox PR #66): Android 15+ NPEs in Activity.attach when the launch
+            // intent has no component; give it the activity being started.
+            if (stubRecord.mTarget != null && stubRecord.mTarget.getComponent() == null && activityInfo != null) {
+                stubRecord.mTarget.setComponent(new ComponentName(activityInfo.packageName, activityInfo.name));
+            }
+
             if(BuildCompat.isTiramisu()){
                 LaunchActivityItemContext launchActivityItemContext = BRLaunchActivityItem.get(r);
                 launchActivityItemContext._set_mIntent(stubRecord.mTarget);
