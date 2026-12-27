@@ -1,42 +1,13 @@
 package top.niunaijun.blackbox.fake.service;
 
-import android.content.Context;
-import android.os.IBinder;
-
-import black.android.os.BRServiceManager;
-import black.android.view.BRIGraphicsStatsStub;
-import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
-import top.niunaijun.blackbox.fake.service.base.PkgMethodProxy;
-
-
-public class IFingerprintManagerProxy extends BinderInvocationStub {
+/**
+ * Fingerprint service (Android 6+). 0.2.24: getWho used the GraphicsStats stub on the fingerprint
+ * binder (wrong interface), and only a few methods named the host package. Now the real
+ * IFingerprintService stub is used and every call that names the copy's own package reports the
+ * host's (same rule as the other own-package services).
+ */
+public class IFingerprintManagerProxy extends OwnPackageServiceProxy {
     public IFingerprintManagerProxy() {
-        super(BRServiceManager.get().getService(Context.FINGERPRINT_SERVICE));
-    }
-
-    @Override
-    protected Object getWho() {
-        return BRIGraphicsStatsStub.get().asInterface(BRServiceManager.get().getService(Context.FINGERPRINT_SERVICE));
-    }
-
-    @Override
-    protected void inject(Object baseInvocation, Object proxyInvocation) {
-        replaceSystemService(Context.FINGERPRINT_SERVICE);
-    }
-
-    @Override
-    public boolean isBadEnv() {
-        return false;
-    }
-
-    @Override
-    protected void onBindMethod() {
-        super.onBindMethod();
-        addMethodHook(new PkgMethodProxy("isHardwareDetected"));
-        addMethodHook(new PkgMethodProxy("hasEnrolledFingerprints"));
-        addMethodHook(new PkgMethodProxy("authenticate"));
-        addMethodHook(new PkgMethodProxy("cancelAuthentication"));
-        addMethodHook(new PkgMethodProxy("getEnrolledFingerprints"));
-        addMethodHook(new PkgMethodProxy("getAuthenticatorId"));
+        super("fingerprint", "android.hardware.fingerprint.IFingerprintService$Stub");
     }
 }

@@ -222,6 +222,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
+    <!-- 0.2.24: copies that lock with biometrics (BiometricPrompt) run under the host uid. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     
 

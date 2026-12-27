@@ -260,6 +260,11 @@ public class HookManager {
                 addInjector(new IFingerprintManagerProxy());
                 addInjector(new IGraphicsStatsProxy());
             }
+
+            // 0.2.24: biometric prompt / canAuthenticate (IAuthService, Android 10+) name the copy's package.
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                addInjector(new top.niunaijun.blackbox.fake.service.IAuthServiceProxy());
+            }
             
             if (BuildCompat.isL()) {
                 addInjector(new IJobServiceProxy());
