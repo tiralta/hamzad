@@ -185,6 +185,12 @@ public class ActivityManagerCommonProxy {
                     // detecting the host Samsung Account package when fallback is disabled (see
                     // IPackageManagerProxy), so this request is never attempted.
 
+                    // 0.2.24: before leaving Hamzad, a web link (or a browser's redirect back to an
+                    // app scheme) opens in an app cloned in another Hamzad space, e.g. a cloned Chrome.
+                    if (startInOtherCloneSpace(intent)) {
+                        return 0;
+                    }
+
                     // 0.2.5: the intent leaves the copy; its content URIs must be readable there.
                     int converted = top.niunaijun.blackbox.utils.OutgoingUris.rewrite(intent);
                     if (converted > 0) {
@@ -629,6 +635,62 @@ public class ActivityManagerCommonProxy {
                 return false;
             }
             return value.regionMatches(true, 0, prefix, 0, prefix.length());
+        }
+
+        /**
+         * 0.2.24: each Hamzad copy lives in its own space, so a browser cloned in Hamzad is not
+         * found by the copy's own lookup and links went to the phone's browser. Looks for a
+         * handler in the other Hamzad spaces for: VIEW of an http(s) link, or a BROWSABLE VIEW of
+         * another scheme (a sign-in page sending the user back to the app). True when started.
+         */
+        private boolean startInOtherCloneSpace(Intent intent) {
+            try {
+                if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) {
+                    return false;
+                }
+                boolean web = isBrowsableUri(intent.getData());
+                boolean redirect = !web && intent.hasCategory(Intent.CATEGORY_BROWSABLE)
+                        && !TextUtils.isEmpty(intent.getData().getScheme())
+                        && !"content".equalsIgnoreCase(intent.getData().getScheme())
+                        && !"file".equalsIgnoreCase(intent.getData().getScheme());
+                if (!web && !redirect) {
+                    return false;
+                }
+                int self = BActivityThread.getUserId();
+                String host = BlackBoxCore.getHostPkg();
+                java.util.List<top.niunaijun.blackbox.core.system.user.BUserInfo> users =
+                        top.niunaijun.blackbox.fake.frameworks.BUserManager.get().getUsers();
+                if (users == null) {
+                    return false;
+                }
+                for (int pass = 0; pass < 2; pass++) {
+                    for (top.niunaijun.blackbox.core.system.user.BUserInfo u : users) {
+                        if (u == null || u.id == self) continue;
+                        Intent probe = new Intent(intent);
+                        probe.setComponent(null);
+                        // pass 0 keeps a package the app asked for (Custom Tabs names one); pass 1 any browser
+                        if (pass == 1) {
+                            if (intent.getPackage() == null) continue;
+                            probe.setPackage(null);
+                        }
+                        java.util.List<ResolveInfo> found = BlackBoxCore.getBPackageManager()
+                                .queryIntentActivities(probe, GET_META_DATA, probe.resolveType(BActivityThread.getApplication()), u.id);
+                        if (found == null) continue;
+                        for (ResolveInfo ri : found) {
+                            if (ri == null || ri.activityInfo == null || host.equals(ri.activityInfo.packageName)) continue;
+                            probe.setComponent(new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name));
+                            probe.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            Slog.d(TAG, "MultiCloneLink opened in space " + u.id + " by " + ri.activityInfo.packageName
+                                    + ": " + sanitizeUriForLog(intent.getData()));
+                            BlackBoxCore.getBActivityManager().startActivity(probe, u.id);
+                            return true;
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                Slog.w(TAG, "MultiCloneLink lookup failed; using the phone", t);
+            }
+            return false;
         }
 
         private boolean isBrowsableUri(Uri uri) {
