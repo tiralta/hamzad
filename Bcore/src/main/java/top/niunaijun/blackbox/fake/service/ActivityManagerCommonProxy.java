@@ -68,6 +68,11 @@ public class ActivityManagerCommonProxy {
             Intent intent = getIntent(args);
             Slog.d(TAG, "Hook in : " + intent);
             assert intent != null;
+            if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) {
+                android.util.Log.i("MultiCloneLink", "VIEW in space " + BActivityThread.getUserId()
+                        + " scheme=" + intent.getData().getScheme() + " pkg=" + intent.getPackage()
+                        + " cmp=" + intent.getComponent());
+            }
             
             
             if (intent.getParcelableExtra("_B_|_target_") != null) {
@@ -141,6 +146,9 @@ public class ActivityManagerCommonProxy {
                 if (candidates != null && !candidates.isEmpty()) {
                     resolveInfo = candidates.get(0);
                 }
+            }
+            if (Intent.ACTION_VIEW.equals(intent.getAction()) && resolveInfo != null && resolveInfo.activityInfo != null) {
+                android.util.Log.i("MultiCloneLink", "VIEW resolved in own space to " + resolveInfo.activityInfo.packageName);
             }
             if (resolveInfo == null) {
                 String origPackage = intent.getPackage();
@@ -656,10 +664,14 @@ public class ActivityManagerCommonProxy {
                 if (!web && !redirect) {
                     return false;
                 }
+                android.util.Log.i("MultiCloneLink", "link leaves space " + BActivityThread.getUserId()
+                        + " pkg=" + intent.getPackage() + " scheme=" + intent.getData().getScheme()
+                        + " browsable=" + intent.hasCategory(Intent.CATEGORY_BROWSABLE));
                 int self = BActivityThread.getUserId();
                 String host = BlackBoxCore.getHostPkg();
                 java.util.List<top.niunaijun.blackbox.core.system.user.BUserInfo> users =
                         top.niunaijun.blackbox.fake.frameworks.BUserManager.get().getUsers();
+                android.util.Log.i("MultiCloneLink", "spaces=" + (users == null ? "null" : String.valueOf(users.size())));
                 if (users == null) {
                     return false;
                 }
@@ -675,12 +687,14 @@ public class ActivityManagerCommonProxy {
                         }
                         java.util.List<ResolveInfo> found = BlackBoxCore.getBPackageManager()
                                 .queryIntentActivities(probe, GET_META_DATA, probe.resolveType(BActivityThread.getApplication()), u.id);
+                        android.util.Log.i("MultiCloneLink", "space " + u.id + " pass " + pass + " handlers="
+                                + (found == null ? "null" : String.valueOf(found.size())));
                         if (found == null) continue;
                         for (ResolveInfo ri : found) {
                             if (ri == null || ri.activityInfo == null || host.equals(ri.activityInfo.packageName)) continue;
                             probe.setComponent(new ComponentName(ri.activityInfo.packageName, ri.activityInfo.name));
                             probe.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            Slog.d(TAG, "MultiCloneLink opened in space " + u.id + " by " + ri.activityInfo.packageName
+                            android.util.Log.i("MultiCloneLink", "opened in space " + u.id + " by " + ri.activityInfo.packageName
                                     + ": " + sanitizeUriForLog(intent.getData()));
                             BlackBoxCore.getBActivityManager().startActivity(probe, u.id);
                             return true;
@@ -688,7 +702,7 @@ public class ActivityManagerCommonProxy {
                     }
                 }
             } catch (Throwable t) {
-                Slog.w(TAG, "MultiCloneLink lookup failed; using the phone", t);
+                android.util.Log.w("MultiCloneLink", "lookup failed; using the phone", t);
             }
             return false;
         }
