@@ -53,24 +53,49 @@ public final class VpnOnly {
 
     /** True when a VPN network that applies to Hamzad is connected right now. */
     public static boolean vpnConnected(Context context) {
+        return vpnNetwork(context) != null;
+    }
+
+    /** The connected VPN network that applies to Hamzad, or null. */
+    public static Network vpnNetwork(Context context) {
         try {
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
-            if (cm == null) return false;
+            if (cm == null) return null;
             for (Network n : cm.getAllNetworks()) {
                 NetworkCapabilities c = cm.getNetworkCapabilities(n);
-                if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return true;
+                if (c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return n;
             }
         } catch (Throwable t) {
             Slog.w(TAG, "vpn check failed: " + t);
         }
-        return false;
+        return null;
+    }
+
+    /**
+     * 0.2.28 leak guard: while the switch is on, the copy's process is bound to the VPN network
+     * itself. Traffic the VPN does not carry (IPv6 on an IPv4-only tunnel, DNS, a route the VPN
+     * leaves out) then fails instead of leaving on the phone's own connection with the real IP.
+     * Without a VPN the binding is cleared and the native guard refuses internet connects.
+     */
+    private static boolean bindTo(Context host, Network vpn) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) host.getSystemService(Context.CONNECTIVITY_SERVICE);
+            boolean ok = cm.bindProcessToNetwork(vpn);
+            Slog.i(TAG, "bound to " + (vpn == null ? "none" : "vpn " + vpn) + " ok=" + ok);
+            return vpn == null || ok;
+        } catch (Throwable t) {
+            Slog.w(TAG, "bind failed: " + t);
+            return vpn == null;
+        }
     }
 
     /** Called in a copy's process at start; does nothing when the switch is off for this copy. */
     public static void startInCopy(int slot, String pkg) {
         if (pkg == null || !isOn(slot, pkg)) return;
         Context host = BlackBoxCore.getContext();
-        sVpnUp = vpnConnected(host);
+        Network vpn = vpnNetwork(host);
+        // Internet only when the process is really bound to the VPN (no leak around it).
+        sVpnUp = vpn != null && bindTo(host, vpn);
         try {
             NativeCore.setNetGuard(true, sVpnUp);
         } catch (Throwable t) {
@@ -94,17 +119,29 @@ public final class VpnOnly {
                 public void onLost(Network network) {
                     update(host);
                 }
+
+                @Override
+                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
+                    update(host);
+                }
             });
         } catch (Throwable t) {
             Slog.w(TAG, "vpn watch failed: " + t);
         }
     }
 
-    private static void update(Context host) {
-        boolean up = vpnConnected(host);
-        if (up == sVpnUp) return;
-        sVpnUp = up;
-        NativeCore.setNetGuard(true, up);
-        Slog.i(TAG, "vpn=" + up);
+    private static synchronized void update(Context host) {
+        Network vpn = vpnNetwork(host);
+        if (vpn == null) {
+            // Block first, then drop the binding, so nothing slips out in between.
+            sVpnUp = false;
+            NativeCore.setNetGuard(true, false);
+            bindTo(host, null);
+        } else {
+            boolean up = bindTo(host, vpn);
+            sVpnUp = up;
+            NativeCore.setNetGuard(true, up);
+        }
+        Slog.i(TAG, "vpn=" + sVpnUp);
     }
 }
