@@ -40,13 +40,17 @@ private fun HzScreen.loadCopies(onOk: (List<CloneInfo>) -> Unit) {
 /** «مشاهده همه» / «کلون‌های من»: every copy, same cards as the home grid. */
 class CopiesActivity : HzScreen() {
     override val titleRes = R.string.copies_title
-    private val adapter by lazy { CloneCardAdapter(this, changed = { content.removeAllViews(); build() }) }
+    // 0.2.29: the same grid as the home screen — long-press + drag to move a copy, drop on
+    // another to make a folder, ⋮ / tap «مدیریت» to manage; one shared layout with home.
+    private val adapter by lazy { HomeGridAdapter(this, changed = { content.removeAllViews(); build() }) }
+    private var scroller: androidx.core.widget.NestedScrollView? = null
 
     // 0.2.16: the grid below is a wrap_content RecyclerView, as on the home screen; under the
     // default ScrollView it stopped after one screen of cards (~10 with more copies listed).
     // NestedScrollView, like the home screen, lets it lay out every card.
     override fun scrollContainer(): android.widget.FrameLayout =
         androidx.core.widget.NestedScrollView(this).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
+            .also { scroller = it }
 
     override fun build() {
         loadCopies { clones ->
@@ -74,7 +78,8 @@ class CopiesActivity : HzScreen() {
                 overScrollMode = View.OVER_SCROLL_NEVER
             }
             rv.adapter = adapter
-            adapter.submit(shown)
+            HomeDrag(adapter, scroller).attach(rv)
+            adapter.submit(CloneLook.ordered(shown))
             content.addView(rv, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
     }
