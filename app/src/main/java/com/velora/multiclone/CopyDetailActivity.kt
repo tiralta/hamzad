@@ -160,21 +160,55 @@ class CopyDetailActivity : AppCompatActivity() {
         binding = false
     }
 
-    /** «فقط با VPN» (0.2.28): saved at once; a running copy is stopped so its next start uses it. */
+    /**
+     * «فقط با VPN» (0.2.28/0.2.29): turning it on asks which exit IPs are allowed (prefilled with
+     * the IP the internet sees right now; empty = any VPN). Saved at once; a running copy is
+     * stopped so its next start uses it.
+     */
     private fun onVpnOnly(pkg: String, slot: Int, on: Boolean) {
+        if (!on) { saveVpnOnly(pkg, slot, false, null); return }
+        val view = layoutInflater.inflate(R.layout.dialog_rename, null)
+        val layout = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.name_layout)
+        val input = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.name)
+        layout.hint = getString(R.string.vpn_only_ip_label)
+        layout.helperText = getString(R.string.vpn_only_ip_hint)
+        input.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        input.filters = arrayOf(android.text.InputFilter.LengthFilter(300))
+        input.setText(top.niunaijun.blackbox.core.VpnOnly.allowedText(slot, pkg))
+        if (input.text.isNullOrEmpty()) {
+            Thread {
+                val ip = runCatching { top.niunaijun.blackbox.core.VpnOnly.exitIp(null) }.getOrNull()
+                if (ip != null) runOnUiThread { if (input.text.isNullOrEmpty()) input.setText(ip) }
+            }.start()
+        }
+        var saved = false
+        AlertDialog.Builder(this)
+            .setTitle(R.string.detail_vpn_only)
+            .setView(view)
+            .setPositiveButton(R.string.rename_save) { _, _ ->
+                saved = true
+                saveVpnOnly(pkg, slot, true, input.text?.toString()?.trim().orEmpty())
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { if (!saved) bindSwitches() }
+            .show()
+    }
+
+    private fun saveVpnOnly(pkg: String, slot: Int, on: Boolean, ips: String?) {
         val label = clone?.displayName ?: pkg
         val c = clone
         val app = applicationContext
         Engine.run({
-            top.niunaijun.blackbox.core.VpnOnly.setOn(slot, pkg, on)
+            top.niunaijun.blackbox.core.VpnOnly.setOn(slot, pkg, on, ips)
             if (c != null && CloneStatus.running(c)) Engine.stop(c)
         }) { result ->
-            Toast.makeText(
-                app,
-                if (result.isSuccess) getString(if (on) R.string.vpn_only_on else R.string.vpn_only_off, label)
-                else getString(R.string.vpn_only_failed),
-                Toast.LENGTH_LONG,
-            ).show()
+            val msg = when {
+                result.isFailure -> getString(R.string.vpn_only_failed)
+                !on -> getString(R.string.vpn_only_off, label)
+                ips.isNullOrEmpty() -> getString(R.string.vpn_only_on, label)
+                else -> getString(R.string.vpn_only_on_ip, label, ips)
+            }
+            Toast.makeText(app, msg, Toast.LENGTH_LONG).show()
             bindSwitches()
         }
     }

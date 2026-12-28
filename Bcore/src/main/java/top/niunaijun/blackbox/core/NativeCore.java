@@ -33,6 +33,9 @@ public class NativeCore {
     /** 0.2.28 «فقط با VPN»: native guard of internet connects in a copy's process. */
     public static native void setNetGuard(boolean enabled, boolean vpnUp);
 
+    /** 0.2.29: the calling thread passes the guard (Hamzad's own exit-IP check only). */
+    public static native void setNetGuardBypass(boolean on);
+
     public static native void addIORule(String targetPath, String relocatePath);
 
     public static native void hideXposed();

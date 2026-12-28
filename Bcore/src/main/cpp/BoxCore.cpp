@@ -184,9 +184,11 @@ void setDeviceSpoof(JNIEnv *env, jclass clazz,
 }
 
 void setNetGuard(JNIEnv *env, jclass clazz, jboolean enabled, jboolean vpnUp);
+void setNetGuardBypass(JNIEnv *env, jclass clazz, jboolean on);
 
 static JNINativeMethod gMethods[] = {
         {"setNetGuard", "(ZZ)V",                               (void *) setNetGuard},
+        {"setNetGuardBypass", "(Z)V",                          (void *) setNetGuardBypass},
         {"disableHiddenApi", "()Z",                               (void *) disableHiddenApi},
         {"disableResourceLoading", "()Z",                         (void *) disableResourceLoading},
         {"enableChromiumLinkerReservationCompatibility", "(Ljava/lang/String;)V", (void *) enableChromiumLinkerReservationCompatibility},

@@ -15,6 +15,7 @@
 static std::atomic<bool> g_enabled(false);
 static std::atomic<bool> g_vpnUp(true);
 static std::atomic<bool> g_installed(false);
+static thread_local bool t_bypass = false;   // the exit-IP check thread only
 
 static int (*orig_connect)(int, const struct sockaddr *, socklen_t) = nullptr;
 static ssize_t (*orig_sendto)(int, const void *, size_t, int, const struct sockaddr *, socklen_t) = nullptr;
@@ -35,7 +36,7 @@ static bool isLoopback(const struct sockaddr *addr) {
 }
 
 static bool blocked(const struct sockaddr *addr, socklen_t len) {
-    if (!g_enabled.load() || g_vpnUp.load() || addr == nullptr || len < sizeof(sa_family_t)) return false;
+    if (t_bypass || !g_enabled.load() || g_vpnUp.load() || addr == nullptr || len < sizeof(sa_family_t)) return false;
     if (addr->sa_family != AF_INET && addr->sa_family != AF_INET6) return false;
     return !isLoopback(addr);
 }
@@ -77,4 +78,8 @@ void setNetGuard(JNIEnv *env, jclass clazz, jboolean enabled, jboolean vpnUp) {
     if (enabled == JNI_TRUE) install();
     // Only block once every hook is in place, so a half-installed guard never leaks or breaks.
     g_enabled.store(enabled == JNI_TRUE && orig_connect != nullptr && orig_sendto != nullptr && orig_sendmsg != nullptr);
+}
+
+void setNetGuardBypass(JNIEnv *env, jclass clazz, jboolean on) {
+    t_bypass = on == JNI_TRUE;
 }

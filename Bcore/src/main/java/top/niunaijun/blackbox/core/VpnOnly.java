@@ -6,8 +6,19 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
 
+import android.os.Handler;
+import android.os.HandlerThread;
+
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.core.env.BEnvironment;
@@ -41,14 +52,88 @@ public final class VpnOnly {
     }
 
     public static void setOn(int slot, String pkg, boolean on) throws IOException {
+        setOn(slot, pkg, on, null);
+    }
+
+    /**
+     * 0.2.29: {@code ips} = the exit IPs the user allows (comma or space separated; a trailing
+     * "*" or a shorter prefix like "185.12." matches a range). Empty = any VPN.
+     */
+    public static void setOn(int slot, String pkg, boolean on, String ips) throws IOException {
         File f = flag(slot, pkg);
         if (on) {
             File p = f.getParentFile();
             if (p != null && !p.isDirectory() && !p.mkdirs()) throw new IOException("mkdirs " + p);
-            if (!f.isFile() && !f.createNewFile()) throw new IOException("create " + f);
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write((ips == null ? "" : ips.trim()).getBytes(StandardCharsets.UTF_8));
+            }
         } else if (f.exists() && !f.delete()) {
             throw new IOException("delete " + f);
         }
+    }
+
+    /** The allowed exit IPs as the user typed them ("" = any VPN). */
+    public static String allowedText(int slot, String pkg) {
+        File f = flag(slot, pkg);
+        if (!f.isFile()) return "";
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new java.io.FileInputStream(f), StandardCharsets.UTF_8))) {
+            StringBuilder b = new StringBuilder();
+            String line;
+            while ((line = r.readLine()) != null) b.append(line).append(' ');
+            return b.toString().trim();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    static List<String> parse(String text) {
+        List<String> out = new ArrayList<>();
+        if (text == null) return out;
+        for (String part : text.split("[,\\s]+")) {
+            String p = part.trim();
+            if (p.endsWith("*")) p = p.substring(0, p.length() - 1);
+            if (!p.isEmpty()) out.add(p.toLowerCase());
+        }
+        return out;
+    }
+
+    static boolean matches(String ip, List<String> allowed) {
+        if (ip == null) return false;
+        String v = ip.trim().toLowerCase();
+        for (String a : allowed) {
+            if (v.equals(a)) return true;
+            if ((a.endsWith(".") || a.endsWith(":")) && v.startsWith(a)) return true;
+        }
+        return false;
+    }
+
+    private static final String[] IP_ECHO = {
+            "https://api.ipify.org", "https://icanhazip.com", "https://ifconfig.me/ip"};
+
+    /**
+     * The public IP the internet sees, asked over {@code network} (null = the default network).
+     * In a copy's process the caller must have the native guard bypass on for its thread.
+     */
+    public static String exitIp(Network network) {
+        for (String u : IP_ECHO) {
+            HttpURLConnection c = null;
+            try {
+                URL url = new URL(u);
+                c = (HttpURLConnection) (network != null ? network.openConnection(url) : url.openConnection());
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setUseCaches(false);
+                if (c.getResponseCode() != 200) continue;
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line = r.readLine();
+                    if (line != null && line.trim().matches("[0-9a-fA-F:.]{3,45}")) return line.trim();
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+        return null;
     }
 
     /** True when a VPN network that applies to Hamzad is connected right now. */
@@ -89,20 +174,33 @@ public final class VpnOnly {
         }
     }
 
+    private static volatile List<String> sAllowed = new ArrayList<>();
+    private static Handler sHandler;
+    private static final long RECHECK_MS = 60_000L;
+
     /** Called in a copy's process at start; does nothing when the switch is off for this copy. */
     public static void startInCopy(int slot, String pkg) {
         if (pkg == null || !isOn(slot, pkg)) return;
-        Context host = BlackBoxCore.getContext();
-        Network vpn = vpnNetwork(host);
-        // Internet only when the process is really bound to the VPN (no leak around it).
-        sVpnUp = vpn != null && bindTo(host, vpn);
+        final Context host = BlackBoxCore.getContext();
+        sAllowed = parse(allowedText(slot, pkg));
+        sVpnUp = false;
         try {
-            NativeCore.setNetGuard(true, sVpnUp);
+            NativeCore.setNetGuard(true, false);   // closed until the first check passes
         } catch (Throwable t) {
             Slog.w(TAG, "native guard unavailable: " + t);
             return;
         }
-        Slog.i(TAG, "on for " + pkg + "@" + slot + ", vpn=" + sVpnUp);
+        HandlerThread ht = new HandlerThread("hamzad-vpnonly");
+        ht.start();
+        sHandler = new Handler(ht.getLooper());
+        sHandler.post(() -> {
+            try {
+                NativeCore.setNetGuardBypass(true);   // this thread only: the exit-IP check
+            } catch (Throwable ignored) {
+            }
+            update(host);
+        });
+        Slog.i(TAG, "on for " + pkg + "@" + slot + ", allowed=" + sAllowed);
         try {
             ConnectivityManager cm = (ConnectivityManager) host.getSystemService(Context.CONNECTIVITY_SERVICE);
             NetworkRequest req = new NetworkRequest.Builder()
@@ -112,22 +210,32 @@ public final class VpnOnly {
             cm.registerNetworkCallback(req, new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    update(host);
+                    schedule(host, 0);
                 }
 
                 @Override
                 public void onLost(Network network) {
-                    update(host);
+                    schedule(host, 0);
                 }
 
                 @Override
-                public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) {
-                    update(host);
+                public void onLinkPropertiesChanged(Network network, android.net.LinkProperties lp) {
+                    schedule(host, 0);
                 }
-            });
+            }, sHandler);
         } catch (Throwable t) {
             Slog.w(TAG, "vpn watch failed: " + t);
         }
+        if (!sAllowed.isEmpty()) schedule(host, RECHECK_MS);
+    }
+
+    private static void schedule(Context host, long delay) {
+        Handler h = sHandler;
+        if (h == null) return;
+        h.postDelayed(() -> {
+            update(host);
+            if (delay > 0 && !sAllowed.isEmpty()) schedule(host, RECHECK_MS);
+        }, delay);
     }
 
     private static synchronized void update(Context host) {
@@ -139,6 +247,12 @@ public final class VpnOnly {
             bindTo(host, null);
         } else {
             boolean up = bindTo(host, vpn);
+            if (up && !sAllowed.isEmpty()) {
+                // 0.2.29: a VPN alone is not enough; the exit IP must be one the user allowed.
+                String ip = exitIp(vpn);
+                up = matches(ip, sAllowed);
+                Slog.i(TAG, "exit ip " + (ip == null ? "unknown" : ip) + " allowed=" + up);
+            }
             sVpnUp = up;
             NativeCore.setNetGuard(true, up);
         }
