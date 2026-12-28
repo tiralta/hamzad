@@ -746,6 +746,8 @@ verdict provider $OK
 # restored copy must decrypt the value (ksDec=ok) and find every key again (reuse:ok).
 fr_step() { # fr_step <tag> <am args...> : FullRestoreSmokeActivity, waits for the probe or an error
   local tag=$1; shift
+  # CI flake (API 35, after the GMS copy phases): adbd can drop for a while; wait for it first.
+  timeout 150 adb wait-for-device >/dev/null 2>&1 || true
   adb logcat -c
   timeout 30 adb shell am start -n $HOST/.FullRestoreSmokeActivity --es pkg $PKG "$@" >/dev/null 2>&1
   for i in $(seq 1 48); do
@@ -761,6 +763,12 @@ fr_step() { # fr_step <tag> <am args...> : FullRestoreSmokeActivity, waits for t
 phase "fullrestore (info)"
 fr_step frprep --es step prepare
 FR_SLOT=$(grep -oE "FRSMOKE PREPARED slot=[0-9]+" $OUT/frprep-logcat.txt | grep -oE "[0-9]+$" | head -1)
+if [ -z "${FR_SLOT:-}" ]; then
+  echo "fullrestore: prepare gave no slot (adb drop?); retrying once"
+  sleep 20
+  fr_step frprep --es step prepare
+  FR_SLOT=$(grep -oE "FRSMOKE PREPARED slot=[0-9]+" $OUT/frprep-logcat.txt | grep -oE "[0-9]+$" | head -1)
+fi
 res "fullrestore (info) prepared slot=${FR_SLOT:-none} runs=$(probe_field frprep runs) ks=$(probe_field frprep ks) ksDec=$(probe_field frprep ksDec) ksx=$(probe_field frprep ksx) software-keys=$(grep -c 'in software' $OUT/frprep-logcat.txt)"
 if [ -n "${FR_SLOT:-}" ]; then
   fr_step frrestore --es step restore --ei slot $FR_SLOT
