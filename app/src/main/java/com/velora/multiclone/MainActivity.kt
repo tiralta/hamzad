@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -122,6 +123,20 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.crown).background = GoldRingDrawable(ringDp = 2f)
         findViewById<View>(R.id.see_all_circle).background = GoldRingDrawable(ringDp = 1.5f)
         findViewById<View>(R.id.bottom_nav).background = NavBarDrawable()
+        // 0.2.30: keep the bar above the system navigation bar / gesture line, and mark «خانه» (the current place) in gold
+        val nav = findViewById<View>(R.id.bottom_nav)
+        val navBaseH = HzGold.dp(84f).toInt()
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
+            val bottom = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()).bottom
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)
+            v.layoutParams = v.layoutParams.apply { height = navBaseH + bottom }
+            insets
+        }
+        androidx.core.view.ViewCompat.requestApplyInsets(nav)
+        ((findViewById<View>(R.id.nav_home) as ViewGroup).getChildAt(0) as ViewGroup).let { cell ->
+            (cell.getChildAt(0) as ImageView).setColorFilter(HzGold.LIGHT)
+            (cell.getChildAt(1) as TextView).setTextColor(HzGold.LIGHT)
+        }
         findViewById<View>(R.id.list_retry).background = GoldPillDrawable()
         findViewById<View>(R.id.my_copies_line).background = GradientDrawable(
             GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(HzGold.LIGHT, HzGold.DEEP, Color.TRANSPARENT)
