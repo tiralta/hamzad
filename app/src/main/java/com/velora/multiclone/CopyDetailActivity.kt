@@ -167,16 +167,75 @@ class CopyDetailActivity : AppCompatActivity() {
      */
     private fun onVpnOnly(pkg: String, slot: Int, on: Boolean) {
         if (!on) { saveVpnOnly(pkg, slot, false, null); return }
+        // 0.2.29: three ways to say which VPN counts, with a short guide for each
+        val modes = arrayOf(
+            getString(R.string.vpn_mode_app), getString(R.string.vpn_mode_country),
+            getString(R.string.vpn_mode_ip), getString(R.string.vpn_mode_any)
+        )
+        var done = false
+        AlertDialog.Builder(this)
+            .setTitle(R.string.vpn_mode_title)
+            .setItems(modes) { _, which ->
+                done = true
+                when (which) {
+                    0 -> pickVpnApp(pkg, slot)
+                    1 -> askRule(pkg, slot, R.string.vpn_country_label, R.string.vpn_country_hint, "!IR", false)
+                    2 -> askRule(pkg, slot, R.string.vpn_ip_label, R.string.vpn_ip_hint, "", true)
+                    else -> saveVpnOnly(pkg, slot, true, "")
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { if (!done) bindSwitches() }
+            .show()
+    }
+
+    /** «اپ VPN مشخص»: needs Usage access, since Android hides which app owns the VPN. */
+    private fun pickVpnApp(pkg: String, slot: Int) {
+        val vpn = top.niunaijun.blackbox.core.VpnOnly
+        if (!vpn.usageAccess(this)) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.vpn_usage_title)
+                .setMessage(R.string.vpn_usage_msg)
+                .setPositiveButton(R.string.vpn_usage_open) { _, _ ->
+                    runCatching { startActivity(android.content.Intent(android.provider.Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .setOnDismissListener { bindSwitches() }
+                .show()
+            return
+        }
+        val apps = vpn.vpnApps(this)
+        if (apps.isEmpty()) {
+            Toast.makeText(this, R.string.vpn_no_apps, Toast.LENGTH_LONG).show()
+            bindSwitches(); return
+        }
+        var done = false
+        AlertDialog.Builder(this)
+            .setTitle(R.string.vpn_pick_title)
+            .setItems(apps.map { it[1] }.toTypedArray()) { _, i ->
+                done = true
+                saveVpnOnly(pkg, slot, true, "app:" + apps[i][0], apps[i][1])
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { if (!done) bindSwitches() }
+            .show()
+    }
+
+    private fun askRule(pkg: String, slot: Int, label: Int, hint: Int, preset: String, fillIp: Boolean) {
         val view = layoutInflater.inflate(R.layout.dialog_rename, null)
         val layout = view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.name_layout)
         val input = view.findViewById<com.google.android.material.textfield.TextInputEditText>(R.id.name)
-        layout.hint = getString(R.string.vpn_only_ip_label)
-        layout.helperText = getString(R.string.vpn_only_ip_hint)
-        input.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        layout.hint = getString(label)
+        layout.helperText = getString(hint)
+        layout.isHelperTextEnabled = true
+        input.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        input.textDirection = View.TEXT_DIRECTION_LTR
         input.filters = arrayOf(android.text.InputFilter.LengthFilter(300))
-        input.setText(top.niunaijun.blackbox.core.VpnOnly.allowedText(slot, pkg))
-        // 0.2.29: default «!IR» = any exit country except Iran (VPN IPs change on every connect)
-        if (input.text.isNullOrEmpty()) input.setText("!IR")
+        input.setText(preset)
+        if (fillIp) Thread {
+            val ip = runCatching { top.niunaijun.blackbox.core.VpnOnly.exitIp(null) }.getOrNull()
+            if (ip != null) runOnUiThread { if (input.text.isNullOrEmpty()) input.setText(ip) }
+        }.start()
         var saved = false
         AlertDialog.Builder(this)
             .setTitle(R.string.detail_vpn_only)
@@ -190,7 +249,7 @@ class CopyDetailActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun saveVpnOnly(pkg: String, slot: Int, on: Boolean, ips: String?) {
+    private fun saveVpnOnly(pkg: String, slot: Int, on: Boolean, ips: String?, shown: String? = null) {
         val label = clone?.displayName ?: pkg
         val c = clone
         val app = applicationContext
@@ -202,7 +261,7 @@ class CopyDetailActivity : AppCompatActivity() {
                 result.isFailure -> getString(R.string.vpn_only_failed)
                 !on -> getString(R.string.vpn_only_off, label)
                 ips.isNullOrEmpty() -> getString(R.string.vpn_only_on, label)
-                else -> getString(R.string.vpn_only_on_ip, label, ips)
+                else -> getString(R.string.vpn_only_on_ip, label, shown ?: ips)
             }
             Toast.makeText(app, msg, Toast.LENGTH_LONG).show()
             bindSwitches()

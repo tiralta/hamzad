@@ -112,11 +112,21 @@ public final class VpnOnly {
      * ("!IR"). Countries suit VPNs whose exit IP changes on every connection. Unknown country = no.
      */
     static boolean allowedNow(Network vpn, List<String> rules) {
-        List<String> ips = new ArrayList<>(), in = new ArrayList<>(), out = new ArrayList<>();
+        List<String> ips = new ArrayList<>(), in = new ArrayList<>(), out = new ArrayList<>(), apps = new ArrayList<>();
         for (String r : rules) {
-            if (r.matches("![a-z]{2}")) out.add(r.substring(1));
+            if (r.startsWith("app:")) apps.add(r.substring(4));
+            else if (r.matches("![a-z]{2}")) out.add(r.substring(1));
             else if (r.matches("[a-z]{2}")) in.add(r);
             else ips.add(r);
+        }
+        if (!apps.isEmpty()) {
+            // 0.2.29: the chosen VPN app must be the one running (Usage access; Android hides
+            // the VPN's owner from other apps, so its foreground service is the evidence)
+            java.util.Set<String> active = activeVpnApps(BlackBoxCore.getContext());
+            boolean ok = active != null && active.size() == 1 && apps.contains(active.iterator().next());
+            Slog.i(TAG, "vpn apps active=" + active + " allowed=" + ok);
+            if (ok) return true;
+            if (ips.isEmpty() && in.isEmpty() && out.isEmpty()) return false;
         }
         String ip = null;
         if (!ips.isEmpty()) {
@@ -134,6 +144,63 @@ public final class VpnOnly {
         boolean ok = cc != null && (in.isEmpty() || in.contains(cc)) && !out.contains(cc);
         Slog.i(TAG, "exit country " + cc + " allowed=" + ok);
         return ok;
+    }
+
+    /** Installed VPN apps (declare an android.net.VpnService service): {package, label}. */
+    public static List<String[]> vpnApps(Context ctx) {
+        List<String[]> out = new ArrayList<>();
+        try {
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (android.content.pm.ResolveInfo ri : pm.queryIntentServices(new android.content.Intent("android.net.VpnService"), 0)) {
+                String pkg = ri.serviceInfo.packageName;
+                if (pkg.equals(ctx.getPackageName()) || !seen.add(pkg)) continue;
+                out.add(new String[]{pkg, String.valueOf(ri.serviceInfo.applicationInfo.loadLabel(pm))});
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "vpn apps: " + t);
+        }
+        return out;
+    }
+
+    /** True when Hamzad has Usage access (Settings, Usage access). */
+    public static boolean usageAccess(Context ctx) {
+        try {
+            android.app.AppOpsManager ops = (android.app.AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
+            int mode = ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), ctx.getPackageName());
+            return mode == android.app.AppOpsManager.MODE_ALLOWED;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** VPN apps whose foreground service is running now (last 3 days of usage events), or null without Usage access. */
+    static java.util.Set<String> activeVpnApps(Context ctx) {
+        if (!usageAccess(ctx)) return null;
+        java.util.Set<String> vpn = new java.util.HashSet<>();
+        for (String[] a : vpnApps(ctx)) vpn.add(a[0]);
+        java.util.Map<String, Boolean> state = new java.util.HashMap<>();
+        try {
+            android.app.usage.UsageStatsManager usm = (android.app.usage.UsageStatsManager) ctx.getSystemService(Context.USAGE_STATS_SERVICE);
+            long now = System.currentTimeMillis();
+            android.app.usage.UsageEvents ev = usm.queryEvents(now - 3L * 24 * 3600 * 1000, now);
+            android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                String pkg = e.getPackageName();
+                if (!vpn.contains(pkg)) continue;
+                int t = e.getEventType();
+                if (t == 19) state.put(pkg, true);            // FOREGROUND_SERVICE_START
+                else if (t == 20) state.put(pkg, false);      // FOREGROUND_SERVICE_STOP
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "usage events: " + t);
+            return null;
+        }
+        java.util.Set<String> active = new java.util.HashSet<>();
+        for (java.util.Map.Entry<String, Boolean> en : state.entrySet()) if (en.getValue()) active.add(en.getKey());
+        return active;
     }
 
     private static final String[] COUNTRY_ECHO = {"https://api.country.is/", "https://ipinfo.io/country"};
