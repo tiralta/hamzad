@@ -198,6 +198,20 @@ public class ActivityManagerCommonProxy {
                     if (startInOtherCloneSpace(intent)) {
                         return 0;
                     }
+                    // 0.2.26: a link wrapped in the system chooser ("open with") opens the same way.
+                    if (Intent.ACTION_CHOOSER.equals(intent.getAction())) {
+                        try {
+                            Intent inner = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                            if (inner != null) {
+                                android.util.Log.i("MultiCloneLink", "chooser wraps " + inner.getAction());
+                                if (startInOtherCloneSpace(inner)) {
+                                    return 0;
+                                }
+                            }
+                        } catch (Throwable t) {
+                            android.util.Log.w("MultiCloneLink", "chooser unwrap failed", t);
+                        }
+                    }
 
                     // 0.2.5: the intent leaves the copy; its content URIs must be readable there.
                     int converted = top.niunaijun.blackbox.utils.OutgoingUris.rewrite(intent);
