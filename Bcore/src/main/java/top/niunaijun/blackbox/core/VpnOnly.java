@@ -107,6 +107,65 @@ public final class VpnOnly {
         return false;
     }
 
+    /**
+     * 0.2.29: a rule is IPs/prefixes ("185.12.*"), countries ("DE NL") and/or excluded countries
+     * ("!IR"). Countries suit VPNs whose exit IP changes on every connection. Unknown country = no.
+     */
+    static boolean allowedNow(Network vpn, List<String> rules) {
+        List<String> ips = new ArrayList<>(), in = new ArrayList<>(), out = new ArrayList<>();
+        for (String r : rules) {
+            if (r.matches("![a-z]{2}")) out.add(r.substring(1));
+            else if (r.matches("[a-z]{2}")) in.add(r);
+            else ips.add(r);
+        }
+        String ip = null;
+        if (!ips.isEmpty()) {
+            ip = exitIp(vpn);
+            if (matches(ip, ips)) {
+                Slog.i(TAG, "exit ip " + ip + " allowed by ip");
+                return true;
+            }
+        }
+        if (in.isEmpty() && out.isEmpty()) {
+            Slog.i(TAG, "exit ip " + ip + " not allowed");
+            return false;
+        }
+        String cc = exitCountry(vpn);
+        boolean ok = cc != null && (in.isEmpty() || in.contains(cc)) && !out.contains(cc);
+        Slog.i(TAG, "exit country " + cc + " allowed=" + ok);
+        return ok;
+    }
+
+    private static final String[] COUNTRY_ECHO = {"https://api.country.is/", "https://ipinfo.io/country"};
+
+    /** Two-letter lowercase country of the exit IP over {@code network}, or null. */
+    public static String exitCountry(Network network) {
+        for (String u : COUNTRY_ECHO) {
+            HttpURLConnection c = null;
+            try {
+                URL url = new URL(u);
+                c = (HttpURLConnection) (network != null ? network.openConnection(url) : url.openConnection());
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setUseCaches(false);
+                if (c.getResponseCode() != 200) continue;
+                StringBuilder b = new StringBuilder();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = r.readLine()) != null && b.length() < 512) b.append(line);
+                }
+                String body = b.toString().trim();
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"country\"\\s*:\\s*\"([A-Za-z]{2})\"").matcher(body);
+                if (m.find()) return m.group(1).toLowerCase();
+                if (body.matches("[A-Za-z]{2}")) return body.toLowerCase();
+            } catch (Throwable ignored) {
+            } finally {
+                if (c != null) c.disconnect();
+            }
+        }
+        return null;
+    }
+
     private static final String[] IP_ECHO = {
             "https://api.ipify.org", "https://icanhazip.com", "https://ifconfig.me/ip"};
 
@@ -249,9 +308,7 @@ public final class VpnOnly {
             boolean up = bindTo(host, vpn);
             if (up && !sAllowed.isEmpty()) {
                 // 0.2.29: a VPN alone is not enough; the exit IP must be one the user allowed.
-                String ip = exitIp(vpn);
-                up = matches(ip, sAllowed);
-                Slog.i(TAG, "exit ip " + (ip == null ? "unknown" : ip) + " allowed=" + up);
+                up = allowedNow(vpn, sAllowed);
             }
             sVpnUp = up;
             NativeCore.setNetGuard(true, up);

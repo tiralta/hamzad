@@ -100,9 +100,9 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="detail_vpn_only_desc">روشن: این نسخه تا وقتی VPN گوشی وصل نیست به اینترنت دسترسی ندارد و با وصل شدن VPN خودکار وصل می‌شود. همه‌ی ترافیک فقط از خود VPN می‌رود و اگر IP مجاز بدهید، فقط با همان IP خروجی وصل می‌شود؛ در غیر این صورت قطع می‌ماند تا IP واقعی لو نرود.</string>
     <string name="vpn_only_on">«%1$s» از این به بعد فقط با VPN به اینترنت وصل می‌شود.</string>
     <string name="vpn_only_off">محدودیت VPN برای «%1$s» برداشته شد.</string>
-    <string name="vpn_only_on_ip">«%1$s» فقط وقتی به اینترنت وصل می‌شود که IP خروجی %2$s باشد.</string>
-    <string name="vpn_only_ip_label">IP مجاز (خروجی VPN)</string>
-    <string name="vpn_only_ip_hint">IP فعلی شما پر شده؛ با VPN درست وصل شوید و ذخیره کنید. چند IP را با ویرگول جدا کنید؛ «185.12.*» یعنی هر IP که با 185.12. شروع شود. خالی = هر VPN.</string>
+    <string name="vpn_only_on_ip">«%1$s» فقط وقتی به اینترنت وصل می‌شود که خروجی VPN با «%2$s» بخواند.</string>
+    <string name="vpn_only_ip_label">قانون IP خروجی</string>
+    <string name="vpn_only_ip_hint">«!IR» یعنی هر کشوری جز ایران (برای VPNهایی که IP عوض می‌کنند). کشور: DE یا NL. IP یا بازه: 185.12.* . چند مورد را با ویرگول جدا کنید. خالی = هر VPN.</string>
     <string name="vpn_only_failed">تنظیم ذخیره نشد.</string>
     <string name="detail_full_restore">بازگردانی کامل حساب</string>
     <string name="detail_full_restore_desc">روشن (پیش‌فرض): کلیدهای ورود این نسخه به‌صورت نرم‌افزاری نگه داشته و رمزشده در پشتیبان گذاشته می‌شوند تا بعد از بازگردانی، برنامه با همان حساب وارد بماند. کلیدهایی که به اثرانگشت/قفل صفحه یا تأیید سخت‌افزاری بسته‌اند خودکار روی سخت‌افزار گوشی می‌مانند. فقط اگر برنامه‌ای مشکل داشت خاموشش کنید.</string>

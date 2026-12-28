@@ -175,12 +175,8 @@ class CopyDetailActivity : AppCompatActivity() {
         input.inputType = android.text.InputType.TYPE_CLASS_TEXT
         input.filters = arrayOf(android.text.InputFilter.LengthFilter(300))
         input.setText(top.niunaijun.blackbox.core.VpnOnly.allowedText(slot, pkg))
-        if (input.text.isNullOrEmpty()) {
-            Thread {
-                val ip = runCatching { top.niunaijun.blackbox.core.VpnOnly.exitIp(null) }.getOrNull()
-                if (ip != null) runOnUiThread { if (input.text.isNullOrEmpty()) input.setText(ip) }
-            }.start()
-        }
+        // 0.2.29: default «!IR» = any exit country except Iran (VPN IPs change on every connect)
+        if (input.text.isNullOrEmpty()) input.setText("!IR")
         var saved = false
         AlertDialog.Builder(this)
             .setTitle(R.string.detail_vpn_only)
