@@ -359,6 +359,17 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="vpn_ip_manual">مثلاً 185.12.*</string>
     <string name="vpn_ip_help">چند IP با ویرگول؛ «185.12.*» یعنی هر IP که با آن شروع شود. اول با VPN درست وصل شوید.</string>
     <string name="vpn_ip_none">IP فعلی هنوز معلوم نیست.</string>
+    <string name="vpn_section_scope">این قانون برای کدام کلون‌ها باشد؟</string>
+    <string name="vpn_scope_one">فقط همین کلون</string>
+    <string name="vpn_scope_one_desc">قانون فقط برای این نسخه اعمال می‌شود.</string>
+    <string name="vpn_scope_all">همهٔ کلون‌های این برنامه</string>
+    <string name="vpn_scope_all_desc">برای همهٔ نسخه‌های این برنامه، هم موجود و هم کلون‌هایی که بعداً ساخته می‌شوند. هر نسخه می‌تواند استثنا شود.</string>
+    <string name="vpn_exclude_this">استثنا برای همین کلون</string>
+    <string name="vpn_only_off_all">محدودیت VPN برای همهٔ کلون‌های «%1$s» برداشته شد.</string>
+    <string name="vpn_only_excluded">«%1$s» از قانون همهٔ کلون‌ها مستثنا شد و آزاد است.</string>
+    <string name="vpn_only_on_all">قانون برای همهٔ کلون‌های «%1$s» ذخیره شد، موجود و آینده.</string>
+    <string name="vpn_rule_from_all">از قانون همهٔ کلون‌های این برنامه: %1$s</string>
+    <string name="vpn_only_excluded_short">مستثنا از قانون همهٔ کلون‌های این برنامه</string>
     <string name="vpn_save">ذخیره</string>
     <string name="vpn_turn_off">خاموش کردن</string>
     <string name="vpn_err_app">یک اپ VPN انتخاب کنید.</string>

@@ -45,6 +45,9 @@ class VpnRuleActivity : HzScreen() {
         private const val MODE_IP = 2
         private const val MODE_ANY = 3
 
+        private const val SCOPE_ONE = 0
+        private const val SCOPE_ALL = 1
+
         private val CHIP_CODES = listOf("DE", "NL", "FI", "US", "GB", "FR", "SE", "TR", "CA", "AE")
         private val COUNTRY_TOKEN = Regex("!?[A-Za-z]{2}")
         private val IP_TOKEN = Regex("[0-9a-fA-F:.]*[0-9][0-9a-fA-F:.]*\\*?")
@@ -85,6 +88,8 @@ class VpnRuleActivity : HzScreen() {
     private var slot = -1
     private var label = ""
     private var wasOn = false
+    private var scope = SCOPE_ONE
+    private var pkgRuleOn = false
 
     // the choice being edited (kept across rebuilds on resume)
     private var mode = MODE_APP
@@ -113,8 +118,11 @@ class VpnRuleActivity : HzScreen() {
         slot = intent.getIntExtra(EXTRA_SLOT, -1)
         if (pkg.isEmpty() || slot < 0) { finish(); return }
         label = intent.getStringExtra(EXTRA_LABEL) ?: Engine.appLabel(this, pkg)
-        wasOn = VpnOnly.isOn(slot, pkg)
-        readSaved(if (wasOn) VpnOnly.allowedText(slot, pkg) else null)
+        val src = VpnOnly.source(slot, pkg)
+        wasOn = src != VpnOnly.SRC_NONE
+        pkgRuleOn = VpnOnly.isPkgOn(pkg)
+        scope = if (src == VpnOnly.SRC_PKG) SCOPE_ALL else SCOPE_ONE
+        readSaved(if (wasOn) VpnOnly.effectiveText(slot, pkg) else null)
 
         // the save / turn-off bar stays at the bottom, over the scrolling page
         bar = LinearLayout(this).apply {
@@ -148,6 +156,9 @@ class VpnRuleActivity : HzScreen() {
         if (pkg.isEmpty() || slot < 0) return
         vpnApps = VpnOnly.vpnApps(this)
         buildStatus()
+        section(getString(R.string.vpn_section_scope))
+        scopeCard(SCOPE_ONE, getString(R.string.vpn_scope_one), getString(R.string.vpn_scope_one_desc))
+        scopeCard(SCOPE_ALL, getString(R.string.vpn_scope_all, label), getString(R.string.vpn_scope_all_desc))
         section(getString(R.string.vpn_section_mode))
         modeCard(MODE_APP, R.drawable.hz_ic_apps, R.string.vpn_card_app, R.string.vpn_card_app_desc, recommended = true)
         modeCard(MODE_COUNTRY, R.drawable.hz_ic_send, R.string.vpn_card_country, R.string.vpn_card_country_desc)
@@ -300,6 +311,34 @@ class VpnRuleActivity : HzScreen() {
         content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     }
 
+    private fun scopeCard(sc: Int, title: String, desc: String) {
+        val selected = scope == sc
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(64)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = if (selected) GoldEdgeDrawable(radiusDp = 18f, strokeDp = 2.2f)
+            else GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, edgeAlpha = 110)
+            isClickable = true; isFocusable = true
+            foreground = ripple()
+            contentDescription = title + "، " + desc + "، " +
+                getString(if (selected) R.string.vpn_selected else R.string.vpn_not_selected)
+            setOnClickListener { if (scope != sc) { scope = sc; rebuild() } }
+        }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(title, 16f, bold = true))
+        col.addView(text(desc, 13f, color = dim), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        card.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        card.addView(RadioButton(this).apply {
+            isChecked = selected
+            isClickable = false; isFocusable = false
+            buttonTintList = ColorStateList.valueOf(getColor(R.color.hz_gold))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+    }
+
     private fun ripple() = TypedValue().let { tv ->
         theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
         getDrawable(tv.resourceId)
@@ -441,7 +480,9 @@ class VpnRuleActivity : HzScreen() {
         val save = barButton(getString(R.string.vpn_save), filled = true) { save(true) }
         bar.addView(save, LinearLayout.LayoutParams(0, dp(56), 2f))
         if (wasOn) {
-            val off = barButton(getString(R.string.vpn_turn_off), filled = false) { save(false) }
+            val offText = if (scope == SCOPE_ONE && pkgRuleOn && VpnOnly.source(slot, pkg) == VpnOnly.SRC_PKG)
+                R.string.vpn_exclude_this else R.string.vpn_turn_off
+            val off = barButton(getString(offText), filled = false) { save(false) }
             bar.addView(off, LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginStart = dp(10) })
         }
     }
@@ -480,16 +521,40 @@ class VpnRuleActivity : HzScreen() {
         val shown = if (rule.isNullOrEmpty()) null else summary(this, rule)
         val app = applicationContext
         val who = label
+        val sc = scope
         Engine.run({
-            VpnOnly.setOn(slot, pkg, on, rule)
-            val running = CloneStatus.running(c)
-            if (running) Engine.stop(c)
-            running
+            val copies = Engine.listClones(app).filter { it.packageName == pkg }
+            val before = copies.associate { it.slot to VpnOnly.source(it.slot, pkg) }
+            if (sc == SCOPE_ALL) {
+                VpnOnly.setPkgOn(pkg, on, rule)
+                if (on) {
+                    // this copy follows the app-wide rule too (no own rule, not excluded)
+                    VpnOnly.setOn(slot, pkg, false)
+                    VpnOnly.setOptOut(slot, pkg, false)
+                }
+            } else if (on) {
+                VpnOnly.setOn(slot, pkg, true, rule)
+            } else {
+                VpnOnly.setOn(slot, pkg, false)
+                // an app-wide rule would still apply: «only this copy» = an exception for it
+                if (VpnOnly.isPkgOn(pkg)) VpnOnly.setOptOut(slot, pkg, true)
+            }
+            // stop every running copy whose effective rule changed, so its next start reads it
+            var stopped = false
+            for (cl in copies) {
+                val changed = cl.slot == slot || before[cl.slot] == VpnOnly.SRC_PKG ||
+                    VpnOnly.source(cl.slot, pkg) == VpnOnly.SRC_PKG
+                if (changed && CloneStatus.running(cl)) { Engine.stop(cl); stopped = true }
+            }
+            stopped
         }) { result ->
             saving = false
             val msg = when {
                 result.isFailure -> getString(R.string.vpn_only_failed)
+                !on && sc == SCOPE_ALL -> getString(R.string.vpn_only_off_all, who)
+                !on && pkgRuleOn -> getString(R.string.vpn_only_excluded, who)
                 !on -> getString(R.string.vpn_only_off, who)
+                sc == SCOPE_ALL && !result.getOrDefault(false) -> getString(R.string.vpn_only_on_all, who)
                 result.getOrDefault(false) -> getString(R.string.vpn_saved_stopped, who)
                 shown == null -> getString(R.string.vpn_only_on, who)
                 else -> getString(R.string.vpn_only_on_ip, who, shown)

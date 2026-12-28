@@ -51,6 +51,84 @@ public final class VpnOnly {
         }
     }
 
+    // ---- 0.2.31 scope «همهٔ کلون‌های این برنامه» ----
+    // A package-level rule lives in netrule/all/<pkg>.vpnonly. A copy follows it unless it has its
+    // own rule (slot flag) or was excluded from it (netrule/<slot>/<pkg>.vpnoff). Copies made later
+    // follow it too, because the rule is read when a copy starts, not copied into the slot.
+    public static final int SRC_NONE = 0, SRC_OWN = 1, SRC_PKG = 2;
+
+    private static File pkgFlag(String pkg) {
+        return new File(new File(new File(BEnvironment.getVirtualRoot(), "netrule"), "all"), pkg + ".vpnonly");
+    }
+
+    private static File optOutFlag(int slot, String pkg) {
+        return new File(new File(new File(BEnvironment.getVirtualRoot(), "netrule"), String.valueOf(slot)), pkg + ".vpnoff");
+    }
+
+    public static boolean isPkgOn(String pkg) {
+        try {
+            return pkgFlag(pkg).isFile();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    public static boolean isOptedOut(int slot, String pkg) {
+        try {
+            return optOutFlag(slot, pkg).isFile();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Where this copy's rule comes from: its own, the whole app's, or none. */
+    public static int source(int slot, String pkg) {
+        if (isOn(slot, pkg)) return SRC_OWN;
+        if (!isOptedOut(slot, pkg) && isPkgOn(pkg)) return SRC_PKG;
+        return SRC_NONE;
+    }
+
+    public static boolean effectiveOn(int slot, String pkg) {
+        return source(slot, pkg) != SRC_NONE;
+    }
+
+    /** The rule text that applies to this copy ("" = any VPN, also when no rule applies). */
+    public static String effectiveText(int slot, String pkg) {
+        int src = source(slot, pkg);
+        if (src == SRC_OWN) return allowedText(slot, pkg);
+        if (src == SRC_PKG) return pkgText(pkg);
+        return "";
+    }
+
+    public static String pkgText(String pkg) {
+        return readText(pkgFlag(pkg));
+    }
+
+    public static void setPkgOn(String pkg, boolean on, String ips) throws IOException {
+        File f = pkgFlag(pkg);
+        if (on) {
+            File p = f.getParentFile();
+            if (p != null && !p.isDirectory() && !p.mkdirs()) throw new IOException("mkdirs " + p);
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write((ips == null ? "" : ips.trim()).getBytes(StandardCharsets.UTF_8));
+            }
+        } else if (f.exists() && !f.delete()) {
+            throw new IOException("delete " + f);
+        }
+    }
+
+    /** Exclude (or take back) one copy from the app-wide rule; excluding also drops its own rule. */
+    public static void setOptOut(int slot, String pkg, boolean out) throws IOException {
+        File f = optOutFlag(slot, pkg);
+        if (out) {
+            File p = f.getParentFile();
+            if (p != null && !p.isDirectory() && !p.mkdirs()) throw new IOException("mkdirs " + p);
+            if (!f.exists() && !f.createNewFile()) throw new IOException("create " + f);
+        } else if (f.exists() && !f.delete()) {
+            throw new IOException("delete " + f);
+        }
+    }
+
     public static void setOn(int slot, String pkg, boolean on) throws IOException {
         setOn(slot, pkg, on, null);
     }
@@ -67,6 +145,7 @@ public final class VpnOnly {
             try (FileOutputStream out = new FileOutputStream(f)) {
                 out.write((ips == null ? "" : ips.trim()).getBytes(StandardCharsets.UTF_8));
             }
+            setOptOut(slot, pkg, false);
         } else if (f.exists() && !f.delete()) {
             throw new IOException("delete " + f);
         }
@@ -74,7 +153,10 @@ public final class VpnOnly {
 
     /** The allowed exit IPs as the user typed them ("" = any VPN). */
     public static String allowedText(int slot, String pkg) {
-        File f = flag(slot, pkg);
+        return readText(flag(slot, pkg));
+    }
+
+    private static String readText(File f) {
         if (!f.isFile()) return "";
         try (BufferedReader r = new BufferedReader(new InputStreamReader(new java.io.FileInputStream(f), StandardCharsets.UTF_8))) {
             StringBuilder b = new StringBuilder();
@@ -358,9 +440,9 @@ public final class VpnOnly {
 
     /** Called in a copy's process at start; does nothing when the switch is off for this copy. */
     public static void startInCopy(int slot, String pkg) {
-        if (pkg == null || !isOn(slot, pkg)) return;
+        if (pkg == null || !effectiveOn(slot, pkg)) return;
         final Context host = BlackBoxCore.getContext();
-        sAllowed = parse(allowedText(slot, pkg));
+        sAllowed = parse(effectiveText(slot, pkg));
         sVpnUp = false;
         try {
             NativeCore.setNetGuard(true, false);   // closed until the first check passes

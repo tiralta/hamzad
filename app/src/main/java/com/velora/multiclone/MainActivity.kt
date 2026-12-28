@@ -125,7 +125,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.bottom_nav).background = NavBarDrawable()
         // 0.2.30: keep the bar above the system navigation bar / gesture line, and mark «خانه» (the current place) in gold
         val nav = findViewById<View>(R.id.bottom_nav)
-        val navBaseH = HzGold.dp(84f).toInt()
+        val navBaseH = HzGold.dp(94f).toInt()
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
             val bottom = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()).bottom
             v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)

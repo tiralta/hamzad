@@ -170,11 +170,16 @@ class CopyDetailActivity : AppCompatActivity() {
         notifications.isChecked = NotificationManagerCompat.from(this).areNotificationsEnabled()
         clone?.let { fullRestore.isChecked = FullRestore.isOn(it.slot, it.packageName) }
         clone?.let { c ->
-            val on = top.niunaijun.blackbox.core.VpnOnly.isOn(c.slot, c.packageName)
+            val src = top.niunaijun.blackbox.core.VpnOnly.source(c.slot, c.packageName)
+            val on = src != top.niunaijun.blackbox.core.VpnOnly.SRC_NONE
             vpnOnly.isChecked = on
             val rule = findViewById<TextView>(R.id.detail_vpn_rule)
             if (on) {
-                rule.text = VpnRuleActivity.summary(this, top.niunaijun.blackbox.core.VpnOnly.allowedText(c.slot, c.packageName))
+                val sum = VpnRuleActivity.summary(this, top.niunaijun.blackbox.core.VpnOnly.effectiveText(c.slot, c.packageName))
+                rule.text = if (src == top.niunaijun.blackbox.core.VpnOnly.SRC_PKG) getString(R.string.vpn_rule_from_all, sum) else sum
+                rule.visibility = View.VISIBLE
+            } else if (top.niunaijun.blackbox.core.VpnOnly.isOptedOut(c.slot, c.packageName) && top.niunaijun.blackbox.core.VpnOnly.isPkgOn(c.packageName)) {
+                rule.text = getString(R.string.vpn_only_excluded_short)
                 rule.visibility = View.VISIBLE
             } else {
                 rule.visibility = View.GONE

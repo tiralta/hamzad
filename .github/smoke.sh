@@ -811,6 +811,24 @@ else
 fi
 go_home; sleep 2
 
+# ---- vpnscope (gate, 0.2.31): an app-wide «فقط با VPN» rule on one package reaches a copy made
+# afterwards; an exception, an own rule and turning the app-wide rule off all behave.
+phase vpnscope
+timeout 150 adb wait-for-device >/dev/null 2>&1 || true
+adb logcat -c
+timeout 30 adb shell am start -n $HOST/.VpnScopeSmokeActivity --es pkg $PKG >/dev/null 2>&1
+for i in $(seq 1 24); do
+  sleep 5
+  timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "VPNSCOPE DONE" && break
+done
+timeout 90 adb logcat -d -v threadtime > $OUT/vpnscope-logcat.txt 2>/dev/null || true
+grep -oE "VPNSCOPE DONE.*" $OUT/vpnscope-logcat.txt | head -1 | cut -c1-600 | tee $OUT/vpnscope.txt
+grep -A25 "FATAL EXCEPTION" $OUT/vpnscope-logcat.txt | head -40 || true
+grep -q "VPNSCOPE DONE ok=true" $OUT/vpnscope.txt && VS_OK=1 || VS_OK=0
+res "vpnscope new copy follows the app-wide rule: $([ $VS_OK = 1 ] && echo PASS || echo FAIL)"
+verdict vpnscope $VS_OK
+go_home; sleep 2
+
 # ---- undorestore (info): «برگرداندن» of the data a REPLACE restore moved to restore-safety.
 phase "undorestore (info)"
 adb logcat -c

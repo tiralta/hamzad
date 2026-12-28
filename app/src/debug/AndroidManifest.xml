@@ -25,6 +25,11 @@
             android:name=".FullRestoreSmokeActivity"
             android:exported="true"
             android:theme="@style/Theme.MultiClone.Transparent" />
+        <!-- Debug builds only (0.2.31): «همهٔ کلون‌های این برنامه» rule scope smoke. -->
+        <activity
+            android:name=".VpnScopeSmokeActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MultiClone.Transparent" />
         <!-- Debug builds only: undo-restore smoke («برگرداندن» from restore-safety). -->
         <activity
             android:name=".UndoRestoreSmokeActivity"
