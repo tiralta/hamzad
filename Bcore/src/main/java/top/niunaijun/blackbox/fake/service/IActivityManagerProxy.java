@@ -933,11 +933,13 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             int hostUserId = BlackBoxCore.getHostUserId();
-            if (hostUserId != 0 && args != null && args.length > 0) {
+            if (args != null && args.length > 0) {
                 int lastIndex = args.length - 1;
                 if (args[lastIndex] instanceof Integer) {
                     int userId = (int) args[lastIndex];
-                    if (userId == 0) {
+                    // 0.2.27: USER_ALL (-1), USER_CURRENT (-2/-3) and user 0 from a copy are the
+                    // host's own user; the host has no INTERACT_ACROSS_USERS_FULL (GMS push crash).
+                    if (userId != hostUserId && (userId == 0 || userId == -1 || userId == -2 || userId == -3)) {
                         args[lastIndex] = hostUserId;
                     }
                 }

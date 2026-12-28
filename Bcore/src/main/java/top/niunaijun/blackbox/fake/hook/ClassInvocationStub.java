@@ -125,8 +125,11 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
         if (methodHook == null || !methodHook.isEnable()) {
             try {
                 return method.invoke(mBase, args);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                Throwable cause = e.getCause() != null ? e.getCause() : e;
+                return top.niunaijun.blackbox.utils.HostRetry.retryOrThrow(mBase, method, args, cause);
             } catch (Throwable e) {
-                throw e.getCause();
+                throw e.getCause() != null ? e.getCause() : e;
             }
         }
 
@@ -145,6 +148,15 @@ public abstract class ClassInvocationStub implements InvocationHandler, IInjectH
             return result;
         } catch (Throwable t) {
             if (!isHookBug(t)) {
+                // 0.2.27: a hook that passed the call on and got a SecurityException for the
+                // copy's package or another user id gets the same one-time host retry.
+                Throwable cause = t;
+                if (t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null) {
+                    cause = t.getCause();
+                }
+                if (cause instanceof SecurityException) {
+                    return top.niunaijun.blackbox.utils.HostRetry.retryOrThrow(mBase, method, args, cause);
+                }
                 throw t;
             }
             top.niunaijun.blackbox.utils.Slog.w("ClassInvocationStub", "hook " + methodHook.getClass().getName()
