@@ -191,8 +191,7 @@ class CopyDetailActivity : AppCompatActivity() {
 
     /** «اپ VPN مشخص»: needs Usage access, since Android hides which app owns the VPN. */
     private fun pickVpnApp(pkg: String, slot: Int) {
-        val vpn = top.niunaijun.blackbox.core.VpnOnly
-        if (!vpn.usageAccess(this)) {
+        if (!top.niunaijun.blackbox.core.VpnOnly.usageAccess(this)) {
             AlertDialog.Builder(this)
                 .setTitle(R.string.vpn_usage_title)
                 .setMessage(R.string.vpn_usage_msg)
@@ -204,7 +203,7 @@ class CopyDetailActivity : AppCompatActivity() {
                 .show()
             return
         }
-        val apps = vpn.vpnApps(this)
+        val apps: List<Array<String>> = top.niunaijun.blackbox.core.VpnOnly.vpnApps(this)
         if (apps.isEmpty()) {
             Toast.makeText(this, R.string.vpn_no_apps, Toast.LENGTH_LONG).show()
             bindSwitches(); return
@@ -212,7 +211,7 @@ class CopyDetailActivity : AppCompatActivity() {
         var done = false
         AlertDialog.Builder(this)
             .setTitle(R.string.vpn_pick_title)
-            .setItems(apps.map { it[1] }.toTypedArray()) { _, i ->
+            .setItems(apps.map { a -> a[1] }.toTypedArray()) { _, i: Int ->
                 done = true
                 saveVpnOnly(pkg, slot, true, "app:" + apps[i][0], apps[i][1])
             }
