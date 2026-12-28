@@ -182,6 +182,9 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="tool_cleanup">پاکسازی\nو مدیریت فضا</string>
     <string name="tool_security">امنیت\nو حریم خصوصی</string>
     <string name="nav_profile">پروفایل</string>
+    <string name="nav_copies">کلون‌ها</string>
+    <string name="nav_add">ساخت</string>
+    <string name="nav_settings">تنظیمات</string>
     <string name="nav_home2">خانه</string>
     <string name="nav_notifications">اعلان‌ها</string>
     <string name="menu_open">منو</string>

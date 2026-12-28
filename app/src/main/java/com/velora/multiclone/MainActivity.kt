@@ -26,7 +26,7 @@ import com.velora.multiclone.core.HomeRules
  *   long-press without moving opens the copy's sheet; folders open as a sheet;
  * - tools: تنظیمات پیشرفته, آمار و گزارش‌ها, پاکسازی و مدیریت فضا, امنیت و حریم خصوصی;
  * - bottom bar: اعلان‌ها (in-app events, unread badge), خانه, پروفایل (= درباره); crown = درباره;
- * - ☰ = drawer with the same destinations.
+ * - ☰ = drawer with the less-used tools; the bottom bar has the everyday places (0.2.29).
  * A list that could not be read shows the error + «تلاش دوباره» + «گزارش خطا», never "no copies".
  */
 class MainActivity : AppCompatActivity() {
@@ -93,7 +93,9 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.tool_cleanup).setOnClickListener { open(CleanupActivity::class.java) }
         findViewById<View>(R.id.tool_security).setOnClickListener { open(SecurityActivity::class.java) }
         findViewById<View>(R.id.nav_notifications).setOnClickListener { open(NotificationsActivity::class.java) }
-        findViewById<View>(R.id.nav_profile).setOnClickListener { open(AboutActivity::class.java) }
+        findViewById<View>(R.id.nav_copies).setOnClickListener { open(CopiesActivity::class.java) }
+        findViewById<View>(R.id.nav_add).setOnClickListener { startActivity(Intent(this, PickAppActivity::class.java)) }
+        findViewById<View>(R.id.nav_settings).setOnClickListener { open(AdvancedSettingsActivity::class.java) }
         findViewById<View>(R.id.nav_home).setOnClickListener {
             findViewById<androidx.core.widget.NestedScrollView>(R.id.home_scroll).smoothScrollTo(0, 0)
         }
@@ -139,14 +141,10 @@ class MainActivity : AppCompatActivity() {
             row.setOnClickListener { drawer.closeDrawers(); action() }
             box.addView(row)
         }
-        item(R.drawable.hz_ic_home, R.string.nav_home2) {}
-        item(R.drawable.hz_ic_apps, R.string.my_copies) { open(CopiesActivity::class.java) }
-        item(R.drawable.hz_ic_plus, R.string.cta_title) { startActivity(Intent(this, PickAppActivity::class.java)) }
+        // 0.2.29: home, copies, add, notifications and settings live on the bottom bar only
         item(R.drawable.hz_ic_chart, R.string.stats_title) { open(StatsActivity::class.java) }
         item(R.drawable.hz_ic_broom, R.string.cleanup_title) { open(CleanupActivity::class.java) }
         item(R.drawable.hz_ic_shield, R.string.security_title) { open(SecurityActivity::class.java) }
-        item(R.drawable.hz_ic_gear, R.string.settings_title) { open(AdvancedSettingsActivity::class.java) }
-        item(R.drawable.hz_ic_bell, R.string.notifications_title) { open(NotificationsActivity::class.java) }
         item(R.drawable.hz_ic_bug, R.string.report) { ReportDialog.open(this) }
         item(R.drawable.hz_ic_info, R.string.about) { open(AboutActivity::class.java) }
     }
