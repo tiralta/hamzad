@@ -1472,7 +1472,18 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 return result.installError(packageArchiveInfo.packageName,
                         msg + "\n" + (BlackBoxCore.is64Bit() ? "The box does not support 32-bit Application" : "The box does not support 64-bit Application"));
             }
-            PackageParser.Package aPackage = parserApk(packageToParse.getAbsolutePath());
+            PackageParser.Package aPackage = null;
+            if (hostApplicationInfo != null) {
+                String target = Settings.hostParseTarget(packageToParse.getAbsolutePath(), splitApkPaths);
+                if (!target.equals(packageToParse.getAbsolutePath())) {
+                    aPackage = parserApk(target);
+                    Slog.i(TAG, "split-aware parse of " + packageName + ": "
+                            + (aPackage != null ? "ok, activities=" + aPackage.activities.size() : "failed, using base.apk"));
+                }
+            }
+            if (aPackage == null) {
+                aPackage = parserApk(packageToParse.getAbsolutePath());
+            }
             if (aPackage == null) {
                 return result.installError("parser apk error.");
             }

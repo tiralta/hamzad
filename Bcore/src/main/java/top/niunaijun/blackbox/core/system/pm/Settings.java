@@ -754,7 +754,13 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
 
     private BPackageSettings reInstallBySystem(PackageInfo systemPackageInfo, InstallOption option) throws Exception {
         Slog.d(TAG, "reInstallBySystem: " + systemPackageInfo.packageName);
-        PackageParser.Package aPackage = parserApk(systemPackageInfo.applicationInfo.sourceDir);
+        String target = hostParseTarget(systemPackageInfo.applicationInfo.sourceDir,
+                systemPackageInfo.applicationInfo.splitSourceDirs);
+        PackageParser.Package aPackage = parserApk(target);
+        if (aPackage == null && !target.equals(systemPackageInfo.applicationInfo.sourceDir)) {
+            Slog.w(TAG, "split-aware parse failed, using base.apk: " + systemPackageInfo.packageName);
+            aPackage = parserApk(systemPackageInfo.applicationInfo.sourceDir);
+        }
         if (aPackage == null) {
             throw new RuntimeException("parser apk error.");
         }
@@ -790,6 +796,28 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
 
     public void removePackage(String packageName) {
         mPackages.remove(packageName);
+    }
+
+    /**
+     * 0.2.26: a phone app installed as base + split APKs (Chrome, many Play bundles) declares
+     * activities in its split manifests too. Parsing only base.apk lost them: Chrome had no launch
+     * activity and no web-link handler in its copy. Parse the app's directory (base and splits)
+     * when every split sits beside base.apk; fall back to base.apk alone.
+     */
+    static String hostParseTarget(String sourceDir, String[] splitSourceDirs) {
+        if (sourceDir == null || splitSourceDirs == null || splitSourceDirs.length == 0) {
+            return sourceDir;
+        }
+        File parent = new File(sourceDir).getParentFile();
+        if (parent == null || !parent.isDirectory()) {
+            return sourceDir;
+        }
+        for (String split : splitSourceDirs) {
+            if (split == null || !parent.equals(new File(split).getParentFile())) {
+                return sourceDir;
+            }
+        }
+        return parent.getAbsolutePath();
     }
 
     private PackageParser.Package parserApk(String file) {
