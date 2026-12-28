@@ -200,13 +200,25 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
                 stubRecord.mTarget.setComponent(new ComponentName(activityInfo.packageName, activityInfo.name));
             }
 
-            if(BuildCompat.isTiramisu()){
-                LaunchActivityItemContext launchActivityItemContext = BRLaunchActivityItem.get(r);
-                launchActivityItemContext._set_mIntent(stubRecord.mTarget);
-                launchActivityItemContext._set_mInfo(activityInfo);
-            } else if (BuildCompat.isS()) {
-                Object record = BRActivityThread.get(BlackBoxCore.mainThread()).getLaunchingActivity(token);
-                ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(record);
+            // 0.2.29: Android 12 and 12L (API 31/32) build the ActivityClientRecord in
+            // LaunchActivityItem.preExecute (mLaunchingActivities) and execute() launches that
+            // record, so the swap must go into the record. BuildCompat.isTiramisu() is true from
+            // API 32, so 12L used to only change the item: the record still pointed at
+            // ProxyActivity, whose fallback restarted the target -> endless launch loop on API 32.
+            // Android 13+ creates the record in execute() from the item's fields.
+            Object launchingRecord = null;
+            if (BuildCompat.isS() && android.os.Build.VERSION.SDK_INT < 33) {
+                try {
+                    launchingRecord = BRActivityThread.get(BlackBoxCore.mainThread()).getLaunchingActivity(token);
+                } catch (Throwable t) {
+                    Log.w("MultiCloneLaunch", "getLaunchingActivity failed: " + t);
+                }
+                if (launchingRecord == null) {
+                    Log.w("MultiCloneLaunch", "no launching record for token on sdk=" + android.os.Build.VERSION.SDK_INT + ", changing the launch item instead");
+                }
+            }
+            if (launchingRecord != null) {
+                ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(launchingRecord);
                 clientRecordContext._set_intent(stubRecord.mTarget);
                 clientRecordContext._set_activityInfo(activityInfo);
                 clientRecordContext._set_packageInfo(BActivityThread.currentActivityThread().getPackageInfo());
