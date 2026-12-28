@@ -248,6 +248,18 @@
                         android:text="@string/detail_vpn_only_desc"
                         android:textColor="@color/hz_row_icon"
                         android:textSize="13sp" />
+
+                    <!-- 0.2.30: the rule in force (app name / countries / IPs), shown while on -->
+                    <TextView
+                        android:id="@+id/detail_vpn_rule"
+                        style="@style/HzDetailRowText"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="4dp"
+                        android:maxLines="2"
+                        android:ellipsize="end"
+                        android:textColor="@color/hz_text_dim"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <com.google.android.material.materialswitch.MaterialSwitch

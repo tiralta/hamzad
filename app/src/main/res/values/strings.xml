@@ -97,7 +97,7 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="detail_google">سرویس‌های گوگل</string>
     <string name="detail_notifications">اعلان‌ها</string>
     <string name="detail_vpn_only">فقط با VPN</string>
-    <string name="detail_vpn_only_desc">روشن: این نسخه تا وقتی VPN گوشی وصل نیست به اینترنت دسترسی ندارد و با وصل شدن VPN خودکار وصل می‌شود. همه‌ی ترافیک فقط از خود VPN می‌رود و اگر IP مجاز بدهید، فقط با همان IP خروجی وصل می‌شود؛ در غیر این صورت قطع می‌ماند تا IP واقعی لو نرود.</string>
+    <string name="detail_vpn_only_desc">بدون VPN اینترنت این نسخه قطع است و با وصل شدن VPN خودکار وصل می‌شود. برای انتخاب اپ، کشور یا IP بزنید.</string>
     <string name="vpn_only_on">«%1$s» از این به بعد فقط با VPN به اینترنت وصل می‌شود.</string>
     <string name="vpn_only_off">محدودیت VPN برای «%1$s» برداشته شد.</string>
     <string name="vpn_only_on_ip">«%1$s» فقط با «%2$s» به اینترنت وصل می‌شود.</string>
@@ -317,4 +317,70 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="stability_message">برای این‌که اندروید نسخه‌ها را در پس‌زمینه بی‌صدا نبندد، همزاد یک اعلان «اجرای نسخه‌ها» نشان می‌دهد و باید از محدودیت باتری معاف باشد. در صفحه‌های بعد «اجازه» را بزنید. این سؤال فقط یک بار پرسیده می‌شود.</string>
     <string name="stability_allow">اجازه می‌دهم</string>
     <string name="stability_later">بعداً</string>
+
+    <!-- 0.2.30: «فقط با VPN» as its own page (VpnRuleActivity) -->
+    <string name="vpn_rule_title">فقط با VPN</string>
+    <string name="vpn_status_title">وضعیت الان</string>
+    <string name="vpn_status_checking">در حال بررسی…</string>
+    <string name="vpn_status_on">VPN وصل است</string>
+    <string name="vpn_status_off">VPN وصل نیست</string>
+    <string name="vpn_status_app">اپ VPN فعال: %1$s</string>
+    <string name="vpn_status_app_none">اپ VPN فعال: پیدا نشد</string>
+    <string name="vpn_status_app_unknown">اپ VPN فعال: نامعلوم (دسترسی به استفاده لازم است)</string>
+    <string name="vpn_status_exit">IP خروجی: %1$s · %2$s</string>
+    <string name="vpn_status_exit_unknown">IP خروجی: نامعلوم</string>
+    <string name="vpn_verdict_yes">این نسخه الان وصل می‌شود</string>
+    <string name="vpn_verdict_no">این نسخه الان قطع می‌ماند</string>
+    <string name="vpn_verdict_unknown">هنوز معلوم نیست</string>
+    <string name="vpn_verdict_note">با همین انتخابِ پایین سنجیده شده است.</string>
+    <string name="vpn_refresh">بررسی دوباره</string>
+    <string name="vpn_section_mode">کدام VPN قبول باشد؟</string>
+    <string name="vpn_card_app">اپ VPN مشخص</string>
+    <string name="vpn_card_app_desc">فقط وقتی همان اپ روشن است؛ IP هر چه باشد.</string>
+    <string name="vpn_card_app_old">برای این گزینه اندروید ۱۰ یا بالاتر لازم است.</string>
+    <string name="vpn_card_recommended">پیشنهادی</string>
+    <string name="vpn_card_country">کشور خروجی</string>
+    <string name="vpn_card_country_desc">فقط وقتی خروجی VPN از کشورهای انتخابی است.</string>
+    <string name="vpn_card_ip">IP یا بازه</string>
+    <string name="vpn_card_ip_desc">فقط با IP خروجی ثابت یا یک بازهٔ مشخص.</string>
+    <string name="vpn_card_any">هر VPN</string>
+    <string name="vpn_card_any_desc">هر VPN روشن کافی است؛ بدون بررسی بیشتر.</string>
+    <string name="vpn_selected">انتخاب شده</string>
+    <string name="vpn_not_selected">انتخاب نشده</string>
+    <string name="vpn_section_app">اپ VPN</string>
+    <string name="vpn_usage_steps">۱. «باز کردن تنظیمات» را بزنید.\n۲. «همزاد» را در فهرست پیدا کنید.\n۳. «اجازهٔ دسترسی به استفاده» را روشن کنید و برگردید.</string>
+    <string name="vpn_usage_short">اندروید نمی‌گوید کدام اپ VPN را روشن کرده؛ همزاد با «دسترسی به استفاده» این را می‌بیند.</string>
+    <string name="vpn_section_country">کشور خروجی</string>
+    <string name="vpn_chip_not_ir">هر جا جز ایران</string>
+    <string name="vpn_country_manual">کد کشور، مثلاً DE NL</string>
+    <string name="vpn_country_help">کد دوحرفی با فاصله؛ «!IR» یعنی هر جا جز ایران.</string>
+    <string name="vpn_section_ip">IP مجاز</string>
+    <string name="vpn_ip_current">IP فعلی</string>
+    <string name="vpn_ip_manual">مثلاً 185.12.*</string>
+    <string name="vpn_ip_help">چند IP با ویرگول؛ «185.12.*» یعنی هر IP که با آن شروع شود. اول با VPN درست وصل شوید.</string>
+    <string name="vpn_ip_none">IP فعلی هنوز معلوم نیست.</string>
+    <string name="vpn_save">ذخیره</string>
+    <string name="vpn_turn_off">خاموش کردن</string>
+    <string name="vpn_err_app">یک اپ VPN انتخاب کنید.</string>
+    <string name="vpn_err_country">کد کشور درست نیست.</string>
+    <string name="vpn_err_ip">IP درست نیست.</string>
+    <string name="vpn_saved_stopped">ذخیره شد. «%1$s» بسته شد تا با قانون تازه باز شود.</string>
+    <string name="vpn_rule_any">هر VPN</string>
+    <string name="vpn_rule_app">فقط با %1$s</string>
+    <string name="vpn_rule_country">کشور خروجی: %1$s</string>
+    <string name="vpn_rule_ip">IP: %1$s</string>
+    <string name="vpn_rule_off_state">خاموش</string>
+    <string-array name="vpn_country_names">
+        <item>آلمان</item>
+        <item>هلند</item>
+        <item>فنلاند</item>
+        <item>آمریکا</item>
+        <item>انگلیس</item>
+        <item>فرانسه</item>
+        <item>سوئد</item>
+        <item>ترکیه</item>
+        <item>کانادا</item>
+        <item>امارات</item>
+    </string-array>
+    <string name="vpn_rule_open">تنظیم «فقط با VPN»</string>
 </resources>

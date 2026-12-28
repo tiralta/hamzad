@@ -123,7 +123,9 @@ public final class VpnOnly {
             // 0.2.29: the chosen VPN app must be the one running (Usage access; Android hides
             // the VPN's owner from other apps, so its foreground service is the evidence)
             java.util.Set<String> active = activeVpnApps(BlackBoxCore.getContext());
-            boolean ok = active != null && active.size() == 1 && apps.contains(active.iterator().next());
+            // parse() lower-cases the rule, so compare the running app's package lower-cased too
+            // (0.2.30: a VPN app with capitals in its package never matched)
+            boolean ok = active != null && active.size() == 1 && apps.contains(active.iterator().next().toLowerCase());
             Slog.i(TAG, "vpn apps active=" + active + " allowed=" + ok);
             if (ok) return true;
             if (ips.isEmpty() && in.isEmpty() && out.isEmpty()) return false;
@@ -163,11 +165,24 @@ public final class VpnOnly {
         return out;
     }
 
+    /**
+     * 0.2.30: «اپ VPN مشخص» reads foreground-service start/stop usage events, which Android
+     * records from 10 (API 29) on; below that the option is not offered.
+     */
+    public static boolean appModeSupported() {
+        return android.os.Build.VERSION.SDK_INT >= 29;
+    }
+
     /** True when Hamzad has Usage access (Settings, Usage access). */
+    @SuppressWarnings("deprecation")
     public static boolean usageAccess(Context ctx) {
         try {
             android.app.AppOpsManager ops = (android.app.AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
-            int mode = ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+            // unsafeCheckOpNoThrow is API 29+; minSdk is 26 (0.2.30: it threw there and read as "no access")
+            int mode = android.os.Build.VERSION.SDK_INT >= 29
+                    ? ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
+                    android.os.Process.myUid(), ctx.getPackageName())
+                    : ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS,
                     android.os.Process.myUid(), ctx.getPackageName());
             return mode == android.app.AppOpsManager.MODE_ALLOWED;
         } catch (Throwable t) {
@@ -176,8 +191,8 @@ public final class VpnOnly {
     }
 
     /** VPN apps whose foreground service is running now (last 3 days of usage events), or null without Usage access. */
-    static java.util.Set<String> activeVpnApps(Context ctx) {
-        if (!usageAccess(ctx)) return null;
+    public static java.util.Set<String> activeVpnApps(Context ctx) {
+        if (!appModeSupported() || !usageAccess(ctx)) return null;
         java.util.Set<String> vpn = new java.util.HashSet<>();
         for (String[] a : vpnApps(ctx)) vpn.add(a[0]);
         java.util.Map<String, Boolean> state = new java.util.HashMap<>();
@@ -201,6 +216,43 @@ public final class VpnOnly {
         java.util.Set<String> active = new java.util.HashSet<>();
         for (java.util.Map.Entry<String, Boolean> en : state.entrySet()) if (en.getValue()) active.add(en.getKey());
         return active;
+    }
+
+    /**
+     * 0.2.30 (the «فقط با VPN» page's live card): would {@code ruleText} let the copy online with
+     * what was just seen? TRUE / FALSE, or null when it cannot be told (no Usage access, exit
+     * IP or country unknown). Mirrors {@link #allowedNow} without doing any network call.
+     */
+    public static Boolean verdict(String ruleText, boolean vpnUp, java.util.Set<String> activeApps, String ip, String country) {
+        if (!vpnUp) return Boolean.FALSE;
+        List<String> rules = parse(ruleText);
+        if (rules.isEmpty()) return Boolean.TRUE;
+        List<String> ips = new ArrayList<>(), in = new ArrayList<>(), out = new ArrayList<>(), apps = new ArrayList<>();
+        for (String r : rules) {
+            if (r.startsWith("app:")) apps.add(r.substring(4));
+            else if (r.matches("![a-z]{2}")) out.add(r.substring(1));
+            else if (r.matches("[a-z]{2}")) in.add(r);
+            else ips.add(r);
+        }
+        boolean others = !ips.isEmpty() || !in.isEmpty() || !out.isEmpty();
+        Boolean unknown = null;
+        if (!apps.isEmpty()) {
+            if (activeApps == null) {
+                if (!others) return null;
+            } else if (activeApps.size() == 1 && apps.contains(activeApps.iterator().next().toLowerCase())) {
+                return Boolean.TRUE;
+            } else if (!others) {
+                return Boolean.FALSE;
+            }
+        }
+        if (!ips.isEmpty()) {
+            if (matches(ip, ips)) return Boolean.TRUE;
+            if (ip == null) unknown = Boolean.TRUE;
+        }
+        if (in.isEmpty() && out.isEmpty()) return unknown != null ? null : Boolean.FALSE;
+        if (country == null) return null;
+        String cc = country.toLowerCase();
+        return (in.isEmpty() || in.contains(cc)) && !out.contains(cc);
     }
 
     private static final String[] COUNTRY_ECHO = {"https://api.country.is/", "https://ipinfo.io/country"};

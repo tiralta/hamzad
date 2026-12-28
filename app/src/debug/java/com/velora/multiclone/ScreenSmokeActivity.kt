@@ -20,6 +20,10 @@ class ScreenSmokeActivity : Activity() {
                 .putExtra(CopyDetailActivity.EXTRA_PKG, intent.getStringExtra("pkg") ?: "com.velora.mcsmoke")
                 .putExtra(CopyDetailActivity.EXTRA_SLOT, intent.getIntExtra("slot", 0))
             "copies" -> Intent(this, CopiesActivity::class.java)
+            // 0.2.30: the «فقط با VPN» page of the smoke copy
+            "vpn" -> Intent(this, VpnRuleActivity::class.java)
+                .putExtra(VpnRuleActivity.EXTRA_PKG, intent.getStringExtra("pkg") ?: "com.velora.mcsmoke")
+                .putExtra(VpnRuleActivity.EXTRA_SLOT, intent.getIntExtra("slot", 0))
             "stats" -> Intent(this, StatsActivity::class.java)
             "cleanup" -> Intent(this, CleanupActivity::class.java)
             "settings" -> Intent(this, AdvancedSettingsActivity::class.java)

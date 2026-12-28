@@ -49,6 +49,7 @@
 
         <!-- 0.2.8 screens opened from the home screen (design/mockups/hamzad-home-v2.png). -->
         <activity android:name=".CopiesActivity" android:exported="false" android:theme="@style/Theme.Hamzad.Gold" />
+        <activity android:name=".VpnRuleActivity" android:exported="false" android:theme="@style/Theme.Hamzad.Gold" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".StatsActivity" android:exported="false" android:theme="@style/Theme.Hamzad.Gold" />
         <activity android:name=".CleanupActivity" android:exported="false" android:theme="@style/Theme.Hamzad.Gold" />
         <activity android:name=".AdvancedSettingsActivity" android:exported="false" android:theme="@style/Theme.Hamzad.Gold" />
