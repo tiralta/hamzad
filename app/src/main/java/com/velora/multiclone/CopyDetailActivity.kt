@@ -38,6 +38,7 @@ class CopyDetailActivity : AppCompatActivity() {
     private lateinit var google: MaterialSwitch
     private lateinit var notifications: MaterialSwitch
     private lateinit var fullRestore: MaterialSwitch
+    private lateinit var vpnOnly: MaterialSwitch
     private lateinit var storage: TextView
     private var binding = false
 
@@ -58,6 +59,7 @@ class CopyDetailActivity : AppCompatActivity() {
         google = findViewById(R.id.detail_google)
         notifications = findViewById(R.id.detail_notifications)
         fullRestore = findViewById(R.id.detail_full_restore)
+        vpnOnly = findViewById(R.id.detail_vpn_only)
         storage = findViewById(R.id.detail_storage)
 
         findViewById<ImageView>(R.id.detail_icon).setImageDrawable(
@@ -106,6 +108,8 @@ class CopyDetailActivity : AppCompatActivity() {
             frRow.visibility = View.GONE
         }
         frRow.setOnClickListener { fullRestore.toggle() }
+        findViewById<View>(R.id.detail_vpn_only_row).setOnClickListener { vpnOnly.toggle() }
+        vpnOnly.setOnCheckedChangeListener { _, checked -> if (!binding) onVpnOnly(pkg, slot, checked) }
         fullRestore.setOnCheckedChangeListener { _, checked -> if (!binding) onFullRestore(pkg, slot, checked) }
         findViewById<View>(R.id.detail_shortcut).setOnClickListener { clone?.let { CloneActions.addShortcut(this, it) } }
         findViewById<View>(R.id.detail_delete).setOnClickListener {
@@ -152,7 +156,27 @@ class CopyDetailActivity : AppCompatActivity() {
         google.isChecked = Settings.googleServices(this)
         notifications.isChecked = NotificationManagerCompat.from(this).areNotificationsEnabled()
         clone?.let { fullRestore.isChecked = FullRestore.isOn(it.slot, it.packageName) }
+        clone?.let { vpnOnly.isChecked = top.niunaijun.blackbox.core.VpnOnly.isOn(it.slot, it.packageName) }
         binding = false
+    }
+
+    /** «فقط با VPN» (0.2.28): saved at once; a running copy is stopped so its next start uses it. */
+    private fun onVpnOnly(pkg: String, slot: Int, on: Boolean) {
+        val label = clone?.displayName ?: pkg
+        val c = clone
+        val app = applicationContext
+        Engine.run({
+            top.niunaijun.blackbox.core.VpnOnly.setOn(slot, pkg, on)
+            if (c != null && CloneStatus.running(c)) Engine.stop(c)
+        }) { result ->
+            Toast.makeText(
+                app,
+                if (result.isSuccess) getString(if (on) R.string.vpn_only_on else R.string.vpn_only_off, label)
+                else getString(R.string.vpn_only_failed),
+                Toast.LENGTH_LONG,
+            ).show()
+            bindSwitches()
+        }
     }
 
     /** «بازگردانی کامل حساب» (on by default): turning it off for this copy asks first; on again does not. */

@@ -569,6 +569,11 @@ public class BActivityThread extends IBActivityThread.Stub {
         }
         assert packageContext != null;
         IOCore.get().enableRedirect(packageContext);
+        try {
+            top.niunaijun.blackbox.core.VpnOnly.startInCopy(BActivityThread.getUserId(), packageName);
+        } catch (Throwable t) {
+            Slog.w(TAG, "VpnOnly start failed: " + t);
+        }
 
         AppBindData bindData = new AppBindData();
         bindData.appInfo = applicationInfo;

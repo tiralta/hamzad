@@ -183,7 +183,10 @@ void setDeviceSpoof(JNIEnv *env, jclass clazz,
     if (serial) env->ReleaseStringUTFChars(serial, c_serial);
 }
 
+void setNetGuard(JNIEnv *env, jclass clazz, jboolean enabled, jboolean vpnUp);
+
 static JNINativeMethod gMethods[] = {
+        {"setNetGuard", "(ZZ)V",                               (void *) setNetGuard},
         {"disableHiddenApi", "()Z",                               (void *) disableHiddenApi},
         {"disableResourceLoading", "()Z",                         (void *) disableResourceLoading},
         {"enableChromiumLinkerReservationCompatibility", "(Ljava/lang/String;)V", (void *) enableChromiumLinkerReservationCompatibility},

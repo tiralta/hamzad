@@ -220,6 +220,43 @@
                     android:contentDescription="@string/detail_notifications" />
             </LinearLayout>
 
+            <!-- فقط با VPN (0.2.28): no internet for this copy while no VPN is connected -->
+            <LinearLayout
+                android:id="@+id/detail_vpn_only_row"
+                style="@style/HzDetailRow"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/HzDetailRowText"
+                        android:layout_width="match_parent"
+                        android:text="@string/detail_vpn_only" />
+
+                    <TextView
+                        style="@style/HzDetailRowText"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="4dp"
+                        android:maxLines="6"
+                        android:text="@string/detail_vpn_only_desc"
+                        android:textColor="@color/hz_row_icon"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/detail_vpn_only"
+                    style="@style/HzSwitch"
+                    android:layout_marginStart="10dp"
+                    android:contentDescription="@string/detail_vpn_only" />
+            </LinearLayout>
+
             <!-- «پیشرفته» (collapsed): the per-copy exception switch -->
             <LinearLayout
                 android:id="@+id/detail_advanced_row"

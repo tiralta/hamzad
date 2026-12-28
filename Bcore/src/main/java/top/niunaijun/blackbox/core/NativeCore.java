@@ -30,6 +30,9 @@ public class NativeCore {
 
     public static native void enableIO();
 
+    /** 0.2.28 «فقط با VPN»: native guard of internet connects in a copy's process. */
+    public static native void setNetGuard(boolean enabled, boolean vpnUp);
+
     public static native void addIORule(String targetPath, String relocatePath);
 
     public static native void hideXposed();
