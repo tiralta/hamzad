@@ -542,28 +542,39 @@ shot $SHOTS/after-main-bottom.png
 go_home; sleep 2
 res "screens (info) 0.2.8 screens captured: $NSHOT/10"
 # 0.2.33 (info): the home with six demo tiles (debug extra hz_demo_home) for the overlay on the
-# owner's mockup: at density 130 (≈394 dp) and at the mockup's own size (1080x2340, 440 dpi ≈ 393 dp)
+# owner's mockup, at density 130 (≈394 dp) on every API.
 timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 9
 shot $SHOTS/home-demo-394dp.png
 go_home; sleep 2
-timeout 20 adb shell wm size 1080x2340 >/dev/null 2>&1; timeout 20 adb shell wm density 440 >/dev/null 2>&1; sleep 5
-timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
-shot $SHOTS/home-demo-1080.png
-WM1080="$(timeout 20 adb shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
-go_home; sleep 2
-# the same at half size (540x1170, 220 dpi ≈ 393 x 851 dp: the mockup's own proportions)
-timeout 20 adb shell wm size 540x1170 >/dev/null 2>&1; timeout 20 adb shell wm density 220 >/dev/null 2>&1; sleep 5
-timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
-shot $SHOTS/home-demo-540.png
-WM540="$(timeout 20 adb shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
-go_home; sleep 2
-# and inside the emulator's own 320x640 panel: 295x640 at 120 dpi ≈ 393 x 853 dp
-timeout 20 adb shell wm size 295x640 >/dev/null 2>&1; timeout 20 adb shell wm density 120 >/dev/null 2>&1; sleep 5
-timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
-shot $SHOTS/home-demo-295.png
-go_home; sleep 2
-timeout 20 adb shell wm size reset >/dev/null 2>&1; sleep 3
-res "screens (info) demo home: $( [ -s $SHOTS/home-demo-1080.png ] && echo captured || echo MISSING ) [$WM1080] 540: $( [ -s $SHOTS/home-demo-540.png ] && echo captured || echo MISSING ) [$WM540]"
+# wm_restore : display size and density back to the panel's own, then wait until adb and the
+# system answer again (a display override restarts SystemUI/launcher)
+wm_restore() {
+  timeout 20 adb shell wm size reset >/dev/null 2>&1; timeout 20 adb shell wm density reset >/dev/null 2>&1
+  timeout 120 adb wait-for-device >/dev/null 2>&1
+  local i; for i in $(seq 1 24); do
+    [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5
+  done
+  sleep 5
+}
+# 0.2.33 (info): the mockup-sized demo shots change the display size (wm size). Run 52553357453:
+# API 35 went 'device offline' in later phases every time since these passes were added, so they
+# run only on API 37 (the screenshots used for the visual comparison) and the display is always
+# restored before the next phase. 540x1170 at 220 dpi ≈ 393 x 851 dp (the mockup's proportions);
+# 295x640 at 120 dpi ≈ 393 x 853 dp inside the emulator's own 320x640 panel.
+WM540="skipped (API $SDK)"
+if [ "$SDK" = 37 ]; then
+  timeout 20 adb shell wm size 540x1170 >/dev/null 2>&1; timeout 20 adb shell wm density 220 >/dev/null 2>&1; sleep 5
+  timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
+  shot $SHOTS/home-demo-540.png
+  WM540="$(timeout 20 adb shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
+  go_home; sleep 2
+  timeout 20 adb shell wm size 295x640 >/dev/null 2>&1; timeout 20 adb shell wm density 120 >/dev/null 2>&1; sleep 5
+  timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
+  shot $SHOTS/home-demo-295.png
+  go_home; sleep 2
+  wm_restore
+fi
+res "screens (info) demo home: 394dp $( [ -s $SHOTS/home-demo-394dp.png ] && echo captured || echo MISSING ); 540: $( [ -s $SHOTS/home-demo-540.png ] && echo captured || echo MISSING ) [$WM540]; display now [$(timeout 20 adb shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ')]"
 density_reset
 res "screens (info) after: main $( [ -s $SHOTS/after-main.png ] && echo captured || echo MISSING ), copy listed: $(ui_lists_copy $SHOTS/after-main-ui.xml && echo yes || echo no); detail $( [ -s $SHOTS/after-detail.png ] && echo captured || echo MISSING ), opened: $(grep -q 'id/detail_run' $SHOTS/after-detail-ui.xml && echo yes || echo no)"
 

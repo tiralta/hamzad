@@ -90,6 +90,12 @@
                     style="@style/HzSheetButton.Outline"
                     android:layout_width="0dp"
                     android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="15sp"
+                    app:iconPadding="6dp"
                     android:text="@string/folder_rename"
                     app:icon="@drawable/hz_ic_edit" />
 
@@ -102,6 +108,12 @@
                     style="@style/HzSheetButton.Danger"
                     android:layout_width="0dp"
                     android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:textSize="15sp"
+                    app:iconPadding="6dp"
                     android:text="@string/folder_delete"
                     app:icon="@drawable/hz_ic_delete" />
             </LinearLayout>
