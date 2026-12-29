@@ -80,11 +80,14 @@ object HzBackdrop {
         }
     }
 
-    /** [m] = the art scaled to cover a W×H window, centred (what [HomeBackdropDrawable] draws). */
+    /**
+     * [m] = the art scaled to cover a W×H window (what [HomeBackdropDrawable] draws). 0.2.33: top
+     * aligned (the mockup's swooshes stay where they are on shorter screens; the bottom is cropped).
+     */
     fun cover(bw: Int, bh: Int, w: Int, h: Int, m: Matrix) {
         val s = max(w.toFloat() / bw, h.toFloat() / bh)
         m.setScale(s, s)
-        m.postTranslate((w - bw * s) / 2f, (h - bh * s) / 2f)
+        m.postTranslate((w - bw * s) / 2f, 0f)
     }
 
     private fun blur(src: Bitmap, radius: Int, passes: Int): Bitmap {
@@ -421,27 +424,32 @@ class NavBlobView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDraw(canvas: Canvas) {
         if (width == 0 || pos < 0f) return
-        val r = min(height / 2f, HzGold.dp(40f)) - HzGold.dp(3f)
+        // 0.2.33 (mockup spec): a gold rounded square 0.190W × 0.163W (74.7 × 64.1 dp at 393 dp),
+        // corner ≈ 0.075W, halo all round, top-left specular light, light gold rim
+        val hw = HzGold.dp(37.35f) * (1f + stretch); val hh = HzGold.dp(32.05f) * (1f - stretch * 0.3f)
         val cy = height / 2f
-        val rx = r * (1f + stretch); val ry = r * (1f - stretch * 0.3f)
-        // glow
+        val cr = min(HzGold.dp(29.5f), hh)
+        // halo
         paint.style = Paint.Style.FILL
-        paint.shader = RadialGradient(pos, cy, rx * 1.35f, Color.argb(190, 255, 196, 80), Color.argb(0, 240, 190, 80), Shader.TileMode.CLAMP)
-        canvas.drawOval(pos - rx * 1.35f, cy - ry * 1.35f, pos + rx * 1.35f, cy + ry * 1.35f, paint)
+        paint.shader = RadialGradient(pos, cy, hw * 1.25f, intArrayOf(Color.argb(115, 245, 193, 90), Color.argb(60, 245, 193, 90), Color.argb(0, 245, 193, 90)),
+            floatArrayOf(0.6f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        canvas.save(); canvas.scale(1f, (hh + HzGold.dp(9f)) / (hw * 1.25f), pos, cy)
+        canvas.drawCircle(pos, cy, hw * 1.25f, paint)
+        canvas.restore()
         // gold body
-        paint.shader = LinearGradient(0f, cy - ry, 0f, cy + ry,
-            intArrayOf(Color.parseColor("#FFFBE7A8"), Color.parseColor("#FFEBC266"), Color.parseColor("#FFD29A3A"), Color.parseColor("#FFAE7420")),
-            floatArrayOf(0f, 0.4f, 0.78f, 1f), Shader.TileMode.CLAMP)
-        canvas.drawOval(pos - rx, cy - ry, pos + rx, cy + ry, paint)
-        // specular highlight, slides with the stretch
-        val shift = if (stretch > 0f) stretch * rx * 0.3f else 0f
-        paint.shader = LinearGradient(0f, cy - ry, 0f, cy, Color.argb(150, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
-        canvas.drawOval(pos - rx * 0.62f + shift, cy - ry * 0.93f, pos + rx * 0.62f + shift, cy - ry * 0.12f, paint)
+        paint.shader = LinearGradient(0f, cy - hh, 0f, cy + hh,
+            intArrayOf(Color.parseColor("#FFFEE177"), Color.parseColor("#FFE5B155"), Color.parseColor("#FFE0A842")),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(pos - hw, cy - hh, pos + hw, cy + hh, cr, cr, paint)
+        // specular highlight, top-left, slides with the stretch
+        val shift = if (stretch > 0f) stretch * hw * 0.3f else 0f
+        paint.shader = LinearGradient(0f, cy - hh, 0f, cy - hh * 0.3f, Color.argb(95, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+        canvas.drawOval(pos - hw * 0.62f + shift, cy - hh * 0.95f, pos + hw * 0.38f + shift, cy - hh * 0.3f, paint)
         // rim
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = HzGold.dp(1.4f)
-        paint.shader = LinearGradient(0f, cy - ry, 0f, cy + ry, Color.argb(230, 255, 244, 200), Color.argb(230, 122, 82, 22), Shader.TileMode.CLAMP)
-        canvas.drawOval(pos - rx, cy - ry, pos + rx, cy + ry, paint)
+        paint.strokeWidth = HzGold.dp(1.2f)
+        paint.shader = LinearGradient(0f, cy - hh, 0f, cy + hh, Color.argb(240, 255, 241, 184), Color.argb(200, 200, 140, 50), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(pos - hw, cy - hh, pos + hw, cy + hh, cr, cr, paint)
         paint.shader = null
     }
 }

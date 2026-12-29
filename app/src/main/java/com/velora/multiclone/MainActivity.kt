@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         buildDrawer()
         if (intent?.getBooleanExtra(EXTRA_OPEN_DRAWER, false) == true) drawer.post { drawer.openDrawer(Gravity.LEFT, false) }
         scrollToCopiesIfAsked(intent)
+        demoHome = BuildConfig.DEBUG && intent?.getBooleanExtra(EXTRA_DEMO_HOME, false) == true
         askNotificationsOnce()
         MultiCloneApp.initError?.let { err ->
             if (savedInstanceState == null) {
@@ -118,21 +119,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleViews() {
         HzGold.goldText(findViewById(R.id.title))
-        findViewById<TextView>(R.id.title).setShadowLayer(HzGold.dp(18f), 0f, HzGold.dp(1f), Color.argb(200, 255, 186, 70))
-        findViewById<View>(R.id.gear).background = GoldHexDrawable()
-        findViewById<View>(R.id.add).background = GoldEdgeDrawable(radiusDp = 48f, strokeDp = 1.4f, shadowDp = 4f)
-        findViewById<View>(R.id.add_plus).background = GoldRingDrawable(ringDp = 5.4f)
+        LiquidPress.attach(findViewById(R.id.gear))
+        // 0.2.33 (mockup spec): clear dark glass with a silver rim, gold only bottom-right
+        findViewById<View>(R.id.add).background = RefGlassDrawable(radius = 40.5f, padDp = 8f, gold = 1f, innerGold = true)
+        findViewById<View>(R.id.add_plus).background = RefPlusRingDrawable()
+        findViewById<ImageView>(R.id.add_chevron).setColorFilter(Color.parseColor("#FFB2A9A3"))
         findViewById<View>(R.id.list_retry).background = GoldPillDrawable()
-        findViewById<View>(R.id.my_copies_line).background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(HzGold.LIGHT, HzGold.MID, HzGold.DEEP)
-        ).apply { cornerRadius = HzGold.dp(2f) }
+        findViewById<View>(R.id.my_copies_line).background = GradientDrawable().apply {
+            cornerRadius = HzGold.dp(2.35f); setColor(Color.parseColor("#FFEFC059"))
+        }
         badge.background = GradientDrawable().apply { cornerRadius = HzGold.dp(9f); setColor(Color.parseColor("#FFE5383B")) }
         // floating glass bottom bar, kept above the system navigation bar / gesture line
         blob = findViewById(R.id.nav_blob)
-        findViewById<View>(R.id.nav_pill).background = GoldEdgeDrawable(radiusDp = 32f, strokeDp = 1.3f,
-            fillTop = Color.argb(235, 30, 27, 21), fillBottom = Color.argb(245, 10, 9, 8), shadowDp = 0f)
+        findViewById<View>(R.id.nav_pill).background = RefGlassDrawable(radius = 30.45f, padDp = 4f, gold = 0.8f, baseAlpha = 238)
         val nav = findViewById<View>(R.id.bottom_nav)
-        val navBaseH = HzGold.dp(96f).toInt()
+        val navBaseH = HzGold.dp(84f).toInt()
         val content = findViewById<View>(R.id.home_content)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
             val bottom = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()).bottom
@@ -169,9 +170,14 @@ class MainActivity : AppCompatActivity() {
         )
         for ((icon, label, i) in items) {
             val on = i == active
-            findViewById<ImageView>(icon).setColorFilter(if (on) getColor(R.color.hz_on_gold) else if (i == NAV_MORE) HzGold.MID else Color.argb(220, 235, 230, 220))
+            // mockup: dark brown house and bold «خانه» on the gold disc (a little higher and larger);
+            // gold bars for «بیشتر», grey grid for «مدیریت», grey labels
+            val iv = findViewById<ImageView>(icon)
+            iv.setColorFilter(if (on) Color.parseColor("#FF2C1A06") else if (i == NAV_MORE) Color.parseColor("#FFB58A41") else Color.parseColor("#FFA9A5A5"))
+            (iv.parent as? View)?.translationY = if (on) -HzGold.dp(3.7f) else 0f
+            iv.scaleX = if (on) 1.09f else 1f; iv.scaleY = iv.scaleX
             findViewById<TextView>(label).apply {
-                setTextColor(if (on) getColor(R.color.hz_on_gold) else getColor(R.color.hz_text_secondary))
+                setTextColor(if (on) Color.parseColor("#FF5A3A0E") else Color.parseColor("#FFAAA7A6"))
                 typeface = androidx.core.content.res.ResourcesCompat.getFont(this@MainActivity, if (on) R.font.vazirmatn_bold else R.font.vazirmatn_regular)
             }
         }
@@ -206,6 +212,13 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(EXTRA_OPEN_DRAWER, false)) drawer.post { drawer.openDrawer(Gravity.LEFT, false) }
         scrollToCopiesIfAsked(intent)
+        if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_HOME, false)) { demoHome = true; refresh() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // debug demo home (screenshot smoke): gone as soon as it leaves the screen
+        if (BuildConfig.DEBUG && demoHome) finish()
     }
 
     /**
@@ -289,7 +302,26 @@ class MainActivity : AppCompatActivity() {
             if (text == null) getString(R.string.nav_notifications) else getString(R.string.drawer_notifications_count, text)
     }
 
+    /**
+     * Debug builds only (0.2.33, screenshot smoke): «hz_demo_home» shows six demo tiles (named like
+     * the owner's mockup, icons from debug-only drawables hz_demo_*) instead of the real list, so
+     * the home screenshot can be laid over the mockup. Never set in release (BuildConfig.DEBUG).
+     */
+    private var demoHome = false
+
+    private fun demoInfos(): List<CloneInfo> = listOf(
+        "telegram" to "تلگرام", "whatsapp" to "واتساپ", "instagram" to "اینستاگرام",
+        "youtube" to "YouTube", "tiktok" to "تیک‌تاک", "facebook" to "فیسبوک",
+    ).mapIndexed { i, (k, label) ->
+        CloneInfo(com.velora.multiclone.core.Clone("hz.demo.$k", if (i == 0) 1 else 0, label, customName = label), false, false)
+    }
+
     private fun refresh() {
+        if (BuildConfig.DEBUG && demoHome) {
+            loading.visibility = View.GONE; empty.visibility = View.GONE; listError.visibility = View.GONE
+            adapter.submit(demoInfos())
+            return
+        }
         val gen = ++refreshGen
         listError.visibility = View.GONE
         loadInstalledCount(gen)
@@ -370,6 +402,9 @@ class MainActivity : AppCompatActivity() {
 
         /** Debug builds: opens the home scrolled to the copy cards (emulator smoke). */
         const val EXTRA_SCROLL_COPIES = "hz_scroll_copies"
+
+        /** Debug builds: six demo tiles instead of the real list (screenshot smoke, 0.2.33). */
+        const val EXTRA_DEMO_HOME = "hz_demo_home"
 
         private const val NAV_MORE = 0
         private const val NAV_HOME = 1

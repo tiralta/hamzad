@@ -541,6 +541,17 @@ timeout 20 adb shell input swipe 160 560 160 80 700; sleep 3
 shot $SHOTS/after-main-bottom.png
 go_home; sleep 2
 res "screens (info) 0.2.8 screens captured: $NSHOT/10"
+# 0.2.33 (info): the home with six demo tiles (debug extra hz_demo_home) for the overlay on the
+# owner's mockup: at density 130 (≈394 dp) and at the mockup's own size (1080x2340, 440 dpi ≈ 393 dp)
+timeout 60 adb shell am start -W -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 6
+shot $SHOTS/home-demo-394dp.png
+go_home; sleep 2
+timeout 20 adb shell wm size 1080x2340 >/dev/null 2>&1; timeout 20 adb shell wm density 440 >/dev/null 2>&1; sleep 5
+timeout 60 adb shell am start -W -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
+shot $SHOTS/home-demo-1080.png
+go_home; sleep 2
+timeout 20 adb shell wm size reset >/dev/null 2>&1; sleep 3
+res "screens (info) demo home: $( [ -s $SHOTS/home-demo-1080.png ] && echo captured || echo MISSING )"
 density_reset
 res "screens (info) after: main $( [ -s $SHOTS/after-main.png ] && echo captured || echo MISSING ), copy listed: $(ui_lists_copy $SHOTS/after-main-ui.xml && echo yes || echo no); detail $( [ -s $SHOTS/after-detail.png ] && echo captured || echo MISSING ), opened: $(grep -q 'id/detail_run' $SHOTS/after-detail-ui.xml && echo yes || echo no)"
 
@@ -1151,6 +1162,9 @@ shot $SHOTS/organize-after-drag.png
 org_step merge ORGANIZE_MERGE;     org_ok merge || { echo "organize: dropping a copy on another did not make a folder"; OK=0; }
 shot $SHOTS/organize-after-merge.png
 org_step movefolder ORGANIZE_MOVE; org_ok movefolder || { echo "organize: «انتقال به پوشه» from the sheet failed"; OK=0; }
+# 0.2.33 (owner): a copy inside a folder shows a visible, clickable «مدیریت» that opens its detail
+org_step foldermanage ORGANIZE_FOLDERMANAGE; org_ok foldermanage || { echo "organize: a copy in a folder has no working «مدیریت» button"; OK=0; }
+sleep 2; shot $SHOTS/organize-folder-open.png
 org_step dump ORGANIZE_HOME
 BEFORE=$(org_grid dump)
 timeout 30 adb shell am force-stop $HOST >/dev/null 2>&1; sleep 3
@@ -1163,7 +1177,7 @@ res "organize (info) after restart:  ${AFTER:-none}"
 echo "$AFTER" | grep -q "folders=\[f" || { echo "organize: no folder after relaunch"; OK=0; }
 timeout 20 adb exec-out run-as $HOST cat shared_prefs/hamzad_home_layout.xml 2>/dev/null | head -c 1500 > $OUT/organize-prefs.xml || true
 org_step deletefolder ORGANIZE_DELFOLDER; org_ok deletefolder || { echo "organize: «حذف پوشه» lost or kept copies"; OK=0; }
-res "organize (info) drag=[$(cut -c1-300 $OUT/organize-drag.txt)] merge=[$(cut -c1-300 $OUT/organize-merge.txt)] move=[$(cut -c1-300 $OUT/organize-movefolder.txt)] delfolder=[$(cut -c1-300 $OUT/organize-deletefolder.txt)]"
+res "organize (info) drag=[$(cut -c1-300 $OUT/organize-drag.txt)] merge=[$(cut -c1-300 $OUT/organize-merge.txt)] move=[$(cut -c1-300 $OUT/organize-movefolder.txt)] foldermanage=[$(cut -c1-200 $OUT/organize-foldermanage.txt)] delfolder=[$(cut -c1-300 $OUT/organize-deletefolder.txt)]"
 go_home; sleep 2
 verdict organize $OK
 

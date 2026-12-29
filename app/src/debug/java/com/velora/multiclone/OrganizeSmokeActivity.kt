@@ -29,6 +29,11 @@ import com.velora.multiclone.core.HomeLayouts
  *                 "ORGANIZE_MERGE ok=.. folder=.. members=[..] after=[..]"
  *  - movefolder : cell 0's sheet (as ⋮ opens it), its «انتقال به پوشه» row pressed, the first
  *                 folder chosen in the list; "ORGANIZE_MOVE ok=.. key=.. folder=.. members=[..]"
+ *  - foldermanage: (0.2.33, owner: copies in a folder lost their «مدیریت») opens the first folder;
+ *                 its first copy must show a visible, clickable «مدیریت» (id/manage, on screen, not
+ *                 0-sized) that opens that copy's detail (CopyDetailActivity resumed); the detail is
+ *                 then closed and the folder left open for the screenshot:
+ *                 "ORGANIZE_FOLDERMANAGE ok=.. members=N manageShown=.. size=WxH detail=.."
  *  - dump       : "ORGANIZE_HOME cells=N ids=[..] folders=[id:name:members;..]" (shown and stored)
  *  - deletefolder: opens the first folder, «حذف پوشه», confirms; its copies must be back on the
  *                 grid and none lost: "ORGANIZE_DELFOLDER ok=.. before=N after=N back=[..]"
@@ -172,6 +177,46 @@ class OrganizeSmokeActivity : Activity() {
                         }, 1200)
                     }, 900)
                 }, 1200)
+            }
+            "foldermanage" -> {
+                val folder = HomeLayoutStore.get(application).folders.firstOrNull()
+                if (folder == null) { Log.i(TAG, "ORGANIZE_FOLDERMANAGE ok=false error=no folder"); return }
+                grid.organizer.openFolder(folder.id)
+                h.postDelayed({
+                    val sheet = grid.organizer.openSheet()
+                    val fl = sheet?.rootView()?.findViewById<RecyclerView>(R.id.folder_list)
+                    val first = fl?.getChildAt(0)
+                    val manage = first?.findViewById<View>(R.id.manage)
+                    val r = android.graphics.Rect()
+                    val onScreen = manage?.getGlobalVisibleRect(r) == true
+                    val shown = manage != null && manage.isShown && onScreen && manage.width > 0 && manage.height > 0 && manage.isClickable && manage.hasOnClickListeners()
+                    val size = "${manage?.width ?: 0}x${manage?.height ?: 0}"
+                    val members = fl?.adapter?.itemCount ?: 0
+                    if (!shown) { Log.i(TAG, "ORGANIZE_FOLDERMANAGE ok=false members=$members manageShown=false size=$size detail=false"); return@postDelayed }
+                    var detail = false
+                    val app = application
+                    val cb = object : Application.ActivityLifecycleCallbacks {
+                        override fun onActivityResumed(x: Activity) {
+                            if (x !is CopyDetailActivity) return
+                            detail = true
+                            app.unregisterActivityLifecycleCallbacks(this)
+                            h.postDelayed({ x.finish() }, 1500)
+                        }
+                        override fun onActivityCreated(x: Activity, b: Bundle?) {}
+                        override fun onActivityStarted(x: Activity) {}
+                        override fun onActivityPaused(x: Activity) {}
+                        override fun onActivityStopped(x: Activity) {}
+                        override fun onActivitySaveInstanceState(x: Activity, b: Bundle) {}
+                        override fun onActivityDestroyed(x: Activity) {}
+                    }
+                    app.registerActivityLifecycleCallbacks(cb)
+                    manage.performClick() // «مدیریت» of the first copy in the folder
+                    h.postDelayed({
+                        if (!detail) app.unregisterActivityLifecycleCallbacks(cb)
+                        val ok = members > 0 && shown && detail
+                        Log.i(TAG, "ORGANIZE_FOLDERMANAGE ok=$ok members=$members manageShown=$shown size=$size detail=$detail")
+                    }, 4000)
+                }, 1500)
             }
             "deletefolder" -> {
                 val folder = HomeLayoutStore.get(application).folders.firstOrNull()

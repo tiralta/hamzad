@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 0.2.32 home redesign (owner mockup «ظاهر اینطوری باشه»): black + gold glass -->
 <resources>
+    <string name="home_wordmark">همزاد، کلون برنامه‌ها، به سادگی</string>
     <string name="home_tagline">کلون برنامه‌ها، به سادگی</string>
     <string name="add_title">افزودن برنامه</string>
     <string name="add_subtitle">برای کلون کردن برنامه‌ها</string>

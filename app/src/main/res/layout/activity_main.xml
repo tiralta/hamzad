@@ -33,86 +33,73 @@
                 android:orientation="vertical"
                 android:paddingBottom="120dp">
 
-                <!-- top bar: gear in a gold hexagon, left (mockup: centre 38 dp from the left) -->
+                <!-- 0.2.33 header, measured on the mockup (dp at W = 393 dp, from the status bar's
+                     bottom): gear hexagon (mockup art) top-left, the owner's mark frameless (logo
+                     cut from the mockup, orbit + glow) and the «همزاد» wordmark with its tagline
+                     (mockup art) right-aligned at 0.904W. -->
                 <FrameLayout
+                    android:id="@+id/hero"
                     android:layout_width="match_parent"
-                    android:layout_height="56dp"
+                    android:layout_height="196.4dp"
+                    android:clipChildren="false"
                     android:layoutDirection="ltr">
+
+                    <ImageView
+                        android:id="@+id/logo"
+                        android:layout_width="215.8dp"
+                        android:layout_height="124.6dp"
+                        android:layout_gravity="left|top"
+                        android:layout_marginLeft="6.3dp"
+                        android:layout_marginTop="45.2dp"
+                        android:contentDescription="@string/app_name_en"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/hz_home_logo" />
+
+                    <ImageView
+                        android:id="@+id/wordmark"
+                        android:layout_width="158.7dp"
+                        android:layout_height="87.6dp"
+                        android:layout_gravity="left|top"
+                        android:layout_marginLeft="206.6dp"
+                        android:layout_marginTop="73.8dp"
+                        android:contentDescription="@string/home_wordmark"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/hz_home_wordmark" />
+
+                    <!-- kept for the code (title styling, tagline); the wordmark image shows them -->
+                    <TextView
+                        android:id="@+id/title"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:text="@string/app_name"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/subtitle"
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:text="@string/home_tagline"
+                        android:visibility="gone" />
 
                     <FrameLayout
                         android:id="@+id/gear"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_gravity="left|center_vertical"
-                        android:layout_marginLeft="14dp"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:layout_gravity="left|top"
+                        android:layout_marginLeft="15.8dp"
+                        android:layout_marginTop="0dp"
                         android:clickable="true"
                         android:contentDescription="@string/settings_title"
                         android:focusable="true">
 
                         <ImageView
-                            android:layout_width="19dp"
-                            android:layout_height="19dp"
+                            android:layout_width="36.9dp"
+                            android:layout_height="38.7dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_gear" />
+                            android:scaleType="fitXY"
+                            android:src="@drawable/hz_home_gear" />
                     </FrameLayout>
-                </FrameLayout>
-
-                <!-- hero (mockup): the Hamzad symbol left (≈200×108 dp), «همزاد» + tagline right -->
-                <FrameLayout
-                    android:id="@+id/hero"
-                    android:layout_width="match_parent"
-                    android:layout_height="136dp"
-                    android:layoutDirection="ltr">
-
-                    <ImageView
-                        android:id="@+id/logo"
-                        android:layout_width="176dp"
-                        android:layout_height="132dp"
-                        android:layout_gravity="left|center_vertical"
-                        android:layout_marginLeft="12dp"
-                        android:background="@drawable/hz_logo_glow"
-                        android:contentDescription="@string/app_name_en"
-                        android:padding="4dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/hz_logo" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="right|center_vertical"
-                        android:layout_marginLeft="180dp"
-                        android:layout_marginRight="30dp"
-                        android:gravity="right"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/title"
-                            style="@style/HzText.Bold"
-                            android:layout_width="match_parent"
-                            android:layout_height="88dp"
-                            android:autoSizeMaxTextSize="68sp"
-                            android:autoSizeMinTextSize="28sp"
-                            android:autoSizeTextType="uniform"
-                            android:fontFamily="@font/vazirmatn_bold"
-                            android:gravity="right|center_vertical"
-                            android:includeFontPadding="true"
-                            android:maxLines="1"
-                            android:text="@string/app_name" />
-
-                        <TextView
-                            android:id="@+id/subtitle"
-                            style="@style/HzText"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_gravity="right"
-                            android:layout_marginTop="2dp"
-                            android:includeFontPadding="true"
-                            android:maxLines="1"
-                            android:text="@string/home_tagline"
-                            android:textColor="#D9E6E1D8"
-                            android:textSize="16sp" />
-                    </LinearLayout>
                 </FrameLayout>
 
                 <!-- copies · storage · copyable apps: kept for the numbers, not shown (the mockup has none; «آمار و گزارش‌ها» shows them) -->
@@ -128,84 +115,74 @@
                     <TextView android:id="@+id/stat_installed" style="@style/HzStatInline" android:text="…" />
                 </LinearLayout>
 
-                <!-- «افزودن برنامه» (mockup): wide glass pill 95 dp, round gold-rim + on the LEFT, text
-                     next to it, » on the right -->
+                <!-- «افزودن برنامه» (mockup): glass pill 0.893W × 0.231W (351 × 90.8 dp), r 0.103W, x
+                     0.058W; the view is 8 dp larger on every side for the shadow and the gold glow.
+                     + ring Ø 0.172W centred at 0.211W, texts from 0.372W, » at 0.848W. -->
                 <FrameLayout
                     android:id="@+id/add"
                     android:layout_width="match_parent"
-                    android:layout_height="98dp"
-                    android:layout_marginLeft="19dp"
-                    android:layout_marginTop="20dp"
-                    android:layout_marginRight="17dp"
+                    android:layout_height="106.8dp"
+                    android:layout_marginLeft="14.8dp"
+                    android:layout_marginRight="11.7dp"
                     android:clickable="true"
                     android:contentDescription="@string/add_title"
                     android:focusable="true"
                     android:layoutDirection="ltr">
 
-                    <FrameLayout
+                    <View
                         android:id="@+id/add_plus"
-                        android:layout_width="78dp"
-                        android:layout_height="78dp"
+                        android:layout_width="78.6dp"
+                        android:layout_height="78.6dp"
                         android:layout_gravity="left|center_vertical"
-                        android:layout_marginLeft="22dp"
+                        android:layout_marginLeft="28.8dp"
                         android:clickable="true"
                         android:contentDescription="@string/add_title"
-                        android:focusable="true">
+                        android:focusable="true" />
 
-                        <ImageView
-                            android:layout_width="30dp"
-                            android:layout_height="30dp"
-                            android:layout_gravity="center"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_plus_bold" />
-                    </FrameLayout>
-
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/add_title"
+                        style="@style/HzText.Bold"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_gravity="left|center_vertical"
-                        android:layout_marginLeft="122dp"
-                        android:layout_marginRight="56dp"
-                        android:gravity="left"
-                        android:orientation="vertical">
+                        android:layout_gravity="left|top"
+                        android:layout_marginLeft="131.4dp"
+                        android:layout_marginTop="28.4dp"
+                        android:fontFamily="@font/vazirmatn_bold"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/add_title"
+                        android:textColor="#FFFBFBFB"
+                        android:textSize="17sp" />
 
-                        <TextView
-                            style="@style/HzText.Bold"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/vazirmatn_bold"
-                            android:includeFontPadding="true"
-                            android:maxLines="1"
-                            android:text="@string/add_title"
-                            android:textColor="@color/hz_text"
-                            android:textSize="20sp" />
-
-                        <TextView
-                            style="@style/HzText"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:includeFontPadding="true"
-                            android:maxLines="1"
-                            android:text="@string/add_subtitle"
-                            android:textColor="#B3E6E1D8"
-                            android:textSize="14sp" />
-                    </LinearLayout>
+                    <TextView
+                        android:id="@+id/add_sub"
+                        style="@style/HzText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="left|top"
+                        android:layout_marginLeft="131.4dp"
+                        android:layout_marginTop="58.6dp"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:text="@string/add_subtitle"
+                        android:textColor="#FF9B989A"
+                        android:textSize="12sp" />
 
                     <ImageView
-                        android:layout_width="22dp"
-                        android:layout_height="22dp"
+                        android:id="@+id/add_chevron"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
                         android:layout_gravity="right|center_vertical"
-                        android:layout_marginRight="30dp"
+                        android:layout_marginRight="40.2dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/hz_ic_double_chevron" />
                 </FrameLayout>
 
-                <!-- «برنامه‌های من» with the gold bar on its right (mockup) -->
+                <!-- «برنامه‌های من»: text right edge 0.886W, gold bar 4.7 × 24.4 dp at right edge 0.938W -->
                 <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginTop="14dp"
+                    android:layout_height="36dp"
+                    android:layout_marginTop="10.8dp"
                     android:layoutDirection="ltr">
 
                     <!-- «مشاهده همه» = «مدیریت» on the bar; kept for the code, not shown (the mockup has none) -->
@@ -214,36 +191,33 @@
                         android:layout_width="0dp"
                         android:layout_height="0dp" />
 
-                    <LinearLayout
+                    <TextView
+                        android:id="@+id/my_copies"
+                        style="@style/HzText.Bold"
                         android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:layout_gravity="right"
-                        android:layout_marginRight="24dp"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="right|top"
+                        android:layout_marginTop="10.9dp"
+                        android:layout_marginRight="44.8dp"
+                        android:fontFamily="@font/vazirmatn_bold"
+                        android:includeFontPadding="false"
+                        android:text="@string/my_apps"
+                        android:textColor="#FFF9F9F8"
+                        android:textSize="14.5sp" />
 
-                        <TextView
-                            android:id="@+id/my_copies"
-                            style="@style/HzText.Bold"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFamily="@font/vazirmatn_bold"
-                            android:includeFontPadding="true"
-                            android:text="@string/my_apps"
-                            android:textColor="@color/hz_text"
-                            android:textSize="19sp" />
-
-                        <View
-                            android:id="@+id/my_copies_line"
-                            android:layout_width="5dp"
-                            android:layout_height="24dp"
-                            android:layout_marginLeft="13dp" />
-                    </LinearLayout>
+                    <View
+                        android:id="@+id/my_copies_line"
+                        android:layout_width="4.7dp"
+                        android:layout_height="24.4dp"
+                        android:layout_gravity="right|top"
+                        android:layout_marginTop="8.3dp"
+                        android:layout_marginRight="24.4dp" />
                 </FrameLayout>
 
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="1.4dp"
                     android:minHeight="120dp">
 
                     <androidx.recyclerview.widget.RecyclerView
@@ -254,8 +228,8 @@
                         android:clipToPadding="false"
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
-                        android:paddingLeft="18dp"
-                        android:paddingRight="16dp"
+                        android:paddingLeft="17dp"
+                        android:paddingRight="15.3dp"
                         tools:listitem="@layout/item_clone_tile" />
 
                     <TextView
@@ -346,39 +320,42 @@
         <FrameLayout
             android:id="@+id/bottom_nav"
             android:layout_width="match_parent"
-            android:layout_height="96dp"
+            android:layout_height="84dp"
             android:layout_gravity="bottom"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:layoutDirection="ltr">
 
+            <!-- capsule 0.889W × 0.155W (349.4 × 60.9 dp) at x 0.055W, bottom 0.012W above the system bar;
+                 the view is 4 dp larger on every side for the shadow and the gold glow -->
             <View
                 android:id="@+id/nav_pill"
                 android:layout_width="match_parent"
-                android:layout_height="64dp"
+                android:layout_height="68.9dp"
                 android:layout_gravity="bottom"
-                android:layout_marginLeft="19dp"
-                android:layout_marginRight="19dp"
-                android:layout_marginBottom="10dp" />
+                android:layout_marginLeft="17.6dp"
+                android:layout_marginRight="18.2dp"
+                android:layout_marginBottom="0.7dp" />
 
+            <!-- the gold disc (0.190W × 0.163W) glides between the three item centres (0.225W / 0.5W / 0.776W) -->
             <com.velora.multiclone.NavBlobView
                 android:id="@+id/nav_blob"
                 android:layout_width="match_parent"
-                android:layout_height="90dp"
+                android:layout_height="78dp"
                 android:layout_gravity="bottom"
-                android:layout_marginLeft="23dp"
-                android:layout_marginRight="23dp"
-                android:layout_marginBottom="4dp"
+                android:layout_marginLeft="34.25dp"
+                android:layout_marginRight="33.75dp"
+                android:layout_marginBottom="0.45dp"
                 android:importantForAccessibility="no" />
 
             <LinearLayout
                 android:id="@+id/nav_items"
                 android:layout_width="match_parent"
-                android:layout_height="64dp"
+                android:layout_height="60.9dp"
                 android:layout_gravity="bottom"
-                android:layout_marginLeft="23dp"
-                android:layout_marginRight="23dp"
-                android:layout_marginBottom="10dp"
+                android:layout_marginLeft="34.25dp"
+                android:layout_marginRight="33.75dp"
+                android:layout_marginBottom="4.7dp"
                 android:orientation="horizontal">
 
                 <FrameLayout
@@ -416,7 +393,7 @@
                     android:contentDescription="@string/nav_home2">
 
                     <LinearLayout style="@style/HzNavCellInner">
-                        <ImageView android:id="@+id/nav_home_icon" style="@style/HzNavCellIcon" android:src="@drawable/hz_ic_home" />
+                        <ImageView android:id="@+id/nav_home_icon" style="@style/HzNavCellIcon" android:src="@drawable/hz_ic_home_round" />
                         <TextView android:id="@+id/nav_home_label" style="@style/HzNavCellLabel" android:text="@string/nav_home2" />
                     </LinearLayout>
                 </FrameLayout>

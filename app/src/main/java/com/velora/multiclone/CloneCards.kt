@@ -55,7 +55,7 @@ class CloneCardAdapter(
         init {
             if (tile) {
                 val glass = v.findViewById<View>(R.id.tile_glass)
-                glass.background = GoldEdgeDrawable(radiusDp = 28f, strokeDp = 1.45f, shadowDp = 5f)
+                glass.background = RefGlassDrawable(radius = 18.5f, padDp = 6f, gold = 0.45f, slab = true)
                 LiquidPress.attach(target = v, touch = run, surface = glass)
             } else initCard(v)
         }
@@ -127,13 +127,13 @@ class CloneCardAdapter(
     private fun bindTile(h: Holder, info: CloneInfo) {
         val clone = info.clone
         h.title.text = clone.displayName
-        h.icon.setImageDrawable(CloneLook.plainIcon(activity, clone.packageName, 54) ?: activity.getDrawable(R.mipmap.ic_launcher))
+        h.icon.setImageDrawable(CloneLook.plainIcon(activity, clone.packageName, 54) ?: demoIcon(clone.packageName) ?: activity.getDrawable(R.mipmap.ic_launcher))
         // The emulator smoke finds a copy on this screen by its package (uiautomator dump).
         h.icon.contentDescription = clone.packageName
         val n = com.velora.multiclone.core.PersianDigits.toPersian(clone.number)
         h.badge?.let { b ->
             b.text = n
-            b.background = GoldBadgeDrawable(CloneLook.color(clone))
+            b.background = RefBadgeDrawable()
             b.contentDescription = activity.getString(R.string.badge_content, n)
         }
         h.fav.visibility = if (FavoriteStore.isFavorite(clone.packageName, activity)) View.VISIBLE else View.GONE
@@ -145,9 +145,9 @@ class CloneCardAdapter(
             else -> R.string.copy_active
         }
         h.statusText.setText(status)
-        val dot = info.needsApp || info.notLoaded || info.running
-        h.statusDot.visibility = if (dot) View.VISIBLE else View.GONE
-        if (dot) h.statusDot.background = h.statusDot.background.mutate().also { it.setTint(if (info.running) HzGold.GREEN else HzGold.MID) }
+        // 0.2.33 (mockup): no status dot on the home tiles; the state is in the tile's description
+        // and on the copy's sheet / detail
+        h.statusDot.visibility = View.GONE
         h.run.contentDescription = activity.getString(R.string.launch) + " " + clone.displayName + "، " + activity.getString(status)
         h.itemView.setOnLongClickListener { true }
         h.run.setOnLongClickListener { if (menuOnLongPress) showMenu(info); true }
@@ -156,6 +156,13 @@ class CloneCardAdapter(
             return
         }
         h.run.setOnClickListener { CloneActions.launch(activity, clone) }
+    }
+
+    /** Debug builds only: the demo tiles' icons (hz.demo.<name> → debug drawable hz_demo_<name>). */
+    private fun demoIcon(pkg: String): android.graphics.drawable.Drawable? {
+        if (!BuildConfig.DEBUG || !pkg.startsWith("hz.demo.")) return null
+        val id = activity.resources.getIdentifier("hz_demo_" + pkg.removePrefix("hz.demo."), "drawable", activity.packageName)
+        return if (id != 0) activity.getDrawable(id) else null
     }
 
     /**

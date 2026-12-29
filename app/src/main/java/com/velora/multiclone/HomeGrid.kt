@@ -143,8 +143,8 @@ class HomeGridAdapter(
             v.findViewById<View>(R.id.folder_icons).background = HzUi.iconBox()
             if (tiles) {
                 val glass = v.findViewById<View>(R.id.folder_glass)
-                glass.background = GoldEdgeDrawable(radiusDp = 28f, strokeDp = 1.45f, shadowDp = 5f)
-                sub.background = GoldBadgeDrawable()
+                glass.background = RefGlassDrawable(radius = 18.5f, padDp = 6f, gold = 0.45f, slab = true)
+                sub.background = RefBadgeDrawable()
                 LiquidPress.attach(target = v, surface = glass)
             } else {
                 v.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1.2f)
@@ -542,7 +542,9 @@ class FolderSheet(
 ) {
     private val dialog = BottomSheetDialog(activity, R.style.HzSheetDialog)
     private val root: View = activity.layoutInflater.inflate(R.layout.sheet_folder, null)
-    private val cards = CloneCardAdapter(activity, changed = grid.changed, organize = { organizer.sheetActions(it) }, tile = true)
+    // 0.2.33 (owner: «کلون‌هایی که تو پوشه هستند دکمه مدیریتشون رفته»): a folder shows its copies as
+    // the full cards again («اجرا» + «مدیریت», ⋮), as before 0.2.32; the home tiles have no «مدیریت».
+    private val cards = CloneCardAdapter(activity, changed = grid.changed, organize = { organizer.sheetActions(it) })
 
     fun isShowing() = dialog.isShowing
     fun dismiss() = dialog.dismiss()
@@ -554,7 +556,8 @@ class FolderSheet(
         root.findViewById<View>(R.id.folder_icon_box).background = HzUi.iconBox()
         HzGold.goldText(root.findViewById(R.id.folder_name))
         val list = root.findViewById<RecyclerView>(R.id.folder_list)
-        list.layoutManager = GridLayoutManager(activity, 3)
+        // one wide card per row on phones, two on tablets (as «مدیریت» / CopiesActivity)
+        list.layoutManager = GridLayoutManager(activity, if (activity.resources.configuration.screenWidthDp < 600) 1 else 2)
         list.adapter = cards
         root.findViewById<View>(R.id.folder_rename).setOnClickListener { organizer.renameFolder(folderId) }
         root.findViewById<View>(R.id.folder_delete).setOnClickListener { organizer.deleteFolder(folderId) { dialog.dismiss() } }
