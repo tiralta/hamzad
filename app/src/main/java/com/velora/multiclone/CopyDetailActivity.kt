@@ -144,7 +144,7 @@ class CopyDetailActivity : AppCompatActivity() {
      * metallic gold pill, the bottom bar a floating glass pill; presses are liquid (GlassFx).
      */
     private fun glassLook() {
-        window.setBackgroundDrawable(HomeBackdropDrawable(resources).also { it.dim = 60 })
+        window.setBackgroundDrawable(HomeBackdropDrawable(resources).also { it.dim = 20 })
         window.statusBarColor = Color.TRANSPARENT
         GlassFx.install(this)
         HzGold.goldText(findViewById(R.id.detail_title))

@@ -118,10 +118,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleViews() {
         HzGold.goldText(findViewById(R.id.title))
-        findViewById<TextView>(R.id.title).setShadowLayer(HzGold.dp(12f), 0f, 0f, Color.argb(130, 240, 190, 80))
+        findViewById<TextView>(R.id.title).setShadowLayer(HzGold.dp(14f), 0f, HzGold.dp(1f), Color.argb(150, 240, 180, 70))
         findViewById<View>(R.id.gear).background = GoldHexDrawable()
-        findViewById<View>(R.id.add).background = GoldEdgeDrawable(radiusDp = 48f, strokeDp = 1.3f)
-        findViewById<View>(R.id.add_plus).background = GoldRingDrawable(ringDp = 2.6f)
+        findViewById<View>(R.id.add).background = GoldEdgeDrawable(radiusDp = 48f, strokeDp = 1.4f, shadowDp = 4f)
+        findViewById<View>(R.id.add_plus).background = GoldRingDrawable(ringDp = 4.6f)
         findViewById<View>(R.id.list_retry).background = GoldPillDrawable()
         findViewById<View>(R.id.my_copies_line).background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(HzGold.LIGHT, HzGold.MID, HzGold.DEEP)
@@ -129,10 +129,10 @@ class MainActivity : AppCompatActivity() {
         badge.background = GradientDrawable().apply { cornerRadius = HzGold.dp(9f); setColor(Color.parseColor("#FFE5383B")) }
         // floating glass bottom bar, kept above the system navigation bar / gesture line
         blob = findViewById(R.id.nav_blob)
-        findViewById<View>(R.id.nav_pill).background = GoldEdgeDrawable(radiusDp = 35f, strokeDp = 1.2f,
+        findViewById<View>(R.id.nav_pill).background = GoldEdgeDrawable(radiusDp = 32f, strokeDp = 1.3f,
             fillTop = Color.argb(235, 30, 27, 21), fillBottom = Color.argb(245, 10, 9, 8), shadowDp = 0f)
         val nav = findViewById<View>(R.id.bottom_nav)
-        val navBaseH = HzGold.dp(100f).toInt()
+        val navBaseH = HzGold.dp(96f).toInt()
         val content = findViewById<View>(R.id.home_content)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
             val bottom = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()).bottom

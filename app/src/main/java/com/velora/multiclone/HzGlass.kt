@@ -320,7 +320,7 @@ class GoldHexDrawable : Drawable() {
     override fun draw(canvas: Canvas) {
         val b = bounds; if (b.isEmpty) return
         val cx = b.exactCenterX(); val cy = b.exactCenterY()
-        val r = min(b.width(), b.height()) / 2f - HzGold.dp(3f)
+        val r = min(b.width(), b.height()) / 2f * 0.7f
         path.reset()
         for (i in 0 until 6) {
             val a = Math.toRadians((60 * i - 90).toDouble())

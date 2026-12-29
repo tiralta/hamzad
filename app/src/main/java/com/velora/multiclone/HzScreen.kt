@@ -40,7 +40,7 @@ abstract class HzScreen : AppCompatActivity() {
         GlassFx.install(this)
         root = FrameLayout(this).apply { fitsSystemWindows = true; layoutDirection = View.LAYOUT_DIRECTION_RTL }
         // 0.2.32: the gold art shows through the glass panels; only a light dim for long lists
-        root.addView(View(this).apply { setBackgroundColor(Color.argb(70, 0, 0, 0)) }, FrameLayout.LayoutParams(-1, -1))
+        root.addView(View(this).apply { setBackgroundColor(Color.argb(30, 0, 0, 0)) }, FrameLayout.LayoutParams(-1, -1))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(header(), LinearLayout.LayoutParams(-1, dp(64)))
         val scroll = scrollContainer()

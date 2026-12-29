@@ -55,7 +55,7 @@ class CloneCardAdapter(
         init {
             if (tile) {
                 val glass = v.findViewById<View>(R.id.tile_glass)
-                glass.background = GoldEdgeDrawable(radiusDp = 24f, strokeDp = 1.1f)
+                glass.background = GoldEdgeDrawable(radiusDp = 26f, strokeDp = 1.2f, shadowDp = 4f)
                 LiquidPress.attach(target = v, touch = run, surface = glass)
             } else initCard(v)
         }

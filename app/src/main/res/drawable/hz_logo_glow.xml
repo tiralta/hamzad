@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.32: soft gold glow behind the official Hamzad symbol in the home header -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient android:type="radial" android:gradientRadius="50%p"
+        android:startColor="#55E2B65A" android:centerColor="#22E2B65A" android:endColor="#00E2B65A" />
+</shape>

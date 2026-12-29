@@ -67,6 +67,8 @@ open class GoldEdgeDrawable(
     private val rect = RectF(); private val path = Path(); private val tmp = RectF()
     private val matrix = Matrix(); private val loc = IntArray(2)
     private var tint: Shader? = null; private var sheen: Shader? = null; private var rim: Shader? = null
+    private var rimGlow: Shader? = null; private var bevel: Shader? = null; private var bottomLight: Shader? = null; private var reflect: Shader? = null
+    private val inner = RectF()
     private var gloss: Shader? = null; private var glossAt = Float.NaN
     internal var blurNode: Any? = null
     internal var blurKey = Long.MIN_VALUE
@@ -81,16 +83,30 @@ open class GoldEdgeDrawable(
         super.onBoundsChange(b)
         if (b.isEmpty) return
         val s = HzGold.dp(strokeDp); val sh = HzGold.dp(shadowDp)
-        rect.set(b.left + s + sh * 0.5f, b.top + s, b.right - s - sh * 0.5f, b.bottom - s - sh)
+        val g = s * 2.6f // room for the rim's gold glow
+        rect.set(b.left + g + sh * 0.5f, b.top + g, b.right - g - sh * 0.5f, b.bottom - g - sh)
         val r = min(HzGold.dp(radiusDp), min(rect.width(), rect.height()) / 2f)
         path.reset(); path.addRoundRect(rect, r, r, Path.Direction.CW)
         tint = LinearGradient(0f, rect.top, 0f, rect.bottom, a(fillTop, 0.64f), a(fillBottom, 0.78f), Shader.TileMode.CLAMP)
         sheen = LinearGradient(0f, rect.top, 0f, rect.top + rect.height() * 0.5f, Color.argb(34, 255, 250, 235), Color.argb(0, 255, 250, 235), Shader.TileMode.CLAMP)
         val e = edgeAlpha / 255f
-        rim = LinearGradient(rect.left, rect.top, rect.right * 0.55f + rect.left * 0.45f, rect.bottom,
-            intArrayOf(Color.argb((200 * e).toInt(), 255, 250, 238), Color.argb((150 * e).toInt(), 246, 220, 142),
-                Color.argb((80 * e).toInt(), 185, 132, 40), Color.argb((190 * e).toInt(), 226, 182, 90)),
-            floatArrayOf(0f, 0.3f, 0.68f, 1f), Shader.TileMode.CLAMP)
+        // rim (mockup): cool white light on the top-left edge, warm gold light along the bottom-right
+        rim = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(Color.argb((235 * e).toInt(), 255, 252, 244), Color.argb((95 * e).toInt(), 235, 228, 214),
+                Color.argb((45 * e).toInt(), 200, 160, 90), Color.argb((215 * e).toInt(), 246, 210, 120), Color.argb((255 * e).toInt(), 255, 214, 120)),
+            floatArrayOf(0f, 0.3f, 0.55f, 0.82f, 1f), Shader.TileMode.CLAMP)
+        // the gold light bleeding out of the bottom-right edge
+        rimGlow = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+            intArrayOf(Color.argb(0, 255, 200, 100), Color.argb(0, 255, 200, 100), Color.argb((120 * e).toInt(), 255, 196, 90)),
+            floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        // bevel: a thin inner light on the top-left, the glass's thickness
+        bevel = LinearGradient(rect.left, rect.top, rect.left + rect.width() * 0.5f, rect.top + rect.height() * 0.9f,
+            Color.argb((120 * e).toInt(), 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+        // warm inner light along the bottom (thickness / caustic)
+        bottomLight = LinearGradient(0f, rect.bottom, 0f, rect.bottom - rect.height() * 0.35f,
+            Color.argb((46 * e).toInt(), 255, 200, 110), Color.argb(0, 255, 200, 110), Shader.TileMode.CLAMP)
+        reflect = LinearGradient(0f, rect.top, 0f, rect.top + rect.height() * 0.55f,
+            Color.argb(44, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
         glossAt = Float.NaN
     }
 
@@ -106,7 +122,7 @@ open class GoldEdgeDrawable(
             fill.shader = null
             for (i in 1..3) {
                 val g = sh * i / 3f
-                fill.color = Color.argb(46 - i * 12, 0, 0, 0)
+                fill.color = Color.argb(70 - i * 18, 0, 0, 0)
                 tmp.set(rect.left - g * 0.5f, rect.top + g * 0.2f, rect.right + g * 0.5f, rect.bottom + g)
                 canvas.drawRoundRect(tmp, r + g, r + g, fill)
             }
@@ -119,35 +135,55 @@ open class GoldEdgeDrawable(
         fill.shader = tint; canvas.drawRect(rect, fill)
         canvas.drawRect(rect, noise)
         fill.shader = sheen; canvas.drawRect(rect, fill)
+        fill.shader = bottomLight; canvas.drawRect(rect, fill)
+        // glossy reflection: a soft elliptical highlight on the upper part
+        fill.shader = reflect
+        tmp.set(rect.left - rect.width() * 0.1f + squish * rect.width() * 0.05f, rect.top - rect.height() * 0.45f,
+            rect.right * 0.75f + rect.left * 0.25f, rect.top + rect.height() * 0.5f)
+        canvas.drawOval(tmp, fill)
         // diagonal gloss band, slides with the squish
         val at = 0.34f + squish * 0.12f
         if (at != glossAt || gloss == null) {
             glossAt = at
             gloss = LinearGradient(rect.left, rect.top, rect.left + rect.width() * 0.75f, rect.top + rect.height() * 1.2f,
-                intArrayOf(Color.argb(0, 255, 255, 255), Color.argb(if (pressed) 34 else 22, 255, 255, 255), Color.argb(0, 255, 255, 255)),
+                intArrayOf(Color.argb(0, 255, 255, 255), Color.argb(if (pressed) 50 else 34, 255, 255, 255), Color.argb(0, 255, 255, 255)),
                 floatArrayOf((at - 0.2f).coerceAtLeast(0f), at, (at + 0.14f).coerceAtMost(1f)), Shader.TileMode.CLAMP)
         }
         fill.shader = gloss; canvas.drawRect(rect, fill)
         if (pressed) { fill.shader = null; fill.color = Color.argb(34, 226, 182, 90); canvas.drawRect(rect, fill) }
         canvas.restore()
+        // gold light bleeding out of the bottom-right edge (behind the rim)
+        glow.strokeWidth = s * 6f
+        glow.shader = rimGlow
+        canvas.drawRoundRect(rect, r, r, glow)
+        glow.strokeWidth = s * 2.6f
+        canvas.drawRoundRect(rect, r, r, glow)
+        glow.shader = null
         // rim
-        edge.strokeWidth = s
+        edge.strokeWidth = s * 1.15f
         edge.shader = rim
         canvas.drawRoundRect(rect, r, r, edge)
+        // inner bevel light (top-left)
+        val bi = s * 1.9f
+        inner.set(rect.left + bi, rect.top + bi, rect.right - bi, rect.bottom - bi)
+        edge.strokeWidth = s * 0.9f
+        edge.shader = bevel
+        canvas.drawRoundRect(inner, (r - bi).coerceAtLeast(0f), (r - bi).coerceAtLeast(0f), edge)
         // specular line along the top edge (brightest a little left of centre, moves with the squish)
         val c = 0.42f - squish * 0.1f
         val x0 = rect.left + r * 0.7f; val x1 = rect.right - r * 0.7f
         if (x1 > x0) {
             edge.strokeWidth = s * 1.1f
             edge.shader = LinearGradient(x0, 0f, x1, 0f,
-                intArrayOf(Color.argb(0, 255, 255, 255), Color.argb((235 * edgeAlpha / 255f).toInt(), 255, 253, 245), Color.argb(0, 255, 255, 255)),
+                intArrayOf(Color.argb(0, 255, 255, 255), Color.argb((245 * edgeAlpha / 255f).toInt(), 255, 253, 245), Color.argb(0, 255, 255, 255)),
                 floatArrayOf(0f, c.coerceIn(0.1f, 0.9f), 1f), Shader.TileMode.CLAMP)
             canvas.drawLine(x0, rect.top + s * 0.2f, x1, rect.top + s * 0.2f, edge)
         }
-        // faint gold glow of the rim (stronger when pressed)
-        glow.strokeWidth = s * 3f
-        glow.color = Color.argb(if (pressed) 80 else 26, 226, 182, 90)
-        canvas.drawRoundRect(rect, r, r, glow)
+        if (pressed) {
+            glow.strokeWidth = s * 3f
+            glow.color = Color.argb(80, 226, 182, 90)
+            canvas.drawRoundRect(rect, r, r, glow)
+        }
     }
 
     /** The backdrop behind this panel, blurred; only on screens painted with [HomeBackdropDrawable]. */
@@ -237,7 +273,10 @@ class GoldPillDrawable : Drawable() {
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
-/** The round «+» seat on the gold pill: black disc, gold ring, light glow. */
+/**
+ * The round «+» (0.2.32, mockup): a soft gold halo, a thick polished gold ring, and dark glass
+ * inside with a glossy highlight on its upper part.
+ */
 class GoldRingDrawable(private val ringDp: Float = 3f, private val fillColor: Int = Color.parseColor("#FF0C0A07")) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     override fun draw(canvas: Canvas) {
@@ -245,14 +284,30 @@ class GoldRingDrawable(private val ringDp: Float = 3f, private val fillColor: In
         val cx = b.exactCenterX(); val cy = b.exactCenterY()
         val r = minOf(b.width(), b.height()) / 2f
         val ring = HzGold.dp(ringDp)
-        paint.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb(150, 255, 205, 100), Color.argb(0, 255, 205, 100)), floatArrayOf(0.7f, 1f), Shader.TileMode.CLAMP)
+        paint.style = Paint.Style.FILL
+        // halo
+        paint.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb(170, 255, 200, 90), Color.argb(60, 255, 190, 80), Color.argb(0, 255, 190, 80)), floatArrayOf(0.72f, 0.86f, 1f), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r, paint)
-        val rr = r * 0.82f
-        paint.shader = LinearGradient(cx - rr, cy - rr, cx + rr, cy + rr, intArrayOf(HzGold.LIGHT, HzGold.MID, HzGold.DARK), null, Shader.TileMode.CLAMP)
+        // ring: metallic gold, bright top-left and bottom-right
+        val rr = r * 0.84f
+        paint.shader = android.graphics.SweepGradient(cx, cy,
+            intArrayOf(HzGold.MID, Color.parseColor("#FFFFF0C0"), HzGold.DEEP, HzGold.DARK, HzGold.MID, Color.parseColor("#FFFFE29A"), HzGold.DEEP, HzGold.MID),
+            floatArrayOf(0f, 0.12f, 0.3f, 0.45f, 0.58f, 0.66f, 0.85f, 1f))
         canvas.drawCircle(cx, cy, rr, paint)
-        paint.shader = RadialGradient(cx, cy - rr * 0.3f, rr, intArrayOf(Color.parseColor("#FF2A241A"), fillColor), null, Shader.TileMode.CLAMP)
-        canvas.drawCircle(cx, cy, rr - ring, paint)
-        paint.shader = null
+        // inner glass
+        val ir = rr - ring
+        paint.shader = RadialGradient(cx, cy - ir * 0.35f, ir * 1.2f, intArrayOf(Color.parseColor("#FF3A3122"), Color.parseColor("#FF15120D"), fillColor), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, ir, paint)
+        // warm inner light at the bottom and gloss on top
+        paint.shader = LinearGradient(0f, cy + ir, 0f, cy + ir * 0.2f, Color.argb(90, 255, 200, 100), Color.argb(0, 255, 200, 100), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, ir, paint)
+        paint.shader = LinearGradient(0f, cy - ir, 0f, cy, Color.argb(80, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+        canvas.drawOval(cx - ir * 0.75f, cy - ir * 0.95f, cx + ir * 0.75f, cy - ir * 0.05f, paint)
+        // thin dark line inside the ring (depth)
+        paint.style = Paint.Style.STROKE; paint.shader = null
+        paint.strokeWidth = HzGold.dp(1f); paint.color = Color.argb(160, 40, 26, 6)
+        canvas.drawCircle(cx, cy, ir, paint)
+        paint.style = Paint.Style.FILL
     }
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(colorFilter: ColorFilter?) {}
