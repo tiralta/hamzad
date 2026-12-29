@@ -9,6 +9,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import com.velora.multiclone.core.CloneList
 
 /**
@@ -18,6 +19,9 @@ import com.velora.multiclone.core.CloneList
  * turns «فقط مورد علاقه» off, opens CopiesActivity and, once its cards stop changing, logs
  * "COPIES_GRID cards=<card views> laidOut=<laid out, height > 0> expected=<copies listed>".
  * 0.2.15 laid out only one screen of cards there. Tag MCSMOKE.
+ * 0.2.35: `--ez scrollthrough true` then scrolls the cards' scrolling parent to its end in code (no adb
+ * swipe; the API 34 emulator was lost at the copiesgrid `input swipe` run after run) and logs
+ * "COPIES_SCROLL seen=<distinct card titles shown on screen> steps=<n> scroller=<class> last=[a|b]".
  */
 class CopiesSmokeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -25,6 +29,7 @@ class CopiesSmokeActivity : Activity() {
         val pkg = intent.getStringExtra("pkg") ?: "com.velora.mcsmoke"
         if (intent.getBooleanExtra("deletereclone", false)) { deleteReclone(pkg); return }
         val ensure = intent.getIntExtra("ensure", 14)
+        val scrollThrough = intent.getBooleanExtra("scrollthrough", false)
         val app = application
         Engine.run({
             val have = Engine.listClones(app).count { it.packageName == pkg }
@@ -39,7 +44,7 @@ class CopiesSmokeActivity : Activity() {
         }) { result ->
             val expected = result.getOrElse { e -> Log.i(TAG, "COPIES_ENSURE_ERROR ${e.javaClass.simpleName}: ${e.message}"); -1 }
             FavoriteStore.setOnlyFavorites(app, false)
-            watch(app, expected)
+            watch(app, expected, scrollThrough)
             startActivity(Intent(app, CopiesActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
         }
@@ -78,7 +83,7 @@ class CopiesSmokeActivity : Activity() {
         }
     }
 
-    private fun watch(app: Application, expected: Int) {
+    private fun watch(app: Application, expected: Int, scrollThrough: Boolean) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) {
                 if (a !is CopiesActivity) return
@@ -95,6 +100,7 @@ class CopiesSmokeActivity : Activity() {
                         if ((stable >= 3 || tries >= 60) && !a.isDestroyed) {
                             val laidOut = cards.count { it.isLaidOut && it.height > 0 }
                             Log.i(TAG, "COPIES_GRID cards=$n laidOut=$laidOut expected=$expected")
+                            if (scrollThrough) h.postDelayed({ scrollToEnd(a, h) }, 1000)
                         } else if (!a.isDestroyed) h.postDelayed(this, 500)
                     }
                 }
@@ -107,6 +113,38 @@ class CopiesSmokeActivity : Activity() {
             override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
             override fun onActivityDestroyed(a: Activity) {}
         })
+    }
+
+    /** Titles of the cards really on screen now (like the smoke's UI dump of the visible window). */
+    private fun visibleTitles(a: Activity): List<String> {
+        val cards = ArrayList<View>()
+        collect(a.window.decorView, cards)
+        val r = android.graphics.Rect()
+        return cards.filter { it.isShown && it.getGlobalVisibleRect(r) && r.height() > 0 }
+            .mapNotNull { it.findViewById<View>(R.id.title) as? TextView }
+            .map { it.text.toString() }.filter { it.isNotEmpty() }
+    }
+
+    private fun scrollToEnd(a: Activity, h: Handler) {
+        if (a.isDestroyed) return
+        val cards = ArrayList<View>()
+        collect(a.window.decorView, cards)
+        var s: View? = cards.firstOrNull()?.parent as? View
+        while (s != null && !s.canScrollVertically(1) && !s.canScrollVertically(-1)) s = s.parent as? View
+        val scroller = s
+        val seen = LinkedHashSet<String>(visibleTitles(a))
+        var last = visibleTitles(a)
+        var steps = 0
+        fun step() {
+            if (a.isDestroyed) return
+            if (scroller != null && scroller.canScrollVertically(1) && steps < 30) {
+                scroller.scrollBy(0, (scroller.height * 0.6f).toInt().coerceAtLeast(1)); steps++
+                h.postDelayed({ last = visibleTitles(a); seen += last; step() }, 700)
+            } else {
+                Log.i(TAG, "COPIES_SCROLL seen=${seen.size} steps=$steps scroller=${scroller?.javaClass?.simpleName} last=[${last.takeLast(2).joinToString("|")}]")
+            }
+        }
+        step()
     }
 
     private fun collect(v: View, out: MutableList<View>) {

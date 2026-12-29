@@ -459,6 +459,11 @@ for S in drawer copies stats cleanup settings security notifications about pick 
 done
 # 0.2.17 (info): dialogs, the settings menu and «پشتیبان‌گیری» (owner: restyle of the old look)
 # as ui-<name>.png; nothing in them is confirmed (BACK closes each)
+# 0.2.35: the API 34 emulator is lost at adb `input swipe` (run 52614955483: attempts 1-2 at the
+# screens/copiesgrid swipes, 'device offline' then 'not found' until the 60-min cap; 0.2.21 the same).
+# On API 34 no swipe gestures: the screens scroll shots are skipped (info) and copiesgrid scrolls the
+# cards in code (CopiesSmokeActivity --ez scrollthrough, debug only), keeping its assertion.
+no_swipe() { [ "$SDK" = 34 ]; }
 tap_id() {  # tap_id <ui.xml> <view id> : taps the centre of the first view with that id
   local b; b=$(grep -oE "resource-id=\"[^\"]*:id/$2\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" "$1" | head -1 | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')
   [ -n "$b" ] || return 1
@@ -496,7 +501,7 @@ timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
 # 0.2.13 (info): the app picker scrolls — first visible app labels before / after a swipe
 timeout 30 adb shell am start -n $HOST/.ScreenSmokeActivity --es screen pick >/dev/null 2>&1; sleep 9
 ui_dump $SHOTS/pick-top-ui.xml; shot $SHOTS/pick-top.png
-timeout 20 adb shell input swipe 160 560 160 120 600; sleep 3
+no_swipe || { timeout 20 adb shell input swipe 160 560 160 120 600; sleep 3; }
 ui_dump $SHOTS/pick-scrolled-ui.xml; shot $SHOTS/pick-scrolled.png
 PK_A=$(grep -oE 'text="[^"]*"[^>]*resource-id="[^"]*:id/title"' $SHOTS/pick-top-ui.xml | head -3 | tr '\n' ' ')
 PK_B=$(grep -oE 'text="[^"]*"[^>]*resource-id="[^"]*:id/title"' $SHOTS/pick-scrolled-ui.xml | head -3 | tr '\n' ' ')
@@ -520,7 +525,7 @@ sheet_shot() {  # sheet_shot <tag> : home screen, ⋮ of the first card, screens
   ui_dump $SHOTS/$1-main-ui.xml
   if tap_id $SHOTS/$1-main-ui.xml more; then
     sleep 3; ui_dump $SHOTS/$1-ui.xml; shot $SHOTS/$1.png
-    timeout 20 adb shell input swipe 160 560 160 200 600; sleep 2; shot $SHOTS/$1-scrolled.png
+    no_swipe || { timeout 20 adb shell input swipe 160 560 160 200 600; sleep 2; }; shot $SHOTS/$1-scrolled.png
     ui_dump $SHOTS/$1-scrolled-ui.xml
     res "$1 (info) opened=$(grep -q 'id/sheet_run' $SHOTS/$1-ui.xml && echo yes || echo no) delete-reachable=$(grep -q 'id/sheet_delete' $SHOTS/$1-scrolled-ui.xml && echo yes || echo no)"
     timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
@@ -537,7 +542,7 @@ timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
 timeout 20 adb shell settings put system font_scale 1.0 >/dev/null 2>&1; sleep 2
 # the home screen scrolled to the bottom (tools row + bottom bar under the grid)
 timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 4
-timeout 20 adb shell input swipe 160 560 160 80 700; sleep 3
+no_swipe || { timeout 20 adb shell input swipe 160 560 160 80 700; sleep 3; }
 shot $SHOTS/after-main-bottom.png
 go_home; sleep 2
 res "screens (info) 0.2.8 screens captured: $NSHOT/10"
@@ -1002,7 +1007,11 @@ verdict io $IO_OK
 phase copiesgrid
 go_home; sleep 2
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.CopiesSmokeActivity --es pkg $PKG --ei ensure 14 >/dev/null 2>&1
+if no_swipe; then
+  timeout 30 adb shell am start -n $HOST/.CopiesSmokeActivity --es pkg $PKG --ei ensure 14 --ez scrollthrough true >/dev/null 2>&1
+else
+  timeout 30 adb shell am start -n $HOST/.CopiesSmokeActivity --es pkg $PKG --ei ensure 14 >/dev/null 2>&1
+fi
 for i in $(seq 1 72); do sleep 5; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "COPIES_GRID" && break; done
 sleep 2
 timeout 90 adb logcat -d -v threadtime > $OUT/copiesgrid-logcat.txt
@@ -1017,17 +1026,32 @@ cg_titles() { grep -oE 'text="[^"]*"[^>]*resource-id="[^"]*:id/title"' "$1" | se
 ui_dump $CG_DIR/ui-0.xml; shot $SHOTS/copies-many-top.png
 cg_titles $CG_DIR/ui-0.xml > $CG_DIR/seen.txt
 CG_SWIPES=0
-for k in $(seq 1 15); do
-  timeout 20 adb shell input swipe 160 560 160 160 500; sleep 2
-  ui_dump $CG_DIR/ui-$k.xml
-  cg_titles $CG_DIR/ui-$k.xml >> $CG_DIR/seen.txt
-  CG_SWIPES=$k
-  # the end: the same cards on screen as before the swipe
-  [ -n "$(cg_titles $CG_DIR/ui-$k.xml)" ] && [ "$(cg_titles $CG_DIR/ui-$k.xml)" = "$(cg_titles $CG_DIR/ui-$((k-1)).xml)" ] && break
-done
+if no_swipe; then
+  for i in $(seq 1 24); do timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "COPIES_SCROLL" && break; sleep 5; done
+  CS=$(timeout 30 adb logcat -d -s MCSMOKE:I | grep -oE "COPIES_SCROLL .*" | tail -1)
+  echo "$CS"
+  CG_SEEN_APP=$(echo "$CS" | grep -oE "seen=[0-9]+" | cut -d= -f2)
+  CG_SWIPES="in-app:$(echo "$CS" | grep -oE "steps=[0-9]+" | cut -d= -f2)"
+  ui_dump $CG_DIR/ui-end.xml
+else
+  for k in $(seq 1 15); do
+    timeout 20 adb shell input swipe 160 560 160 160 500; sleep 2
+    ui_dump $CG_DIR/ui-$k.xml
+    cg_titles $CG_DIR/ui-$k.xml >> $CG_DIR/seen.txt
+    CG_SWIPES=$k
+    # the end: the same cards on screen as before the swipe
+    [ -n "$(cg_titles $CG_DIR/ui-$k.xml)" ] && [ "$(cg_titles $CG_DIR/ui-$k.xml)" = "$(cg_titles $CG_DIR/ui-$((k-1)).xml)" ] && break
+  done
+fi
 shot $SHOTS/copies-many-end.png
-CG_SEEN=$(sort -u $CG_DIR/seen.txt | grep -c .)
-CG_LAST=$(cg_titles $CG_DIR/ui-$CG_SWIPES.xml | tail -2 | tr '\n' '|')
+if no_swipe; then
+  cg_titles $CG_DIR/ui-end.xml >> $CG_DIR/seen.txt
+  CG_SEEN=${CG_SEEN_APP:-0}
+  CG_LAST=$(cg_titles $CG_DIR/ui-end.xml | tail -2 | tr '\n' '|')
+else
+  CG_SEEN=$(sort -u $CG_DIR/seen.txt | grep -c .)
+  CG_LAST=$(cg_titles $CG_DIR/ui-$CG_SWIPES.xml | tail -2 | tr '\n' '|')
+fi
 res "copiesgrid (info) cards=${CG_CARDS:-none} laidOut=${CG_LAID:-none} expected=${CG_EXP:-none} titles reached by swiping=$CG_SEEN swipes=$CG_SWIPES last on screen=[$CG_LAST]"
 OK=1
 [ -n "$CG_EXP" ] && [ "$CG_EXP" -gt 10 ] || { echo "copiesgrid: fewer than 11 copies listed (${CG_EXP:-none})"; OK=0; }
