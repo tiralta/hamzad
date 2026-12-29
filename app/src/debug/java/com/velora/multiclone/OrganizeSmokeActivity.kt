@@ -90,16 +90,21 @@ class OrganizeSmokeActivity : Activity() {
             "reset", "dump" -> Log.i(TAG, "ORGANIZE_HOME ${dumpLine(grid)}")
             "drag" -> {
                 val before = grid.ids()
-                // 0.2.32: the home grid has 3 columns; the cell right below cell 0 is cell [span]
+                // 0.2.32: the home grid has 3 columns. 2 columns: onto the cell below (0 -> 2, past its
+                // middle downwards); 3+: onto the next cell in the row (0 -> 1, past its middle along the
+                // row), where ItemTouchHelper has exactly one drop target.
                 val span = (list.layoutManager as? GridLayoutManager)?.spanCount ?: 2
-                if (before.size < span + 2) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=need ${span + 2} cells, have ${before.size}"); return }
-                val from = cellCenter(list, 0); val to = cellCenter(list, span)
+                val dest = if (span >= 3) 1 else span
+                if (before.size < dest + 2) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=need ${dest + 2} cells, have ${before.size}"); return }
+                val from = cellCenter(list, 0); val to = cellCenter(list, dest)
                 if (from == null || to == null) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=cells not laid out"); return }
-                val cellH = list.findViewHolderForAdapterPosition(span)!!.itemView.height
-                // past the middle of the cell below (so it swaps places instead of making a folder)
-                drag(list, from, floatArrayOf(to[0], to[1] + cellH * 0.42f)) {
+                val cellH = list.findViewHolderForAdapterPosition(dest)!!.itemView.height
+                val point = if (span >= 3) floatArrayOf(to[0] + (to[0] - from[0]) * 0.42f, to[1])
+                    else floatArrayOf(to[0], to[1] + cellH * 0.42f)
+                // past the middle of the destination (so it swaps places instead of making a folder)
+                drag(list, from, point) {
                     h.postDelayed({
-                        val expected = before.toMutableList().apply { add(span, removeAt(0)) }
+                        val expected = before.toMutableList().apply { add(dest, removeAt(0)) }
                         val after = grid.ids()
                         val stored = HomeLayouts.resolve(HomeLayoutStore.get(application), grid.live).map { it.id }
                         val ok = after == expected && stored == expected

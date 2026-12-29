@@ -73,8 +73,8 @@ class CopiesActivity : HzScreen() {
                 return@loadCopies
             }
             val rv = RecyclerView(this).apply {
-                // 0.2.32: one wide card per row on narrow phones (< 360 dp), so names and buttons are never clipped
-                val cols = if (resources.configuration.screenWidthDp < 360) 1 else 2
+                // 0.2.32: one wide card per row on phones (two only on tablets), so names and buttons are never clipped
+                val cols = if (resources.configuration.screenWidthDp < 600) 1 else 2
                 layoutManager = GridLayoutManager(this@CopiesActivity, cols)
                 isNestedScrollingEnabled = false
                 overScrollMode = View.OVER_SCROLL_NEVER

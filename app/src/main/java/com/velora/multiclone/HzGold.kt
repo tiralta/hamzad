@@ -92,7 +92,7 @@ open class GoldEdgeDrawable(
         val e = edgeAlpha / 255f
         // rim (mockup): cool white light on the top-left edge, warm gold light along the bottom-right
         rim = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(Color.argb((235 * e).toInt(), 255, 252, 244), Color.argb((95 * e).toInt(), 235, 228, 214),
+            intArrayOf(Color.argb((190 * e).toInt(), 255, 252, 244), Color.argb((70 * e).toInt(), 235, 228, 214),
                 Color.argb((45 * e).toInt(), 200, 160, 90), Color.argb((215 * e).toInt(), 246, 210, 120), Color.argb((255 * e).toInt(), 255, 214, 120)),
             floatArrayOf(0f, 0.3f, 0.55f, 0.82f, 1f), Shader.TileMode.CLAMP)
         // the gold light bleeding out of the bottom-right edge
@@ -175,7 +175,7 @@ open class GoldEdgeDrawable(
         if (x1 > x0) {
             edge.strokeWidth = s * 1.1f
             edge.shader = LinearGradient(x0, 0f, x1, 0f,
-                intArrayOf(Color.argb(0, 255, 255, 255), Color.argb((245 * edgeAlpha / 255f).toInt(), 255, 253, 245), Color.argb(0, 255, 255, 255)),
+                intArrayOf(Color.argb(0, 255, 255, 255), Color.argb((200 * edgeAlpha / 255f).toInt(), 255, 253, 245), Color.argb(0, 255, 255, 255)),
                 floatArrayOf(0f, c.coerceIn(0.1f, 0.9f), 1f), Shader.TileMode.CLAMP)
             canvas.drawLine(x0, rect.top + s * 0.2f, x1, rect.top + s * 0.2f, edge)
         }
