@@ -223,7 +223,9 @@ class MainActivity : AppCompatActivity() {
             val r = android.graphics.Rect()
             list.getDrawingRect(r)
             scroll.offsetDescendantRectToMyCoords(list, r)
-            val y = (r.top - HzGold.dp(56f)).toInt().coerceAtLeast(0)
+            // 0.2.32: 72 dp of room above the first row of tiles, so a drag test starting there is not
+            // taken for a drag towards the top edge (HomeDrag scrolls the page within 60 dp of it)
+            val y = (r.top - HzGold.dp(72f)).toInt().coerceAtLeast(0)
             scroll.scrollTo(0, y)
             android.util.Log.i("MultiCloneHome", "smoke: home scrolled to the copies (y=$y, cards=${adapter.itemCount})")
         }
