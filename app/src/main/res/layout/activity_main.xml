@@ -47,11 +47,11 @@
 
                     <ImageView
                         android:id="@+id/logo"
-                        android:layout_width="215.8dp"
-                        android:layout_height="124.6dp"
+                        android:layout_width="201.8dp"
+                        android:layout_height="129.8dp"
                         android:layout_gravity="left|top"
-                        android:layout_marginLeft="6.3dp"
-                        android:layout_marginTop="45.2dp"
+                        android:layout_marginLeft="3.65dp"
+                        android:layout_marginTop="42.6dp"
                         android:contentDescription="@string/app_name_en"
                         android:scaleType="fitXY"
                         android:src="@drawable/hz_home_logo" />
