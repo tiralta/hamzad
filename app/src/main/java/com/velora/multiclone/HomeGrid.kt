@@ -148,7 +148,7 @@ class HomeGridAdapter(
                 LiquidPress.attach(target = v, surface = glass)
             } else {
                 v.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1.2f)
-                open.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170)
+                open.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170, shadowDp = 0f)
                 HzGold.goldText(title)
             }
         }

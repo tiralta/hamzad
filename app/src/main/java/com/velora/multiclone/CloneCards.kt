@@ -63,8 +63,8 @@ class CloneCardAdapter(
             v.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1.2f)
             v.findViewById<View>(R.id.ribbon).background = CornerRibbonDrawable()
             statusDot.background = statusDot.background.mutate().also { it.setTint(HzGold.GREEN) }
-            run.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170)
-            manage.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170)
+            run.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170, shadowDp = 0f)
+            manage.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170, shadowDp = 0f)
         }
     }
 
