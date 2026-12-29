@@ -12,6 +12,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.velora.multiclone.core.HomeLayouts
 
@@ -89,14 +90,16 @@ class OrganizeSmokeActivity : Activity() {
             "reset", "dump" -> Log.i(TAG, "ORGANIZE_HOME ${dumpLine(grid)}")
             "drag" -> {
                 val before = grid.ids()
-                if (before.size < 4) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=need 4 cells, have ${before.size}"); return }
-                val from = cellCenter(list, 0); val to = cellCenter(list, 2)
+                // 0.2.32: the home grid has 3 columns; the cell right below cell 0 is cell [span]
+                val span = (list.layoutManager as? GridLayoutManager)?.spanCount ?: 2
+                if (before.size < span + 2) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=need ${span + 2} cells, have ${before.size}"); return }
+                val from = cellCenter(list, 0); val to = cellCenter(list, span)
                 if (from == null || to == null) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=cells not laid out"); return }
-                val cellH = list.findViewHolderForAdapterPosition(2)!!.itemView.height
-                // past the middle of cell 2 (so it swaps places instead of making a folder)
+                val cellH = list.findViewHolderForAdapterPosition(span)!!.itemView.height
+                // past the middle of the cell below (so it swaps places instead of making a folder)
                 drag(list, from, floatArrayOf(to[0], to[1] + cellH * 0.42f)) {
                     h.postDelayed({
-                        val expected = before.toMutableList().apply { add(2, removeAt(0)) }
+                        val expected = before.toMutableList().apply { add(span, removeAt(0)) }
                         val after = grid.ids()
                         val stored = HomeLayouts.resolve(HomeLayoutStore.get(application), grid.live).map { it.id }
                         val ok = after == expected && stored == expected
@@ -106,9 +109,11 @@ class OrganizeSmokeActivity : Activity() {
             }
             "merge" -> {
                 val before = grid.ids()
-                if (before.size < 6) { Log.i(TAG, "ORGANIZE_MERGE ok=false error=need 6 cells, have ${before.size}"); return }
-                val dragId = before[3]; val targetId = before[5]
-                val from = cellCenter(list, 3); val to = cellCenter(list, 5)
+                // onto the cell right below (cell 3 + span), as with the 2-column grid (3 -> 5)
+                val span = (list.layoutManager as? GridLayoutManager)?.spanCount ?: 2
+                if (before.size < 4 + span) { Log.i(TAG, "ORGANIZE_MERGE ok=false error=need ${4 + span} cells, have ${before.size}"); return }
+                val dragId = before[3]; val targetId = before[3 + span]
+                val from = cellCenter(list, 3); val to = cellCenter(list, 3 + span)
                 if (from == null || to == null) { Log.i(TAG, "ORGANIZE_MERGE ok=false error=cells not laid out"); return }
                 drag(list, from, to) {
                     h.postDelayed({

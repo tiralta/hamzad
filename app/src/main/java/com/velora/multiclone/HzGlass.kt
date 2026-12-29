@@ -211,6 +211,8 @@ object LiquidPress {
             addEndListener { _, _, _, _ -> glass(0f) }
         }
         private val loc = IntArray(2); private val loc2 = IntArray(2)
+        /** A drag took the view over: the CANCEL that follows must not spring it (the drag scales it). */
+        private var held = false
 
         private fun glass(f: Float) {
             val k = f.coerceIn(-1f, 1f)
@@ -224,12 +226,13 @@ object LiquidPress {
             if (!GlassFx.animationsOn()) return
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    held = false
                     press()
                     var x = e.x; var y = e.y
                     if (v !== surface) { v.getLocationInWindow(loc); surface.getLocationInWindow(loc2); x += loc[0] - loc2[0]; y += loc[1] - loc2[1] }
                     ripple?.start(x, y)
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> release()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (!held) release()
             }
         }
 
@@ -251,6 +254,7 @@ object LiquidPress {
         }
 
         fun stop() {
+            held = true
             if (sx.isRunning) sx.cancel(); if (sy.isRunning) sy.cancel()
             glass(0f)
         }

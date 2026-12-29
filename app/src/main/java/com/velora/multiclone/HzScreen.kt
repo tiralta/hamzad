@@ -98,7 +98,9 @@ abstract class HzScreen : AppCompatActivity() {
             setShadowLayer(HzGold.dp(10f), 0f, 0f, Color.argb(110, 240, 190, 80))
         }
         HzGold.goldText(t)
-        h.addView(t, FrameLayout.LayoutParams(-1, -2, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(72); leftMargin = dp(16) })
+        // RTL: the title sits right of centre, next to the back button (the header frame is LTR)
+        t.maxWidth = resources.displayMetrics.widthPixels - dp(100)
+        h.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(72) })
         return h
     }
 
