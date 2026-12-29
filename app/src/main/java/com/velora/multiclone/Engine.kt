@@ -276,6 +276,8 @@ object Engine {
         // 0.2.15 «اجرای نسخه‌ها»: keeps Hamzad, its engine and the running copies important to
         // Android while copies run (EngineKeepService); ends by itself when none runs.
         if (ok) EngineKeepService.start(context)
+        // 0.2.34: can Hamzad's uid (= every copy) reach Google? Reported when not (NetCheck).
+        if (ok) NetCheck.afterLaunch(context, clone)
         return ok
     }
 

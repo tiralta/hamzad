@@ -474,6 +474,18 @@ public class PackageManagerCompat {
         }
     }
 
+    /** The phone's own ApplicationInfo of [packageName] with sharedLibraryFiles filled (GET_SHARED_LIBRARY_FILES). */
+    private static ApplicationInfo hostSharedLibraryInfo(String packageName) {
+        if (packageName == null) return null;
+        PackageManager pm = BlackBoxCore.getPackageManager();
+        if (pm == null) return null;
+        try {
+            return pm.getApplicationInfo(packageName, PackageManager.GET_SHARED_LIBRARY_FILES);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private static boolean checkUseInstalledOrHidden(int flags, BPackageUserState state,
                                                      ApplicationInfo appInfo) {
         if (AppSystemEnv.isBlackPackage(appInfo.packageName))
@@ -504,7 +516,25 @@ public class PackageManagerCompat {
 
 
 
-        info.sharedLibraryFiles = sharedLibraryFileList.toArray(new String[]{});
+        // 0.2.34 (owner 2026-12-30, Chrome in a copy opens no page; chrome-probe on the API 35/37
+        // Google Play emulators): Chrome is split into Chrome.apk + the static shared library
+        // TrichromeLibrary.apk, whose assets (icudtl.dat, locales, resources.pak) Android adds to the
+        // app's AssetManager through ApplicationInfo.sharedLibraryFiles. Only the Apache jar was kept
+        // here, so Chrome's native start found no ICU data ("Invalid file descriptor to ICU data
+        // received") and died on a CHECK (SIGTRAP) in libmonochrome before any page could load. The
+        // libraries the phone itself gives the installed app come first, as on the real system.
+        java.util.LinkedHashSet<String> libs = new java.util.LinkedHashSet<>();
+        try {
+            ApplicationInfo hostAi = hostSharedLibraryInfo(info.packageName);
+            if (hostAi != null && hostAi.sharedLibraryFiles != null) {
+                for (String lib : hostAi.sharedLibraryFiles) {
+                    if (lib != null && !lib.isEmpty() && BzFileUtils.isExist(lib)) libs.add(lib);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        libs.addAll(sharedLibraryFileList);
+        info.sharedLibraryFiles = libs.toArray(new String[]{});
     }
 
     public static Resources getResources(Context context, ApplicationInfo appInfo) {

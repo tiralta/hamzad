@@ -135,6 +135,7 @@ What is reported with no user action, and how. `nonfatal` events go through `Non
 | 0.2.21 Google sign-in / Drive permission failed (not cancelled) | `BackupActivity` | `sign-in-failed` |
 | 0.2.21 a background job threw (crash-report job, manual-report job) | the workers | `worker-failed` |
 | 0.2.21 deleting a copy failed in the engine | `CloneActions` | `copy-delete-failed` |
+| 0.2.34 Hamzad's uid (= every copy) cannot reach www.google.com after a copy launch (VPN for Hamzad, private DNS, DNS/TCP/HTTPS, example.com control) | `NetCheck` | `copy-network-failed` |
 | the user's «ارسال گزارش» (one tap, no confirm) | `ReportActivity` → `ManualReporter` | `manual` |
 
 Deliberately not reported: the user's own stops (force stop, swipe away, «توقف»), package updates,

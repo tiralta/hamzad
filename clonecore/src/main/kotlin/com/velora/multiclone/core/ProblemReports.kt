@@ -284,6 +284,8 @@ object ProblemReports {
         const val WORKER_FAILED = "worker-failed"
         /** 0.2.21: deleting a copy failed in the engine. */
         const val DELETE_FAILED = "copy-delete-failed"
+        /** 0.2.34: Hamzad's uid (= every copy) could not reach Google after a copy launch (NetCheck). */
+        const val NETWORK_FAILED = "copy-network-failed"
     }
 
     /** The pending report of a non-fatal event ([detail]: first line = what happened, rest = context). */

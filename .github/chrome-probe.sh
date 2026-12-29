@@ -39,7 +39,9 @@ fre() {
 }
 
 verdict() { # verdict <ui.xml>
-  if grep -qoE "ERR_[A-Z_]+" "$1"; then echo "ERROR($(grep -oE 'ERR_[A-Z_]+' "$1" | head -1))"
+  if grep -q 'package="com.google.android.apps.nexuslauncher"' "$1" && ! grep -qE 'package="com.android.chrome"|package="com.velora.multiclone"' "$1"; then echo "NOT_SHOWN(launcher in front)"
+  elif [ ! -s "$1" ]; then echo "NO_UI_DUMP"
+  elif grep -qoE "ERR_[A-Z_]+" "$1"; then echo "ERROR($(grep -oE 'ERR_[A-Z_]+' "$1" | head -1))"
   elif grep -qiE "can.t be reached|No internet|isn.t working|took too long" "$1"; then echo "ERROR(text)"
   elif grep -qiE "Example Domain|Google Search|I.m Feeling Lucky|Search Google|Before you continue|google.com" "$1"; then echo "LOADED"
   else echo "UNKNOWN"; fi
@@ -82,4 +84,6 @@ load copy google2 https://www.google.com
 timeout 30 adb shell dumpsys activity processes $HOST > $OUT/host-processes.txt 2>&1
 timeout 30 adb shell ps -A -o PID,UID,NAME > $OUT/ps.txt 2>&1
 timeout 60 adb shell dumpsys activity exit-info $HOST > $OUT/exit-info.txt 2>&1
+grep -hE "Fatal signal|F DEBUG   : (pid|signal|Abort|    #0[0-3])" $OUT/*-logcat.txt | sort -u > $OUT/native-crashes.txt
+res "native crashes seen: $(grep -c 'Fatal signal' $OUT/native-crashes.txt)"
 res "done"
