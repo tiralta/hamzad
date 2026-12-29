@@ -165,8 +165,8 @@
                 android:id="@+id/detail_run"
                 style="@style/HzText.Bold"
                 android:layout_width="match_parent"
-                android:layout_height="60dp"
-                android:layout_marginTop="20dp"
+                android:layout_height="66dp"
+                android:layout_marginTop="18dp"
                 android:background="@drawable/bg_run_button"
                 android:clickable="true"
                 android:focusable="true"
@@ -197,9 +197,10 @@
                     android:layout_weight="1"
                     android:text="@string/detail_google" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <com.velora.multiclone.HzSwitch
                     android:id="@+id/detail_google"
-                    style="@style/HzSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:contentDescription="@string/detail_google" />
             </LinearLayout>
 
@@ -214,9 +215,10 @@
                     android:layout_weight="1"
                     android:text="@string/detail_notifications" />
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <com.velora.multiclone.HzSwitch
                     android:id="@+id/detail_notifications"
-                    style="@style/HzSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:contentDescription="@string/detail_notifications" />
             </LinearLayout>
 
@@ -262,9 +264,10 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <com.velora.multiclone.HzSwitch
                     android:id="@+id/detail_vpn_only"
-                    style="@style/HzSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:contentDescription="@string/detail_vpn_only" />
             </LinearLayout>
@@ -314,9 +317,10 @@
                         android:textSize="13sp" />
                 </LinearLayout>
 
-                <com.google.android.material.materialswitch.MaterialSwitch
+                <com.velora.multiclone.HzSwitch
                     android:id="@+id/detail_full_restore"
-                    style="@style/HzSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
                     android:contentDescription="@string/detail_full_restore" />
             </LinearLayout>

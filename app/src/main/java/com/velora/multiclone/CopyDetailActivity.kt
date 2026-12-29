@@ -12,7 +12,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
-import com.google.android.material.materialswitch.MaterialSwitch
 import com.velora.multiclone.core.Clone
 import com.velora.multiclone.core.CloneIdentity
 import com.velora.multiclone.core.PersianDigits
@@ -35,10 +34,10 @@ class CopyDetailActivity : AppCompatActivity() {
 
     private var clone: Clone? = null
     private lateinit var name: TextView
-    private lateinit var google: MaterialSwitch
-    private lateinit var notifications: MaterialSwitch
-    private lateinit var fullRestore: MaterialSwitch
-    private lateinit var vpnOnly: MaterialSwitch
+    private lateinit var google: HzSwitch
+    private lateinit var notifications: HzSwitch
+    private lateinit var fullRestore: HzSwitch
+    private lateinit var vpnOnly: HzSwitch
     private lateinit var storage: TextView
     private var binding = false
 
@@ -48,6 +47,7 @@ class CopyDetailActivity : AppCompatActivity() {
         window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         setContentView(R.layout.activity_copy_detail)
+        glassLook()
         val pkg = intent.getStringExtra(EXTRA_PKG)
         val slot = intent.getIntExtra(EXTRA_SLOT, -1)
         if (pkg.isNullOrEmpty() || slot < 0) { finish(); return }
@@ -137,6 +137,37 @@ class CopyDetailActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         bindSwitches()
+    }
+
+    /**
+     * 0.2.32 glass look (owner mockup): the gold art behind, every row a glass panel, «اجرا» the
+     * metallic gold pill, the bottom bar a floating glass pill; presses are liquid (GlassFx).
+     */
+    private fun glassLook() {
+        window.setBackgroundDrawable(HomeBackdropDrawable(resources).also { it.dim = 60 })
+        window.statusBarColor = Color.TRANSPARENT
+        GlassFx.install(this)
+        HzGold.goldText(findViewById(R.id.detail_title))
+        listOf(R.id.detail_name_row, R.id.detail_color_row, R.id.detail_pin_row, R.id.detail_google_row,
+            R.id.detail_notifications_row, R.id.detail_vpn_only_row, R.id.detail_advanced_row, R.id.detail_full_restore_row,
+            R.id.detail_shortcut, R.id.detail_storage_row, R.id.detail_delete).forEach { id ->
+            findViewById<View>(id)?.background = GoldEdgeDrawable(radiusDp = 20f, strokeDp = 1f, edgeAlpha = 210, shadowDp = 0f)
+        }
+        findViewById<View>(R.id.detail_run).background = GoldPillDrawable()
+        findViewById<View>(R.id.detail_nav).apply {
+            background = GoldEdgeDrawable(radiusDp = 32f, strokeDp = 1.2f, fillTop = Color.argb(235, 30, 27, 21), fillBottom = Color.argb(245, 10, 9, 8), shadowDp = 0f)
+            (layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.let { lp ->
+                lp.setMargins(HzGold.dp(16f).toInt(), HzGold.dp(4f).toInt(), HzGold.dp(16f).toInt(), HzGold.dp(10f).toInt())
+                lp.height = HzGold.dp(66f).toInt()
+                layoutParams = lp
+            }
+        }
+        (findViewById<android.view.ViewGroup>(R.id.nav_home).getChildAt(0) as? android.widget.FrameLayout)?.let { pill ->
+            pill.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#FFFBE7A8"), Color.parseColor("#FFE2B65A"), Color.parseColor("#FFB57A22"))).apply { cornerRadius = HzGold.dp(15f) }
+            (pill.getChildAt(0) as? ImageView)?.setColorFilter(getColor(R.color.hz_on_gold))
+        }
+        listOf(R.id.nav_home, R.id.nav_settings, R.id.nav_help).forEach { LiquidPress.attach(findViewById(it), depth = 1.1f) }
     }
 
     private fun bindName() {

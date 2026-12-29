@@ -41,8 +41,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statStorage: TextView
     private lateinit var badge: TextView
     private lateinit var seeAll: View
+    private var drawerNotifications: View? = null
     // 0.2.23 «مدیریت کلون‌ها»: the grid keeps the user's order and folders (HomeGrid.kt)
-    private val adapter by lazy { HomeGridAdapter(this, changed = { refresh() }, busy = { loading.visibility = View.VISIBLE }) }
+    private val adapter by lazy { HomeGridAdapter(this, changed = { refresh() }, busy = { loading.visibility = View.VISIBLE }, tiles = true) }
+    private lateinit var blob: NavBlobView
     private var refreshGen = 0
     private var asking = false
 
@@ -52,6 +54,7 @@ class MainActivity : AppCompatActivity() {
         window.setBackgroundDrawable(HomeBackdropDrawable(resources))
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.BLACK
+        GlassFx.install(this)
         window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         setContentView(R.layout.activity_main)
@@ -75,7 +78,7 @@ class MainActivity : AppCompatActivity() {
         badge = findViewById(R.id.nav_badge)
         seeAll = findViewById(R.id.see_all)
 
-        list.layoutManager = GridLayoutManager(this, 2)
+        list.layoutManager = GridLayoutManager(this, 3)
         list.adapter = adapter
         list.isNestedScrollingEnabled = false
         // long-press + drag: move a card anywhere, or onto another to make a folder (0.2.23)
@@ -86,20 +89,19 @@ class MainActivity : AppCompatActivity() {
         findViewById<View>(R.id.list_retry).setOnClickListener { refresh() }
         findViewById<View>(R.id.list_report).setOnClickListener { ReportDialog.open(this) }
         findViewById<View>(R.id.add).setOnClickListener { startActivity(Intent(this, PickAppActivity::class.java)) }
+        findViewById<View>(R.id.add_plus).setOnClickListener { startActivity(Intent(this, PickAppActivity::class.java)) }
         seeAll.setOnClickListener { open(CopiesActivity::class.java) }
-        findViewById<View>(R.id.menu).setOnClickListener { drawer.openDrawer(Gravity.LEFT) }
-        findViewById<View>(R.id.crown).setOnClickListener { open(AboutActivity::class.java) }
-        findViewById<View>(R.id.tool_settings).setOnClickListener { open(AdvancedSettingsActivity::class.java) }
-        findViewById<View>(R.id.tool_stats).setOnClickListener { open(StatsActivity::class.java) }
-        findViewById<View>(R.id.tool_cleanup).setOnClickListener { open(CleanupActivity::class.java) }
-        findViewById<View>(R.id.tool_security).setOnClickListener { open(SecurityActivity::class.java) }
-        findViewById<View>(R.id.nav_notifications).setOnClickListener { open(NotificationsActivity::class.java) }
-        findViewById<View>(R.id.nav_copies).setOnClickListener { open(CopiesActivity::class.java) }
-        findViewById<View>(R.id.nav_add).setOnClickListener { startActivity(Intent(this, PickAppActivity::class.java)) }
-        findViewById<View>(R.id.nav_settings).setOnClickListener { open(AdvancedSettingsActivity::class.java) }
+        findViewById<View>(R.id.gear).setOnClickListener { open(AdvancedSettingsActivity::class.java) }
+        // 0.2.32 bottom bar (owner mockup): بیشتر (drawer) · خانه · مدیریت (all copies); the gold
+        // circle glides to the tapped item, then the place opens
+        findViewById<View>(R.id.nav_more).setOnClickListener { navTo(NAV_MORE) { drawer.openDrawer(Gravity.LEFT) } }
+        findViewById<View>(R.id.nav_copies).setOnClickListener { navTo(NAV_MANAGE) { open(CopiesActivity::class.java) } }
         findViewById<View>(R.id.nav_home).setOnClickListener {
-            findViewById<androidx.core.widget.NestedScrollView>(R.id.home_scroll).smoothScrollTo(0, 0)
+            navTo(NAV_HOME) { findViewById<androidx.core.widget.NestedScrollView>(R.id.home_scroll).smoothScrollTo(0, 0) }
         }
+        drawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+            override fun onDrawerClosed(drawerView: View) { navTo(NAV_HOME, delay = 0L) {} }
+        })
         buildDrawer()
         if (intent?.getBooleanExtra(EXTRA_OPEN_DRAWER, false) == true) drawer.post { drawer.openDrawer(Gravity.LEFT, false) }
         scrollToCopiesIfAsked(intent)
@@ -116,50 +118,84 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleViews() {
         HzGold.goldText(findViewById(R.id.title))
-        findViewById<View>(R.id.stats).background = GoldEdgeDrawable(radiusDp = 22f, strokeDp = 1.3f)
-        findViewById<View>(R.id.tools).background = GoldEdgeDrawable(radiusDp = 22f, strokeDp = 1.3f)
-        findViewById<View>(R.id.add).background = GoldPillDrawable()
-        findViewById<View>(R.id.add_plus).background = GoldRingDrawable()
-        findViewById<View>(R.id.crown).background = GoldRingDrawable(ringDp = 2f)
-        findViewById<View>(R.id.see_all_circle).background = GoldRingDrawable(ringDp = 1.5f)
-        findViewById<View>(R.id.bottom_nav).background = NavBarDrawable()
-        // 0.2.30: keep the bar above the system navigation bar / gesture line, and mark «خانه» (the current place) in gold
+        findViewById<TextView>(R.id.title).setShadowLayer(HzGold.dp(12f), 0f, 0f, Color.argb(130, 240, 190, 80))
+        findViewById<View>(R.id.gear).background = GoldHexDrawable()
+        findViewById<View>(R.id.add).background = GoldEdgeDrawable(radiusDp = 48f, strokeDp = 1.3f)
+        findViewById<View>(R.id.add_plus).background = GoldRingDrawable(ringDp = 2.6f)
+        findViewById<View>(R.id.list_retry).background = GoldPillDrawable()
+        findViewById<View>(R.id.my_copies_line).background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(HzGold.LIGHT, HzGold.MID, HzGold.DEEP)
+        ).apply { cornerRadius = HzGold.dp(2f) }
+        badge.background = GradientDrawable().apply { cornerRadius = HzGold.dp(9f); setColor(Color.parseColor("#FFE5383B")) }
+        // floating glass bottom bar, kept above the system navigation bar / gesture line
+        blob = findViewById(R.id.nav_blob)
+        findViewById<View>(R.id.nav_pill).background = GoldEdgeDrawable(radiusDp = 35f, strokeDp = 1.2f,
+            fillTop = Color.argb(235, 30, 27, 21), fillBottom = Color.argb(245, 10, 9, 8), shadowDp = 0f)
         val nav = findViewById<View>(R.id.bottom_nav)
-        val navBaseH = HzGold.dp(94f).toInt()
+        val navBaseH = HzGold.dp(100f).toInt()
+        val content = findViewById<View>(R.id.home_content)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
             val bottom = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()).bottom
             v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)
             v.layoutParams = v.layoutParams.apply { height = navBaseH + bottom }
+            content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, navBaseH + bottom + HzGold.dp(12f).toInt())
             insets
         }
         androidx.core.view.ViewCompat.requestApplyInsets(nav)
-        ((findViewById<View>(R.id.nav_home) as ViewGroup).getChildAt(0) as ViewGroup).let { cell ->
-            (cell.getChildAt(0) as ImageView).setColorFilter(HzGold.LIGHT)
-            (cell.getChildAt(1) as TextView).setTextColor(HzGold.LIGHT)
+        listOf(R.id.nav_more, R.id.nav_home, R.id.nav_copies).forEach { id ->
+            val cell = findViewById<View>(id)
+            LiquidPress.attach(target = cell, depth = 1.2f)
         }
-        findViewById<View>(R.id.list_retry).background = GoldPillDrawable()
-        findViewById<View>(R.id.my_copies_line).background = GradientDrawable(
-            GradientDrawable.Orientation.RIGHT_LEFT, intArrayOf(HzGold.LIGHT, HzGold.DEEP, Color.TRANSPARENT)
+        paintNav(NAV_HOME)
+        blob.post { blob.moveTo(NAV_HOME, animate = false) }
+    }
+
+    private var navCurrent = NAV_HOME
+
+    /** Glides the gold circle to [index] (0 بیشتر, 1 خانه, 2 مدیریت) and runs [then] once it is on its way. */
+    private fun navTo(index: Int, delay: Long = 170L, then: () -> Unit) {
+        navCurrent = index
+        blob.moveTo(index)
+        paintNav(index)
+        if (delay <= 0L || !GlassFx.animationsOn()) then() else blob.postDelayed({ if (!isFinishing && !isDestroyed) then() }, delay)
+    }
+
+    /** The item over the gold circle is drawn dark on gold, the others light on glass. */
+    private fun paintNav(active: Int) {
+        val items = listOf(
+            Triple(R.id.nav_more_icon, R.id.nav_more_label, NAV_MORE),
+            Triple(R.id.nav_home_icon, R.id.nav_home_label, NAV_HOME),
+            Triple(R.id.nav_copies_icon, R.id.nav_copies_label, NAV_MANAGE),
         )
-        badge.background = GradientDrawable().apply { cornerRadius = HzGold.dp(10f); setColor(Color.parseColor("#FFE5383B")) }
-        // the green «فعال» dot uses bg_dot tinted by the card; the title's glow
-        findViewById<TextView>(R.id.title).setShadowLayer(HzGold.dp(10f), 0f, 0f, Color.argb(120, 240, 190, 80))
+        for ((icon, label, i) in items) {
+            val on = i == active
+            findViewById<ImageView>(icon).setColorFilter(if (on) getColor(R.color.hz_on_gold) else if (i == NAV_MORE) HzGold.MID else Color.argb(220, 235, 230, 220))
+            findViewById<TextView>(label).apply {
+                setTextColor(if (on) getColor(R.color.hz_on_gold) else getColor(R.color.hz_text_secondary))
+                typeface = androidx.core.content.res.ResourcesCompat.getFont(this@MainActivity, if (on) R.font.vazirmatn_bold else R.font.vazirmatn_regular)
+            }
+        }
+        findViewById<View>(R.id.nav_home).isSelected = active == NAV_HOME
     }
 
     private fun buildDrawer() {
         val box = findViewById<LinearLayout>(R.id.drawer_items)
         HzGold.goldText(findViewById(R.id.drawer_title))
-        fun item(icon: Int, label: Int, action: () -> Unit) {
+        fun item(icon: Int, label: Int, action: () -> Unit): View {
             val row = layoutInflater.inflate(R.layout.item_drawer, box, false)
             row.findViewById<ImageView>(R.id.drawer_icon).setImageResource(icon)
             row.findViewById<TextView>(R.id.drawer_label).setText(label)
             row.setOnClickListener { drawer.closeDrawers(); action() }
             box.addView(row)
+            return row
         }
-        // 0.2.29: home, copies, add, notifications and settings live on the bottom bar only
+        // 0.2.32: «بیشتر» = this drawer; the bottom bar has home and «مدیریت», the gear the settings
+        findViewById<View>(R.id.drawer).background = GoldEdgeDrawable(radiusDp = 0f, strokeDp = 1f, fillTop = Color.argb(250, 20, 17, 12), fillBottom = Color.argb(252, 6, 6, 5), shadowDp = 0f)
+        item(R.drawable.hz_ic_bell, R.string.nav_notifications) { open(NotificationsActivity::class.java) }.also { drawerNotifications = it }
         item(R.drawable.hz_ic_chart, R.string.stats_title) { open(StatsActivity::class.java) }
         item(R.drawable.hz_ic_broom, R.string.cleanup_title) { open(CleanupActivity::class.java) }
         item(R.drawable.hz_ic_shield, R.string.security_title) { open(SecurityActivity::class.java) }
+        item(R.drawable.hz_ic_gear, R.string.settings_title) { open(AdvancedSettingsActivity::class.java) }
         item(R.drawable.hz_ic_bug, R.string.report) { ReportDialog.open(this) }
         item(R.drawable.hz_ic_info, R.string.about) { open(AboutActivity::class.java) }
     }
@@ -216,6 +252,8 @@ class MainActivity : AppCompatActivity() {
             if (asking) return
         }
         drawer.visibility = View.VISIBLE
+        // back from «مدیریت» / a drawer place: the gold circle glides home again
+        if (navCurrent != NAV_HOME && !drawer.isDrawerOpen(Gravity.LEFT)) navTo(NAV_HOME, delay = 0L) {}
         refresh()
         bindBadge()
         // 0.2.21: an automatic restore after sign-in that did not finish (no network, app closed) goes on
@@ -242,9 +280,11 @@ class MainActivity : AppCompatActivity() {
         val text = HomeRules.badge(unread)
         badge.visibility = if (text == null) View.GONE else View.VISIBLE
         badge.text = text ?: ""
-        findViewById<View>(R.id.nav_notifications).contentDescription =
-            if (text == null) getString(R.string.nav_notifications)
-            else getString(R.string.nav_notifications) + "، " + getString(R.string.badge_unread, text)
+        findViewById<View>(R.id.nav_more).contentDescription =
+            if (text == null) getString(R.string.nav_more)
+            else getString(R.string.nav_more) + "، " + getString(R.string.nav_notifications) + " " + getString(R.string.badge_unread, text)
+        drawerNotifications?.findViewById<TextView>(R.id.drawer_label)?.text =
+            if (text == null) getString(R.string.nav_notifications) else getString(R.string.drawer_notifications_count, text)
     }
 
     private fun refresh() {
@@ -328,6 +368,10 @@ class MainActivity : AppCompatActivity() {
 
         /** Debug builds: opens the home scrolled to the copy cards (emulator smoke). */
         const val EXTRA_SCROLL_COPIES = "hz_scroll_copies"
+
+        private const val NAV_MORE = 0
+        private const val NAV_HOME = 1
+        private const val NAV_MANAGE = 2
 
         /** One «فهرست خوانده نشد» event per app start, not one per retry. */
         private var listErrorLogged = false

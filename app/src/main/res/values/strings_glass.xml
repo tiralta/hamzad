@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.32 home redesign (owner mockup «ظاهر اینطوری باشه»): black + gold glass -->
+<resources>
+    <string name="home_tagline">کلون برنامه‌ها، به سادگی</string>
+    <string name="add_title">افزودن برنامه</string>
+    <string name="add_subtitle">برای کلون کردن برنامه‌ها</string>
+    <string name="my_apps">برنامه‌های من</string>
+    <string name="nav_manage">مدیریت</string>
+    <string name="nav_more">بیشتر</string>
+    <string name="stat_line_copies">کلون</string>
+    <string name="stat_line_storage">فضا</string>
+    <string name="stat_line_apps">برنامه</string>
+    <string name="tile_running">در حال اجرا</string>
+    <string name="drawer_notifications_count">اعلان‌ها (%1$s)</string>
+</resources>

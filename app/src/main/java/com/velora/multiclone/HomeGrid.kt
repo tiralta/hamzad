@@ -42,6 +42,8 @@ class HomeGridAdapter(
     /** Reloads the home list (after a rename, delete, …). */
     val changed: () -> Unit,
     busy: () -> Unit = {},
+    /** 0.2.32: the home screen's glass tiles (3 columns); «مدیریت» keeps the full cards. */
+    private val tiles: Boolean = false,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     sealed class Cell {
@@ -64,7 +66,7 @@ class HomeGridAdapter(
     private var dragging = false
     private var pending: List<CloneInfo>? = null
     val organizer = HomeOrganizer(activity, this)
-    val cards = CloneCardAdapter(activity, changed, busy, organize = { organizer.sheetActions(it) }, menuOnLongPress = false)
+    val cards = CloneCardAdapter(activity, changed, busy, organize = { organizer.sheetActions(it) }, menuOnLongPress = false, tile = tiles)
 
     fun submit(list: List<CloneInfo>) {
         if (dragging) { pending = list; return } // a list that lands mid-drag waits for the drop
@@ -138,15 +140,22 @@ class HomeGridAdapter(
         val sub: TextView = v.findViewById(R.id.folder_sub)
         val open: View = v.findViewById(R.id.folder_open)
         init {
-            v.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1.2f)
             v.findViewById<View>(R.id.folder_icons).background = HzUi.iconBox()
-            open.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170)
-            HzGold.goldText(title)
+            if (tiles) {
+                val glass = v.findViewById<View>(R.id.folder_glass)
+                glass.background = GoldEdgeDrawable(radiusDp = 24f, strokeDp = 1.1f)
+                sub.background = GoldBadgeDrawable()
+                LiquidPress.attach(target = v, surface = glass)
+            } else {
+                v.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1.2f)
+                open.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170)
+                HzGold.goldText(title)
+            }
         }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
-        if (viewType == TYPE_FOLDER) FolderHolder(LayoutInflater.from(parent.context).inflate(R.layout.item_folder_card, parent, false))
+        if (viewType == TYPE_FOLDER) FolderHolder(LayoutInflater.from(parent.context).inflate(if (tiles) R.layout.item_folder_tile else R.layout.item_folder_card, parent, false))
         else cards.onCreateViewHolder(parent, viewType)
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -158,7 +167,9 @@ class HomeGridAdapter(
 
     private fun bindFolder(h: FolderHolder, c: Cell.Folder) {
         h.title.text = c.folder.name
-        h.sub.text = activity.getString(R.string.folder_count, PersianDigits.toPersian(c.infos.size))
+        val count = activity.getString(R.string.folder_count, PersianDigits.toPersian(c.infos.size))
+        h.sub.text = if (tiles) PersianDigits.toPersian(c.infos.size) else count
+        h.sub.contentDescription = count
         h.emptyIcon.visibility = if (c.infos.isEmpty()) View.VISIBLE else View.GONE
         h.icons.forEachIndexed { i, iv ->
             val info = c.infos.getOrNull(i)
@@ -223,6 +234,7 @@ class HomeDrag(
         if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && vh != null) {
             dragged = vh; moved = false
             grid.startDrag()
+            LiquidPress.cancel(vh.itemView)
             vh.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             vh.itemView.animate().scaleX(1.05f).scaleY(1.05f).alpha(0.92f).setDuration(120).start()
         } else if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
@@ -285,7 +297,7 @@ class HomeDrag(
         val bottom = top + v.height
         val step = HzGold.dp(12f).toInt()
         when {
-            bottom > s.height - HzGold.dp(110f) -> s.scrollBy(0, step) // above the bottom navigation
+            bottom > s.height - HzGold.dp(140f) -> s.scrollBy(0, step) // above the floating bottom bar
             top < HzGold.dp(60f) -> s.scrollBy(0, -step)
         }
     }
@@ -442,7 +454,7 @@ class FolderSheet(
 ) {
     private val dialog = BottomSheetDialog(activity, R.style.HzSheetDialog)
     private val root: View = activity.layoutInflater.inflate(R.layout.sheet_folder, null)
-    private val cards = CloneCardAdapter(activity, changed = grid.changed, organize = { organizer.sheetActions(it) })
+    private val cards = CloneCardAdapter(activity, changed = grid.changed, organize = { organizer.sheetActions(it) }, tile = true)
 
     fun isShowing() = dialog.isShowing
     fun dismiss() = dialog.dismiss()
@@ -454,7 +466,7 @@ class FolderSheet(
         root.findViewById<View>(R.id.folder_icon_box).background = HzUi.iconBox()
         HzGold.goldText(root.findViewById(R.id.folder_name))
         val list = root.findViewById<RecyclerView>(R.id.folder_list)
-        list.layoutManager = GridLayoutManager(activity, 2)
+        list.layoutManager = GridLayoutManager(activity, 3)
         list.adapter = cards
         root.findViewById<View>(R.id.folder_rename).setOnClickListener { organizer.renameFolder(folderId) }
         root.findViewById<View>(R.id.folder_delete).setOnClickListener { organizer.deleteFolder(folderId) { dialog.dismiss() } }

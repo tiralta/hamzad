@@ -1,10 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 0.2.17: every dialog in the black-and-gold look (dark card with a gold hairline). -->
+<!-- 0.2.32: every dialog as a dark glass card: white→gold rim (outer gradient layer seen as a 1dp
+     edge), deep glass body, a soft sheen on the top third. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:insetLeft="20dp" android:insetRight="20dp" android:insetTop="24dp" android:insetBottom="24dp">
-    <shape android:shape="rectangle">
-        <gradient android:angle="270" android:startColor="#FF1C1710" android:endColor="#FF0E0C09" />
-        <stroke android:width="1dp" android:color="@color/hz_gold_dim" />
-        <corners android:radius="24dp" />
-    </shape>
+    <layer-list>
+        <item>
+            <shape android:shape="rectangle">
+                <gradient android:angle="300" android:startColor="#E6FFF6E0" android:centerColor="#99D9B566" android:endColor="#CCB98428" />
+                <corners android:radius="26dp" />
+            </shape>
+        </item>
+        <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+            <shape android:shape="rectangle">
+                <gradient android:angle="270" android:startColor="#FA221D15" android:centerColor="#FA131009" android:endColor="#FC0A0907" />
+                <corners android:radius="25dp" />
+            </shape>
+        </item>
+        <item android:left="1dp" android:top="1dp" android:right="1dp" android:bottom="1dp">
+            <shape android:shape="rectangle">
+                <gradient android:angle="270" android:startColor="#1CFFF6E0" android:centerColor="#00FFF6E0" android:endColor="#00FFF6E0" />
+                <corners android:radius="25dp" />
+            </shape>
+        </item>
+    </layer-list>
 </inset>

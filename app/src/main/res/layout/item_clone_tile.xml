@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.32 home tile (owner mockup): a glass tile with the app icon and the copy's name, the
+     copy's number in a round gold badge on the top-right corner. Tap = «اجرا» (id/run, the
+     emulator smoke taps it), long-press = drag / the copy's sheet (manage, rename, delete, …).
+     Pin / favorite / running marks top-left. The other ids are kept (hidden) for CloneCardAdapter. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/card"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:layoutDirection="ltr"
+    tools:ignore="RtlHardcoded">
+
+    <FrameLayout
+        android:id="@+id/tile_glass"
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        android:layout_marginLeft="5dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginRight="5dp"
+        android:layout_marginBottom="4dp">
+
+        <LinearLayout
+            android:id="@+id/run"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:contentDescription="@string/launch"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingLeft="6dp"
+            android:paddingTop="6dp"
+            android:paddingRight="6dp"
+            android:paddingBottom="6dp">
+
+            <ImageView
+                android:id="@+id/icon"
+                android:layout_width="54dp"
+                android:layout_height="54dp"
+                android:scaleType="fitCenter" />
+
+            <TextView
+                android:id="@+id/title"
+                style="@style/HzText.Bold"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="9dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:includeFontPadding="true"
+                android:maxLines="1"
+                android:textAlignment="center"
+                android:textDirection="anyRtl"
+                android:textSize="14sp"
+                tools:text="واتساپ" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="left|top"
+            android:layout_marginLeft="9dp"
+            android:layout_marginTop="9dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:id="@+id/status_dot"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:background="@drawable/bg_dot"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/pin"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginLeft="3dp"
+                android:contentDescription="@string/pinned"
+                android:src="@drawable/hz_ic_pin"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/fav"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginLeft="3dp"
+                android:contentDescription="@string/favorite_on"
+                android:src="@drawable/hz_ic_star"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/status_text"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/more"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:contentDescription="@string/more_options"
+            android:visibility="gone" />
+
+        <View
+            android:id="@+id/manage"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+
+        <View
+            android:id="@+id/ribbon"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/count_badge"
+        style="@style/HzText.Bold"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="right|top"
+        android:layout_marginRight="6dp"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:textColor="@color/hz_on_gold"
+        android:textSize="13sp"
+        tools:text="۲" />
+</FrameLayout>

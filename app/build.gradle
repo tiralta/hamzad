@@ -35,8 +35,8 @@ android {
         //noinspection ExpiredTargetSdkVersion: required by the virtualization engine (see root build.gradle)
         // -PmcTarget=NN overrides it for the emulator smoke test matrix.
         targetSdk(project.findProperty("mcTarget")?.toString()?.toInteger() ?: rootProject.ext.targetSdkVersion)
-        versionCode 34
-        versionName "0.2.31"
+        versionCode 35
+        versionName "0.2.32"
         buildConfigField "String", "HAMZAD_WEB_CLIENT_ID", "\"${hamzadWebClientId}\""
         buildConfigField "boolean", "HAMZAD_PRIVATE_TEST", "${hamzadPrivateTest}"
         buildConfigField "String", "HAMZAD_REPORTS_RELAY_URL", "\"${hamzadRelayUrl}\""
@@ -124,6 +124,8 @@ dependencies {
     implementation libs.recyclerview
     implementation libs.core.ktx
     implementation libs.hiddenapibypass
+    // 0.2.32 liquid press / gliding bottom-bar circle / switch knob (spring physics)
+    implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
     // Backup & restore: Sign in with Google (Credential Manager), Drive appDataFolder authorization,
     // periodic backup.
     implementation libs.credentials

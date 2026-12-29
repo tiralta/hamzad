@@ -27,6 +27,11 @@ class CloneCardAdapter(
      * finger is lifted without moving. Elsewhere (default) long-press opens the sheet at once.
      */
     private val menuOnLongPress: Boolean = true,
+    /**
+     * 0.2.32 (owner mockup): the home grid's glass tiles ([R.layout.item_clone_tile]) — icon,
+     * name, the copy's number in a gold badge; tap = «اجرا», long-press = drag / sheet.
+     */
+    private val tile: Boolean = false,
 ) : RecyclerView.Adapter<CloneCardAdapter.Holder>() {
     private var items: List<CloneInfo> = emptyList()
 
@@ -46,7 +51,15 @@ class CloneCardAdapter(
         val statusDot: View = v.findViewById(R.id.status_dot)
         val run: View = v.findViewById(R.id.run)
         val manage: View = v.findViewById(R.id.manage)
+        val badge: TextView? = v.findViewById(R.id.count_badge)
         init {
+            if (tile) {
+                val glass = v.findViewById<View>(R.id.tile_glass)
+                glass.background = GoldEdgeDrawable(radiusDp = 24f, strokeDp = 1.1f)
+                LiquidPress.attach(target = v, touch = run, surface = glass)
+            } else initCard(v)
+        }
+        private fun initCard(v: View) {
             v.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1.2f)
             v.findViewById<View>(R.id.ribbon).background = CornerRibbonDrawable()
             statusDot.background = statusDot.background.mutate().also { it.setTint(HzGold.GREEN) }
@@ -56,7 +69,7 @@ class CloneCardAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_clone_card, parent, false))
+        Holder(LayoutInflater.from(parent.context).inflate(if (tile) R.layout.item_clone_tile else R.layout.item_clone_card, parent, false))
 
     override fun getItemCount() = items.size
 
@@ -69,6 +82,7 @@ class CloneCardAdapter(
     }
 
     fun bindInfo(h: Holder, info: CloneInfo) {
+        if (tile) { bindTile(h, info); return }
         val clone = info.clone
         h.title.text = clone.displayName
         // Clone identity: the app icon with the copy's number in its accent color.
@@ -107,6 +121,41 @@ class CloneCardAdapter(
         // (0.2.23 home grid: long-press is the drag; consumed here so no click follows it)
         h.itemView.setOnLongClickListener { if (menuOnLongPress) showMenu(info); true }
         h.more.setOnClickListener { showMenu(info) }
+    }
+
+    /** 0.2.32 home tile: tap launches, long-press is the drag / the sheet; the badge is the copy's number. */
+    private fun bindTile(h: Holder, info: CloneInfo) {
+        val clone = info.clone
+        h.title.text = clone.displayName
+        h.icon.setImageDrawable(CloneLook.plainIcon(activity, clone.packageName, 54) ?: activity.getDrawable(R.mipmap.ic_launcher))
+        // The emulator smoke finds a copy on this screen by its package (uiautomator dump).
+        h.icon.contentDescription = clone.packageName
+        val n = com.velora.multiclone.core.PersianDigits.toPersian(clone.number)
+        h.badge?.let { b ->
+            b.text = n
+            b.background = GoldBadgeDrawable(CloneLook.color(clone))
+            b.contentDescription = activity.getString(R.string.badge_content, n)
+        }
+        h.fav.visibility = if (FavoriteStore.isFavorite(clone.packageName, activity)) View.VISIBLE else View.GONE
+        h.pin.visibility = if (CloneLook.isPinned(clone)) View.VISIBLE else View.GONE
+        val status = when {
+            info.needsApp -> R.string.needs_app
+            info.notLoaded -> R.string.copy_not_loaded
+            info.running -> R.string.status_running
+            else -> R.string.copy_active
+        }
+        h.statusText.setText(status)
+        val dot = info.needsApp || info.notLoaded || info.running
+        h.statusDot.visibility = if (dot) View.VISIBLE else View.GONE
+        if (dot) h.statusDot.background = h.statusDot.background.mutate().also { it.setTint(if (info.running) HzGold.GREEN else HzGold.MID) }
+        h.run.contentDescription = activity.getString(R.string.launch) + " " + clone.displayName + "، " + activity.getString(status)
+        h.itemView.setOnLongClickListener { true }
+        h.run.setOnLongClickListener { if (menuOnLongPress) showMenu(info); true }
+        if (info.needsApp) {
+            h.run.setOnClickListener { MissingApps.offer(activity, clone) }
+            return
+        }
+        h.run.setOnClickListener { CloneActions.launch(activity, clone) }
     }
 
     /**

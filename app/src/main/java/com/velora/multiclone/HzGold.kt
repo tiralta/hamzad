@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -13,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.widget.TextView
+import kotlin.math.min
 
 /**
  * The 0.2.5 black-and-gold look (design/mockups/hamzad-home-v2.png), drawn in code so it is the
@@ -42,49 +44,141 @@ object HzGold {
 }
 
 /**
- * Dark glass panel with a thin gold edge that is brighter at the top (stats bar, tools row,
- * copy cards, the small outlined buttons). [fill] = top/bottom of the glass gradient.
+ * 0.2.32 glass panel (owner mockup): frosted glass — the gold backdrop behind the panel blurred
+ * (live RenderEffect on API 31+, a pre-blurred copy below), a translucent dark fill, fine grain,
+ * a soft top sheen, a diagonal gloss that slides with the liquid press ([squish]), a bright
+ * specular line along the top edge, a white→gold rim, a faint gold glow and a soft drop shadow.
+ * Same constructor as the 0.2.5 gold-edged panel, so every screen that used it turned to glass.
+ * [fill] = top/bottom of the tint gradient (made translucent so the backdrop shows through).
  */
 open class GoldEdgeDrawable(
-    private val radiusDp: Float,
+    val radiusDp: Float,
     private val strokeDp: Float = 1.2f,
     private val fillTop: Int = Color.argb(235, 22, 19, 14),
     private val fillBottom: Int = Color.argb(235, 8, 8, 8),
     private val edgeAlpha: Int = 255,
+    private val shadowDp: Float = if (radiusDp >= 16f) 3f else 0f,
 ) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val noise = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = GlassFx.noiseShader(); alpha = 120 }
+    internal val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF(); private val path = Path(); private val tmp = RectF()
+    private val matrix = Matrix(); private val loc = IntArray(2)
+    private var tint: Shader? = null; private var sheen: Shader? = null; private var rim: Shader? = null
+    private var gloss: Shader? = null; private var glossAt = Float.NaN
+    internal var blurNode: Any? = null
+    internal var blurKey = Long.MIN_VALUE
     var pressed = false
+    /** −1…1 while a liquid press squishes the view: the gloss and the top light slide with it. */
+    var squish = 0f
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
+
+    private fun a(c: Int, f: Float) = Color.argb((Color.alpha(c) * f).toInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
+
+    override fun onBoundsChange(b: android.graphics.Rect) {
+        super.onBoundsChange(b)
+        if (b.isEmpty) return
+        val s = HzGold.dp(strokeDp); val sh = HzGold.dp(shadowDp)
+        rect.set(b.left + s + sh * 0.5f, b.top + s, b.right - s - sh * 0.5f, b.bottom - s - sh)
+        val r = min(HzGold.dp(radiusDp), min(rect.width(), rect.height()) / 2f)
+        path.reset(); path.addRoundRect(rect, r, r, Path.Direction.CW)
+        tint = LinearGradient(0f, rect.top, 0f, rect.bottom, a(fillTop, 0.64f), a(fillBottom, 0.78f), Shader.TileMode.CLAMP)
+        sheen = LinearGradient(0f, rect.top, 0f, rect.top + rect.height() * 0.5f, Color.argb(34, 255, 250, 235), Color.argb(0, 255, 250, 235), Shader.TileMode.CLAMP)
+        val e = edgeAlpha / 255f
+        rim = LinearGradient(rect.left, rect.top, rect.right * 0.55f + rect.left * 0.45f, rect.bottom,
+            intArrayOf(Color.argb((200 * e).toInt(), 255, 250, 238), Color.argb((150 * e).toInt(), 246, 220, 142),
+                Color.argb((80 * e).toInt(), 185, 132, 40), Color.argb((190 * e).toInt(), 226, 182, 90)),
+            floatArrayOf(0f, 0.3f, 0.68f, 1f), Shader.TileMode.CLAMP)
+        glossAt = Float.NaN
+    }
 
     override fun draw(canvas: Canvas) {
-        val b = bounds; if (b.isEmpty) return
-        val s = HzGold.dp(strokeDp); val r = HzGold.dp(radiusDp)
-        val rect = RectF(b.left + s, b.top + s, b.right - s, b.bottom - s)
+        val b = bounds; if (b.isEmpty || rect.isEmpty) return
+        val s = HzGold.dp(strokeDp)
+        val r = min(HzGold.dp(radiusDp), min(rect.width(), rect.height()) / 2f)
+        // soft drop shadow, outside the glass only
+        if (shadowDp > 0f) {
+            val sh = HzGold.dp(shadowDp)
+            canvas.save()
+            canvas.clipOutPath(path)
+            fill.shader = null
+            for (i in 1..3) {
+                val g = sh * i / 3f
+                fill.color = Color.argb(46 - i * 12, 0, 0, 0)
+                tmp.set(rect.left - g * 0.5f, rect.top + g * 0.2f, rect.right + g * 0.5f, rect.bottom + g)
+                canvas.drawRoundRect(tmp, r + g, r + g, fill)
+            }
+            canvas.restore()
+        }
+        canvas.save()
+        canvas.clipPath(path)
+        drawBackdrop(canvas)
         fill.color = Color.BLACK // opaque: a shader is modulated by the paint's alpha
-        fill.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, fillTop, fillBottom, Shader.TileMode.CLAMP)
-        canvas.drawRoundRect(rect, r, r, fill)
-        val a = edgeAlpha
+        fill.shader = tint; canvas.drawRect(rect, fill)
+        canvas.drawRect(rect, noise)
+        fill.shader = sheen; canvas.drawRect(rect, fill)
+        // diagonal gloss band, slides with the squish
+        val at = 0.34f + squish * 0.12f
+        if (at != glossAt || gloss == null) {
+            glossAt = at
+            gloss = LinearGradient(rect.left, rect.top, rect.left + rect.width() * 0.75f, rect.top + rect.height() * 1.2f,
+                intArrayOf(Color.argb(0, 255, 255, 255), Color.argb(if (pressed) 34 else 22, 255, 255, 255), Color.argb(0, 255, 255, 255)),
+                floatArrayOf((at - 0.2f).coerceAtLeast(0f), at, (at + 0.14f).coerceAtMost(1f)), Shader.TileMode.CLAMP)
+        }
+        fill.shader = gloss; canvas.drawRect(rect, fill)
+        if (pressed) { fill.shader = null; fill.color = Color.argb(34, 226, 182, 90); canvas.drawRect(rect, fill) }
+        canvas.restore()
+        // rim
         edge.strokeWidth = s
-        edge.shader = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(withA(HzGold.LIGHT, a), withA(HzGold.DEEP, a * 7 / 10), withA(HzGold.MID, a * 9 / 10), withA(HzGold.DARK, a / 2)),
-            floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        edge.shader = rim
         canvas.drawRoundRect(rect, r, r, edge)
-        // soft outer glow of the edge (the mockup's panels shine slightly)
+        // specular line along the top edge (brightest a little left of centre, moves with the squish)
+        val c = 0.42f - squish * 0.1f
+        val x0 = rect.left + r * 0.7f; val x1 = rect.right - r * 0.7f
+        if (x1 > x0) {
+            edge.strokeWidth = s * 1.1f
+            edge.shader = LinearGradient(x0, 0f, x1, 0f,
+                intArrayOf(Color.argb(0, 255, 255, 255), Color.argb((235 * edgeAlpha / 255f).toInt(), 255, 253, 245), Color.argb(0, 255, 255, 255)),
+                floatArrayOf(0f, c.coerceIn(0.1f, 0.9f), 1f), Shader.TileMode.CLAMP)
+            canvas.drawLine(x0, rect.top + s * 0.2f, x1, rect.top + s * 0.2f, edge)
+        }
+        // faint gold glow of the rim (stronger when pressed)
         glow.strokeWidth = s * 3f
-        glow.color = Color.argb(if (pressed) 90 else 38, 226, 182, 90)
+        glow.color = Color.argb(if (pressed) 80 else 26, 226, 182, 90)
         canvas.drawRoundRect(rect, r, r, glow)
-        if (pressed) { fill.shader = null; fill.color = Color.argb(40, 226, 182, 90); canvas.drawRoundRect(rect, r, r, fill) }
+    }
+
+    /** The backdrop behind this panel, blurred; only on screens painted with [HomeBackdropDrawable]. */
+    private fun drawBackdrop(canvas: Canvas) {
+        val host = callback as? android.view.View ?: return
+        val root = host.rootView ?: return
+        if (root.background !is HomeBackdropDrawable) return
+        val w = root.width; val h = root.height
+        if (w == 0 || h == 0) return
+        host.getLocationInWindow(loc)
+        val res = host.resources
+        val sharp = HzBackdrop.sharp(res)
+        if (sharp != null && android.os.Build.VERSION.SDK_INT >= 31) {
+            HzBackdrop.cover(sharp.width, sharp.height, w, h, matrix)
+            matrix.postTranslate(-loc[0].toFloat(), -loc[1].toFloat())
+            val key = (loc[0].toLong() shl 40) xor (loc[1].toLong() shl 20) xor (bounds.width().toLong() shl 8) xor bounds.height().toLong() xor (w.toLong() shl 50)
+            if (GlassBlur31.draw(this, canvas, sharp, matrix, bounds.right, bounds.bottom, key, HzGold.dp(18f))) return
+        }
+        val soft = HzBackdrop.soft(res) ?: return
+        HzBackdrop.cover(soft.width, soft.height, w, h, matrix)
+        matrix.postTranslate(-loc[0].toFloat(), -loc[1].toFloat())
+        canvas.drawBitmap(soft, matrix, bitmapPaint)
     }
 
     override fun isStateful() = true
     override fun onStateChange(state: IntArray): Boolean {
         val p = state.contains(android.R.attr.state_pressed)
-        if (p != pressed) { pressed = p; invalidateSelf(); return true }
+        if (p != pressed) { pressed = p; glossAt = Float.NaN; invalidateSelf(); return true }
         return false
     }
 
-    private fun withA(c: Int, a: Int) = Color.argb(a.coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(colorFilter: ColorFilter?) {}
     @Deprecated("Deprecated in Java")
@@ -95,6 +189,9 @@ open class GoldEdgeDrawable(
 class GoldPillDrawable : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     var pressed = false
+    /** −1…1 while the liquid press squishes it: the glossy highlight slides (0.2.32). */
+    var squish = 0f
+        set(v) { if (field != v) { field = v; invalidateSelf() } }
 
     override fun draw(canvas: Canvas) {
         val b = bounds; if (b.isEmpty) return
@@ -115,8 +212,15 @@ class GoldPillDrawable : Drawable() {
         canvas.drawRoundRect(rect, r, r, paint)
         // glossy top highlight
         paint.shader = LinearGradient(0f, rect.top, 0f, rect.centerY(), Color.argb(110, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
-        val hi = RectF(rect.left + r * 0.4f, rect.top + HzGold.dp(2f), rect.right - r * 0.4f, rect.centerY())
+        val dx = squish * rect.width() * 0.06f
+        val hi = RectF(rect.left + r * 0.4f + dx, rect.top + HzGold.dp(2f), rect.right - r * 0.4f + dx, rect.centerY())
         canvas.drawRoundRect(hi, hi.height() / 2, hi.height() / 2, paint)
+        // 0.2.32: thin white rim on top, darker gold rim below (metal edge)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = HzGold.dp(1f)
+        paint.shader = LinearGradient(0f, rect.top, 0f, rect.bottom, Color.argb(200, 255, 250, 230), Color.argb(200, 140, 92, 24), Shader.TileMode.CLAMP)
+        canvas.drawRoundRect(rect, r, r, paint)
+        paint.style = Paint.Style.FILL
         paint.shader = null
         if (pressed) { paint.color = Color.argb(50, 0, 0, 0); canvas.drawRoundRect(rect, r, r, paint) }
     }
@@ -228,18 +332,22 @@ class CornerRibbonDrawable : Drawable() {
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
-/** Black screen background with the gold flowing-light art (hz_home_backdrop), centre-cropped to the width. */
-class HomeBackdropDrawable(res: Resources) : Drawable() {
-    private val bmp = runCatching { android.graphics.BitmapFactory.decodeResource(res, R.drawable.hz_home_backdrop) }.getOrNull()
+/**
+ * Black screen background with the gold silk-light art (hz_home_backdrop, 0.2.32), scaled to cover
+ * the whole window. One shared bitmap ([HzBackdrop]); glass panels sample the same art.
+ */
+class HomeBackdropDrawable(private val res: Resources) : Drawable() {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val m = android.graphics.Matrix()
+    var dim = 0
     override fun draw(canvas: Canvas) {
         val b = bounds
         canvas.drawColor(Color.BLACK)
-        val bm = bmp ?: return
-        val scale = b.width().toFloat() / bm.width
-        val h = bm.height * scale
-        val dst = RectF(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.top + h)
-        canvas.drawBitmap(bm, null, dst, paint)
+        val bm = HzBackdrop.sharp(res) ?: return
+        HzBackdrop.cover(bm.width, bm.height, b.width(), b.height(), m)
+        m.postTranslate(b.left.toFloat(), b.top.toFloat())
+        canvas.drawBitmap(bm, m, paint)
+        if (dim > 0) canvas.drawColor(Color.argb(dim, 0, 0, 0))
     }
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(colorFilter: ColorFilter?) {}

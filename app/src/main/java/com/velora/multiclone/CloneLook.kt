@@ -116,4 +116,19 @@ object CloneLook {
         return badgedBitmap(context, clone, px)?.let { BitmapDrawable(context.resources, it) }
             ?: runCatching { context.packageManager.getApplicationIcon(clone.packageName) }.getOrNull()
     }
+
+    /** 0.2.32 home tiles: the app's own icon, [sizeDp] square, cached (the number is on the gold badge). */
+    fun plainIcon(context: Context, packageName: String, sizeDp: Int): Drawable? {
+        val px = (sizeDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(48)
+        val k = "plain#$packageName#$px"
+        icons.get(k)?.let { return BitmapDrawable(context.resources, it) }
+        val icon = runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull() ?: return null
+        val b = runCatching {
+            Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { bmp ->
+                icon.setBounds(0, 0, px, px); icon.draw(android.graphics.Canvas(bmp))
+            }
+        }.getOrNull() ?: return icon
+        icons.put(k, b)
+        return BitmapDrawable(context.resources, b)
+    }
 }

@@ -32,14 +32,15 @@ abstract class HzScreen : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         forceRtl()
-        window.setBackgroundDrawable(HomeBackdropDrawable(resources).also { it.alpha = 255 })
+        window.setBackgroundDrawable(HomeBackdropDrawable(resources))
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.BLACK
         window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        GlassFx.install(this)
         root = FrameLayout(this).apply { fitsSystemWindows = true; layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        // dim the art so lists stay readable
-        root.addView(View(this).apply { setBackgroundColor(Color.argb(150, 0, 0, 0)) }, FrameLayout.LayoutParams(-1, -1))
+        // 0.2.32: the gold art shows through the glass panels; only a light dim for long lists
+        root.addView(View(this).apply { setBackgroundColor(Color.argb(70, 0, 0, 0)) }, FrameLayout.LayoutParams(-1, -1))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.addView(header(), LinearLayout.LayoutParams(-1, dp(64)))
         val scroll = scrollContainer()
@@ -84,16 +85,20 @@ abstract class HzScreen : AppCompatActivity() {
         val h = FrameLayout(this).apply { layoutDirection = View.LAYOUT_DIRECTION_LTR }
         val back = ImageButton(this).apply {
             setImageResource(R.drawable.hz_ic_arrow_right)
-            background = null
+            // 0.2.32: a small round glass button with a gold rim (liquid press via GlassFx)
+            background = GoldEdgeDrawable(radiusDp = 24f, strokeDp = 1f, shadowDp = 0f)
             contentDescription = getString(R.string.back)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(13), dp(13), dp(13), dp(13))
             scaleType = ImageView.ScaleType.FIT_CENTER
             setOnClickListener { finish() }
         }
-        h.addView(back, FrameLayout.LayoutParams(dp(52), dp(52), Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(8) })
-        val t = text(getString(titleRes), 22f, bold = true)
+        h.addView(back, FrameLayout.LayoutParams(dp(46), dp(46), Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(14) })
+        val t = text(getString(titleRes), 22f, bold = true).apply {
+            includeFontPadding = true; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            setShadowLayer(HzGold.dp(10f), 0f, 0f, Color.argb(110, 240, 190, 80))
+        }
         HzGold.goldText(t)
-        h.addView(t, FrameLayout.LayoutParams(-2, -2, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(64) })
+        h.addView(t, FrameLayout.LayoutParams(-1, -2, Gravity.RIGHT or Gravity.CENTER_VERTICAL).apply { rightMargin = dp(72); leftMargin = dp(16) })
         return h
     }
 
@@ -119,16 +124,23 @@ abstract class HzScreen : AppCompatActivity() {
     fun panel(topMarginDp: Int = 10): LinearLayout {
         val p = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GoldEdgeDrawable(radiusDp = 20f)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = GoldEdgeDrawable(radiusDp = 24f)
+            setPadding(dp(18), dp(12), dp(18), dp(15))
         }
         content.addView(p, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(topMarginDp) })
         return p
     }
 
+    /** Section title with the gold accent bar of the home screen («برنامه‌های من»). */
     fun section(title: CharSequence) {
-        val t = text(title, 15f, bold = true, color = getColor(R.color.hz_gold))
-        content.addView(t, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18); leftMargin = dp(6); rightMargin = dp(6) })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(HzGold.LIGHT, HzGold.MID, HzGold.DEEP)).apply { cornerRadius = HzGold.dp(2f) }
+        }, LinearLayout.LayoutParams(dp(4), dp(20)).apply { marginEnd = dp(10) })
+        row.addView(text(title, 16f, bold = true, color = getColor(R.color.hz_text)).apply { includeFontPadding = true },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20); leftMargin = dp(6); rightMargin = dp(6) })
     }
 
     fun note(s: CharSequence, into: LinearLayout = content) {
@@ -168,9 +180,10 @@ abstract class HzScreen : AppCompatActivity() {
     fun pill(label: CharSequence, onClick: () -> Unit): TextView = text(label, 14f).apply {
         gravity = Gravity.CENTER
         textAlignment = View.TEXT_ALIGNMENT_CENTER
-        minHeight = dp(40); minWidth = dp(88)
-        setPadding(dp(14), dp(8), dp(14), dp(8))
-        background = GoldEdgeDrawable(radiusDp = 20f, strokeDp = 1f, edgeAlpha = 200)
+        minHeight = dp(44); minWidth = dp(96)
+        setPadding(dp(16), dp(9), dp(16), dp(9))
+        includeFontPadding = true
+        background = GoldEdgeDrawable(radiusDp = 22f, strokeDp = 1f, edgeAlpha = 220, shadowDp = 0f)
         isClickable = true; isFocusable = true
         setOnClickListener { onClick() }
     }
@@ -184,7 +197,9 @@ abstract class HzScreen : AppCompatActivity() {
             isClickable = true; isFocusable = true
             setOnClickListener { onClick() }
         }
+        b.includeFontPadding = true
         into.addView(b, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(14) })
+        LiquidPress.attach(b, depth = 0.8f)
         return b
     }
 
@@ -193,14 +208,10 @@ abstract class HzScreen : AppCompatActivity() {
 
     fun gold(icon: Int): Drawable? = getDrawable(icon)
 
-    /** Material switch in the gold look (track gold when on), driven by its row. */
-    fun goldSwitch(on: Boolean, enabled: Boolean = true): com.google.android.material.materialswitch.MaterialSwitch =
-        com.google.android.material.materialswitch.MaterialSwitch(this).apply {
-            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-            trackTintList = android.content.res.ColorStateList(states, intArrayOf(HzGold.MID, Color.parseColor("#FF3A352C")))
-            thumbTintList = android.content.res.ColorStateList(states, intArrayOf(Color.parseColor("#FF1A1206"), Color.parseColor("#FFB9B2A4")))
-            trackDecorationTintList = android.content.res.ColorStateList.valueOf(Color.TRANSPARENT)
+    /** 0.2.32: the gold glass switch ([HzSwitch], springy knob), driven by its row. */
+    fun goldSwitch(on: Boolean, enabled: Boolean = true): HzSwitch =
+        HzSwitch(this).apply {
             isChecked = on; isEnabled = enabled; isClickable = false; isFocusable = false
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            jumpDrawablesToCurrentState()
         }
 }

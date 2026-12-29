@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.32 glass look: view tags of the liquid press (HzGlass.kt) -->
+<resources>
+    <item name="hz_liquid" type="id" />
+    <item name="hz_liquid_state" type="id" />
+</resources>

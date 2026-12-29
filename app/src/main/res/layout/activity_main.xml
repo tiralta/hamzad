@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Home screen 0.2.8, laid out after design/mockups/hamzad-home-v2.png (852 px wide ≈ 393 dp;
-     sizes in dp measured on the mockup). Absolute left/right where the mockup fixes a side
-     (☰ left, crown right, logo left, title right). The ☰ drawer opens from the left. -->
+<!-- Home screen 0.2.32, laid out after the owner's mockup (reference_home.png, 852 px ≈ 393 dp):
+     gear in a gold hexagon top-left, 3D gold logo left + «همزاد» right, the «افزودن برنامه» glass
+     pill, «برنامه‌های من» with a gold bar, a 3-column grid of glass tiles, and a floating glass
+     bottom bar (بیشتر · خانه in a raised gold circle · مدیریت). No «Pro» banner: the app has no
+     paid tier. Absolute left/right where the mockup fixes a side. «بیشتر» opens the drawer. -->
 <androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/main_root"
@@ -20,6 +22,7 @@
             android:id="@+id/home_scroll"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipToPadding="false"
             android:fillViewport="true"
             android:overScrollMode="never">
 
@@ -28,68 +31,56 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingBottom="92dp">
+                android:paddingBottom="120dp">
 
-                <!-- top bar: ☰ left, crown right -->
+                <!-- top bar: gear in a gold hexagon, left -->
                 <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="56dp"
+                    android:layout_height="60dp"
                     android:layoutDirection="ltr">
 
-                    <ImageButton
-                        android:id="@+id/menu"
+                    <FrameLayout
+                        android:id="@+id/gear"
                         android:layout_width="52dp"
                         android:layout_height="52dp"
                         android:layout_gravity="left|center_vertical"
-                        android:layout_marginLeft="10dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/menu_open"
-                        android:padding="11dp"
-                        android:scaleType="fitCenter"
-                        android:src="@drawable/hz_ic_menu" />
-
-                    <FrameLayout
-                        android:id="@+id/crown"
-                        android:layout_width="50dp"
-                        android:layout_height="50dp"
-                        android:layout_gravity="right|center_vertical"
-                        android:layout_marginRight="14dp"
+                        android:layout_marginLeft="14dp"
                         android:clickable="true"
-                        android:contentDescription="@string/crown_desc"
+                        android:contentDescription="@string/settings_title"
                         android:focusable="true">
 
                         <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
+                            android:layout_width="24dp"
+                            android:layout_height="24dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_crown" />
+                            android:src="@drawable/hz_ic_gear" />
                     </FrameLayout>
                 </FrameLayout>
 
-                <!-- hero: logo left, «همزاد» + subtitle right -->
+                <!-- hero: 3D gold logo left, «همزاد» + tagline right -->
                 <FrameLayout
                     android:id="@+id/hero"
                     android:layout_width="match_parent"
-                    android:layout_height="154dp"
+                    android:layout_height="132dp"
                     android:layoutDirection="ltr">
 
                     <ImageView
                         android:id="@+id/logo"
-                        android:layout_width="146dp"
-                        android:layout_height="146dp"
+                        android:layout_width="178dp"
+                        android:layout_height="112dp"
                         android:layout_gravity="left|center_vertical"
-                        android:layout_marginLeft="18dp"
+                        android:layout_marginLeft="6dp"
                         android:contentDescription="@string/app_name_en"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/hz_logo" />
+                        android:src="@drawable/hz_logo3d" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_gravity="right|center_vertical"
-                        android:layout_marginLeft="168dp"
-                        android:layout_marginRight="24dp"
+                        android:layout_marginLeft="176dp"
+                        android:layout_marginRight="22dp"
                         android:gravity="right"
                         android:orientation="vertical">
 
@@ -97,9 +88,9 @@
                             android:id="@+id/title"
                             style="@style/HzText.Bold"
                             android:layout_width="match_parent"
-                            android:layout_height="80dp"
-                            android:autoSizeMaxTextSize="58sp"
-                            android:autoSizeMinTextSize="30sp"
+                            android:layout_height="74dp"
+                            android:autoSizeMaxTextSize="56sp"
+                            android:autoSizeMinTextSize="28sp"
                             android:autoSizeTextType="uniform"
                             android:gravity="right|center_vertical"
                             android:includeFontPadding="true"
@@ -110,62 +101,49 @@
                             android:id="@+id/subtitle"
                             style="@style/HzText"
                             android:layout_width="match_parent"
-                            android:layout_height="48dp"
+                            android:layout_height="40dp"
                             android:autoSizeMaxTextSize="15sp"
                             android:autoSizeMinTextSize="10sp"
                             android:autoSizeTextType="uniform"
                             android:gravity="right|top"
-                            android:lineSpacingMultiplier="1.2"
+                            android:lineSpacingMultiplier="1.15"
                             android:maxLines="2"
-                            android:text="@string/home_subtitle"
-                            android:textColor="@color/hz_text_dim" />
+                            android:text="@string/home_tagline"
+                            android:textColor="@color/hz_text_secondary" />
                     </LinearLayout>
                 </FrameLayout>
 
-                <!-- stats: installed apps · copies · storage (right to left) -->
+                <!-- copies · storage · copyable apps, one quiet line (right to left) -->
                 <LinearLayout
                     android:id="@+id/stats"
-                    android:layout_width="match_parent"
-                    android:layout_height="82dp"
-                    android:layout_marginLeft="15dp"
-                    android:layout_marginTop="10dp"
-                    android:layout_marginRight="15dp"
-                    android:baselineAligned="false"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_gravity="right"
+                    android:layout_marginLeft="22dp"
+                    android:layout_marginRight="22dp"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <LinearLayout style="@style/HzStatCell" android:id="@+id/stat_installed_cell">
-                        <ImageView style="@style/HzStatIcon" android:src="@drawable/hz_ic_apps" />
-                        <TextView android:id="@+id/stat_installed" style="@style/HzStatValue" android:text="…" />
-                        <TextView style="@style/HzStatLabel" android:text="@string/stat_installed" />
-                    </LinearLayout>
-
-                    <View style="@style/HzStatDivider" />
-
-                    <LinearLayout style="@style/HzStatCell" android:id="@+id/stat_copies_cell">
-                        <ImageView style="@style/HzStatIcon" android:src="@drawable/hz_ic_cube" />
-                        <TextView android:id="@+id/stat_copies" style="@style/HzStatValue" android:text="…" />
-                        <TextView style="@style/HzStatLabel" android:text="@string/stat_copies" />
-                    </LinearLayout>
-
-                    <View style="@style/HzStatDivider" />
-
-                    <LinearLayout style="@style/HzStatCell" android:id="@+id/stat_storage_cell">
-                        <ImageView style="@style/HzStatIcon" android:src="@drawable/hz_ic_db" />
-                        <TextView android:id="@+id/stat_storage" style="@style/HzStatValue" android:text="…" />
-                        <TextView style="@style/HzStatLabel" android:text="@string/stat_storage" />
-                    </LinearLayout>
+                    <TextView android:id="@+id/stat_copies" style="@style/HzStatInline" android:text="…" />
+                    <TextView style="@style/HzStatInlineLabel" android:text="@string/stat_line_copies" />
+                    <TextView style="@style/HzStatInlineDot" />
+                    <TextView android:id="@+id/stat_storage" style="@style/HzStatInline" android:text="…" />
+                    <TextView style="@style/HzStatInlineLabel" android:text="@string/stat_line_storage" />
+                    <TextView style="@style/HzStatInlineDot" />
+                    <TextView android:id="@+id/stat_installed" style="@style/HzStatInline" android:text="…" />
+                    <TextView style="@style/HzStatInlineLabel" android:text="@string/stat_line_apps" />
                 </LinearLayout>
 
-                <!-- «ساخت کلون جدید»: gold pill, round + on the right, ‹ on the left -->
+                <!-- «افزودن برنامه»: wide glass pill, round gold-rim + on the right, » on the left -->
                 <FrameLayout
                     android:id="@+id/add"
                     android:layout_width="match_parent"
-                    android:layout_height="80dp"
-                    android:layout_marginLeft="26dp"
-                    android:layout_marginTop="16dp"
-                    android:layout_marginRight="22dp"
+                    android:layout_height="96dp"
+                    android:layout_marginLeft="16dp"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginRight="16dp"
                     android:clickable="true"
-                    android:contentDescription="@string/cta_title"
+                    android:contentDescription="@string/add_title"
                     android:focusable="true"
                     android:layoutDirection="ltr">
 
@@ -173,144 +151,110 @@
                         android:layout_width="26dp"
                         android:layout_height="26dp"
                         android:layout_gravity="left|center_vertical"
-                        android:layout_marginLeft="28dp"
+                        android:layout_marginLeft="26dp"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/hz_ic_chevron_left"
-                        android:tint="@color/hz_on_gold" />
+                        android:src="@drawable/hz_ic_double_chevron" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_gravity="center_vertical"
-                        android:layout_marginLeft="58dp"
-                        android:layout_marginRight="88dp"
-                        android:gravity="center"
+                        android:layout_marginLeft="60dp"
+                        android:layout_marginRight="96dp"
+                        android:gravity="right"
                         android:orientation="vertical">
 
                         <TextView
                             style="@style/HzText.Bold"
                             android:layout_width="match_parent"
                             android:layout_height="30dp"
-                            android:autoSizeMaxTextSize="21sp"
+                            android:autoSizeMaxTextSize="20sp"
                             android:autoSizeMinTextSize="13sp"
                             android:autoSizeTextType="uniform"
-                            android:gravity="center"
+                            android:gravity="right|center_vertical"
                             android:maxLines="1"
-                            android:text="@string/cta_title"
-                            android:textColor="@color/hz_on_gold" />
+                            android:text="@string/add_title"
+                            android:textColor="@color/hz_text" />
 
                         <TextView
                             style="@style/HzText"
                             android:layout_width="match_parent"
-                            android:layout_height="20dp"
+                            android:layout_height="22dp"
                             android:layout_marginTop="2dp"
                             android:autoSizeMaxTextSize="14sp"
                             android:autoSizeMinTextSize="10sp"
                             android:autoSizeTextType="uniform"
-                            android:gravity="center"
+                            android:gravity="right|center_vertical"
                             android:maxLines="1"
-                            android:text="@string/cta_subtitle"
-                            android:textColor="@color/hz_on_gold" />
+                            android:text="@string/add_subtitle"
+                            android:textColor="@color/hz_text_secondary" />
                     </LinearLayout>
 
                     <FrameLayout
                         android:id="@+id/add_plus"
-                        android:layout_width="80dp"
-                        android:layout_height="80dp"
+                        android:layout_width="76dp"
+                        android:layout_height="76dp"
                         android:layout_gravity="right|center_vertical"
-                        android:importantForAccessibility="no">
+                        android:layout_marginRight="12dp"
+                        android:clickable="true"
+                        android:contentDescription="@string/add_title"
+                        android:focusable="true">
 
                         <ImageView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_plus" />
+                            android:src="@drawable/hz_ic_plus_bold" />
                     </FrameLayout>
                 </FrameLayout>
 
-                <!-- «کلون‌های من» (right) · «مشاهده همه ←» (left) -->
+                <!-- «برنامه‌های من» with a gold bar (right) · «مشاهده همه» (left) -->
                 <FrameLayout
                     android:layout_width="match_parent"
                     android:layout_height="52dp"
-                    android:layout_marginTop="12dp"
+                    android:layout_marginTop="14dp"
                     android:layoutDirection="ltr">
 
-                    <LinearLayout
+                    <TextView
                         android:id="@+id/see_all"
+                        style="@style/HzText"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
+                        android:layout_height="44dp"
                         android:layout_gravity="left|center_vertical"
-                        android:layout_marginLeft="16dp"
+                        android:layout_marginLeft="14dp"
                         android:background="?attr/selectableItemBackground"
                         android:clickable="true"
                         android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingRight="6dp">
-
-                        <FrameLayout
-                            android:id="@+id/see_all_circle"
-                            android:layout_width="38dp"
-                            android:layout_height="38dp">
-
-                            <ImageView
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:layout_gravity="center"
-                                android:importantForAccessibility="no"
-                                android:src="@drawable/hz_ic_arrow_left"
-                                android:tint="#FFFFFFFF" />
-                        </FrameLayout>
-
-                        <TextView
-                            android:id="@+id/see_all_text"
-                            style="@style/HzText"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginLeft="10dp"
-                            android:text="@string/see_all"
-                            android:textColor="@color/hz_gold_light"
-                            android:textSize="15sp" />
-                    </LinearLayout>
+                        android:gravity="center"
+                        android:paddingLeft="8dp"
+                        android:paddingRight="8dp"
+                        android:text="@string/see_all"
+                        android:textColor="@color/hz_gold_light"
+                        android:textSize="14sp" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:layout_gravity="right"
-                        android:layout_marginRight="18dp"
+                        android:layout_marginRight="20dp"
                         android:gravity="center_vertical"
-                        android:orientation="vertical">
+                        android:orientation="horizontal">
 
-                        <LinearLayout
+                        <TextView
+                            android:id="@+id/my_copies"
+                            style="@style/HzText.Bold"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/my_copies"
-                                style="@style/HzText.Bold"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/my_copies"
-                                android:textColor="@color/hz_gold"
-                                android:textSize="19sp" />
-
-                            <ImageView
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
-                                android:layout_marginLeft="10dp"
-                                android:importantForAccessibility="no"
-                                android:src="@drawable/hz_ic_apps" />
-                        </LinearLayout>
+                            android:text="@string/my_apps"
+                            android:textColor="@color/hz_text"
+                            android:textSize="19sp" />
 
                         <View
                             android:id="@+id/my_copies_line"
-                            android:layout_width="104dp"
-                            android:layout_height="2dp"
-                            android:layout_gravity="right"
-                            android:layout_marginTop="6dp" />
+                            android:layout_width="4dp"
+                            android:layout_height="24dp"
+                            android:layout_marginLeft="12dp" />
                     </LinearLayout>
                 </FrameLayout>
 
@@ -323,12 +267,13 @@
                         android:id="@+id/list"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
                         android:nestedScrollingEnabled="false"
                         android:overScrollMode="never"
-                        android:paddingLeft="7dp"
-                        android:paddingRight="7dp"
-                        tools:listitem="@layout/item_clone_card" />
+                        android:paddingLeft="10dp"
+                        android:paddingRight="10dp"
+                        tools:listitem="@layout/item_clone_tile" />
 
                     <TextView
                         android:id="@+id/empty"
@@ -372,14 +317,14 @@
                             android:id="@+id/list_retry"
                             style="@style/HzText.Bold"
                             android:layout_width="wrap_content"
-                            android:layout_height="44dp"
+                            android:layout_height="52dp"
                             android:layout_marginTop="14dp"
                             android:clickable="true"
                             android:focusable="true"
                             android:gravity="center"
-                            android:minWidth="150dp"
-                            android:paddingLeft="22dp"
-                            android:paddingRight="22dp"
+                            android:minWidth="160dp"
+                            android:paddingLeft="26dp"
+                            android:paddingRight="26dp"
                             android:text="@string/retry"
                             android:textColor="@color/hz_on_gold"
                             android:textSize="16sp" />
@@ -409,222 +354,110 @@
                         android:indeterminateTint="@color/hz_gold"
                         android:visibility="gone" />
                 </FrameLayout>
-
-                <!-- tools row (right to left): settings · stats · cleanup · security -->
-                <LinearLayout
-                    android:id="@+id/tools"
-                    android:layout_width="match_parent"
-                    android:layout_height="80dp"
-                    android:layout_marginLeft="12dp"
-                    android:layout_marginTop="10dp"
-                    android:layout_marginRight="12dp"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
-
-                    <LinearLayout android:id="@+id/tool_settings" style="@style/HzToolCell" android:contentDescription="@string/settings_title">
-                        <ImageView style="@style/HzToolIcon" android:src="@drawable/hz_ic_gear" />
-                        <TextView style="@style/HzToolLabel" android:text="@string/tool_settings" />
-                    </LinearLayout>
-                    <View style="@style/HzStatDivider" />
-                    <LinearLayout android:id="@+id/tool_stats" style="@style/HzToolCell" android:contentDescription="@string/stats_title">
-                        <ImageView style="@style/HzToolIcon" android:src="@drawable/hz_ic_chart" />
-                        <TextView style="@style/HzToolLabel" android:text="@string/tool_stats" android:textColor="@color/hz_gold_light" />
-                    </LinearLayout>
-                    <View style="@style/HzStatDivider" />
-                    <LinearLayout android:id="@+id/tool_cleanup" style="@style/HzToolCell" android:contentDescription="@string/cleanup_title">
-                        <ImageView style="@style/HzToolIcon" android:src="@drawable/hz_ic_broom" />
-                        <TextView style="@style/HzToolLabel" android:text="@string/tool_cleanup" />
-                    </LinearLayout>
-                    <View style="@style/HzStatDivider" />
-                    <LinearLayout android:id="@+id/tool_security" style="@style/HzToolCell" android:contentDescription="@string/security_title">
-                        <ImageView style="@style/HzToolIcon" android:src="@drawable/hz_ic_shield" />
-                        <TextView style="@style/HzToolLabel" android:text="@string/tool_security" />
-                    </LinearLayout>
-                </LinearLayout>
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
 
-        <!-- bottom bar (0.2.29, right to left in Persian): خانه · کلون‌های من · + ساخت (raised) · اعلان‌ها · تنظیمات.
-             Everyday places only; the ☰ drawer keeps the less-used tools, nothing appears in both. -->
+        <!-- floating glass bottom bar (left to right on screen): بیشتر · خانه · مدیریت.
+             The gold circle (nav_blob) sits under the active item and glides between them.
+             Height and bottom padding follow the system navigation bar (MainActivity). -->
         <FrameLayout
             android:id="@+id/bottom_nav"
             android:layout_width="match_parent"
-            android:layout_height="94dp"
+            android:layout_height="100dp"
             android:layout_gravity="bottom"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:layoutDirection="ltr">
 
-            <LinearLayout
+            <View
+                android:id="@+id/nav_pill"
                 android:layout_width="match_parent"
-                android:layout_height="76dp"
+                android:layout_height="70dp"
                 android:layout_gravity="bottom"
+                android:layout_marginLeft="16dp"
+                android:layout_marginRight="16dp"
+                android:layout_marginBottom="12dp" />
+
+            <com.velora.multiclone.NavBlobView
+                android:id="@+id/nav_blob"
+                android:layout_width="match_parent"
+                android:layout_height="84dp"
+                android:layout_gravity="bottom"
+                android:layout_marginLeft="20dp"
+                android:layout_marginRight="20dp"
+                android:layout_marginBottom="5dp"
+                android:importantForAccessibility="no" />
+
+            <LinearLayout
+                android:id="@+id/nav_items"
+                android:layout_width="match_parent"
+                android:layout_height="70dp"
+                android:layout_gravity="bottom"
+                android:layout_marginLeft="20dp"
+                android:layout_marginRight="20dp"
+                android:layout_marginBottom="12dp"
                 android:orientation="horizontal">
 
                 <FrameLayout
-                    android:id="@+id/nav_settings"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="@string/nav_settings"
-                    android:focusable="true">
+                    android:id="@+id/nav_more"
+                    style="@style/HzNavCell"
+                    android:contentDescription="@string/nav_more">
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_gear" />
-
-                        <TextView style="@style/HzNavLabel2" android:text="@string/nav_settings" />
-                    </LinearLayout>
-                </FrameLayout>
-
-                <FrameLayout
-                    android:id="@+id/nav_notifications"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="@string/nav_notifications"
-                    android:focusable="true">
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_bell" />
-
-                        <TextView style="@style/HzNavLabel2" android:text="@string/nav_notifications" />
+                    <LinearLayout style="@style/HzNavCellInner">
+                        <ImageView android:id="@+id/nav_more_icon" style="@style/HzNavCellIcon" android:src="@drawable/hz_ic_more_bars" />
+                        <TextView android:id="@+id/nav_more_label" style="@style/HzNavCellLabel" android:text="@string/nav_more" />
                     </LinearLayout>
 
                     <TextView
                         android:id="@+id/nav_badge"
                         style="@style/HzText.Bold"
                         android:layout_width="wrap_content"
-                        android:layout_height="20dp"
+                        android:layout_height="18dp"
                         android:layout_gravity="center_horizontal|top"
-                        android:layout_marginLeft="14dp"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginLeft="16dp"
+                        android:layout_marginTop="6dp"
                         android:gravity="center"
-                        android:minWidth="20dp"
-                        android:paddingLeft="5dp"
-                        android:paddingRight="5dp"
-                        android:textSize="12sp"
+                        android:minWidth="18dp"
+                        android:paddingLeft="4dp"
+                        android:paddingRight="4dp"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="11sp"
                         android:visibility="gone"
                         tools:text="۳"
                         tools:visibility="visible" />
                 </FrameLayout>
 
                 <FrameLayout
-                    android:id="@+id/nav_add"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1.2"
-                    android:clickable="true"
-                    android:contentDescription="@string/cta_title"
-                    android:focusable="true">
+                    android:id="@+id/nav_home"
+                    style="@style/HzNavCell"
+                    android:contentDescription="@string/nav_home2">
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center_horizontal|bottom"
-                        android:layout_marginBottom="6dp"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical">
-
-                        <ImageView
-                            android:layout_width="40dp"
-                            android:layout_height="40dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_plus" />
-
-                        <TextView
-                            style="@style/HzNavLabel2"
-                            android:text="@string/nav_add"
-                            android:textColor="@color/hz_gold_light"
-                            android:textStyle="bold" />
+                    <LinearLayout style="@style/HzNavCellInner">
+                        <ImageView android:id="@+id/nav_home_icon" style="@style/HzNavCellIcon" android:src="@drawable/hz_ic_home" />
+                        <TextView android:id="@+id/nav_home_label" style="@style/HzNavCellLabel" android:text="@string/nav_home2" />
                     </LinearLayout>
                 </FrameLayout>
 
                 <FrameLayout
                     android:id="@+id/nav_copies"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="@string/nav_copies"
-                    android:focusable="true">
+                    style="@style/HzNavCell"
+                    android:contentDescription="@string/nav_manage">
 
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_apps" />
-
-                        <TextView style="@style/HzNavLabel2" android:text="@string/nav_copies" />
-                    </LinearLayout>
-                </FrameLayout>
-
-                <FrameLayout
-                    android:id="@+id/nav_home"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:clickable="true"
-                    android:contentDescription="@string/nav_home2"
-                    android:focusable="true">
-
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:gravity="center_horizontal"
-                        android:orientation="vertical">
-
-                        <ImageView
-                            android:layout_width="26dp"
-                            android:layout_height="26dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/hz_ic_home" />
-
-                        <TextView style="@style/HzNavLabel2" android:text="@string/nav_home2" />
+                    <LinearLayout style="@style/HzNavCellInner">
+                        <ImageView android:id="@+id/nav_copies_icon" style="@style/HzNavCellIcon" android:src="@drawable/hz_ic_manage" />
+                        <TextView android:id="@+id/nav_copies_label" style="@style/HzNavCellLabel" android:text="@string/nav_manage" />
                     </LinearLayout>
                 </FrameLayout>
             </LinearLayout>
         </FrameLayout>
     </FrameLayout>
 
-    <!-- ☰ drawer: the less-used tools (0.2.29: nothing the bottom bar already has) -->
+    <!-- «بیشتر» drawer: notifications, stats, cleanup, security, settings, report, about -->
     <ScrollView
         android:id="@+id/drawer"
         android:layout_width="290dp"
         android:layout_height="match_parent"
         android:layout_gravity="left"
-        android:background="#F20A0907"
         android:layoutDirection="rtl">
 
         <LinearLayout
@@ -636,20 +469,22 @@
             android:paddingBottom="20dp">
 
             <ImageView
-                android:layout_width="96dp"
-                android:layout_height="96dp"
+                android:layout_width="150dp"
+                android:layout_height="90dp"
                 android:layout_gravity="center_horizontal"
                 android:contentDescription="@null"
-                android:src="@drawable/hz_logo" />
+                android:scaleType="fitCenter"
+                android:src="@drawable/hz_logo3d" />
 
             <TextView
                 android:id="@+id/drawer_title"
                 style="@style/HzText.Bold"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:layout_marginBottom="12dp"
                 android:gravity="center"
+                android:includeFontPadding="true"
                 android:text="@string/drawer_title"
                 android:textSize="26sp" />
         </LinearLayout>
