@@ -85,18 +85,19 @@ object HzBackdrop {
      * aligned (the mockup's swooshes stay where they are on shorter screens; the bottom is cropped).
      */
     fun cover(bw: Int, bh: Int, w: Int, h: Int, m: Matrix) {
-        // exact replica: the mockup's content starts under its 102 px (of 852) status bar, ours
-        // under the phone's own; the art moves up by the difference so every swoosh sits where it
-        // does in the mockup relative to the logo, the pill, the tiles
+        // exact replica: the mockup is a full screen with a 102 px (of 852 = 47 dp at 393) status
+        // bar; the home lays its content out from 47 dp·k below the screen top (or from the
+        // phone's status bar when that is taller), so the art stays top-aligned and only moves
+        // down by what a taller status bar adds
         var s = w.toFloat() / bw
-        val shift = statusPx - 102f / 852f * bw * s
+        val shift = max(0f, topInsetPx - 102f / 852f * bw * s)
         s = max(s, (h - shift) / bh)
         m.setScale(s, s)
         m.postTranslate((w - bw * s) / 2f, shift)
     }
 
-    /** The phone's status bar height (px). */
-    private val statusPx: Float by lazy {
+    /** The phone's status bar height (px); the home sets the inset it really got after layout. */
+    @Volatile var topInsetPx: Float = run {
         val r = Resources.getSystem()
         val id = r.getIdentifier("status_bar_height", "dimen", "android")
         if (id > 0) r.getDimensionPixelSize(id).toFloat() else 24f * r.displayMetrics.density

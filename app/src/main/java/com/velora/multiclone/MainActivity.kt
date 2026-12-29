@@ -141,13 +141,41 @@ class MainActivity : AppCompatActivity() {
         val nav = findViewById<View>(R.id.bottom_nav)
         val navBaseH = (HzGold.dp(84f) * HomeScale.k).toInt()
         val content = findViewById<View>(R.id.home_content)
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
-            val bottom = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()).bottom
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bottom)
-            v.layoutParams = v.layoutParams.apply { height = navBaseH + bottom }
-            content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, navBaseH + bottom + HzGold.dp(12f).toInt())
+        val scroll = findViewById<View>(R.id.home_scroll)
+        // exact replica (mockup 852 px wide, full screen): its content starts 102 px = 47 dp·k
+        // below the screen top (its status bar), its capsule bottom sits 83 px = 34 dp·k (home
+        // indicator) + 4.7 dp·k above the screen bottom. Ours: same distances from the real screen
+        // edges, never less than the phone's own status / navigation bars.
+        val refTop = HzGold.dp(47f) * k
+        val refBottom = (HzGold.dp(34f) * k).toInt()
+        var navInset = 0
+        fun place() {
+            val loc = IntArray(2)
+            scroll.getLocationInWindow(loc)
+            val top = loc[1]
+            val padTop = kotlin.math.max(0f, refTop - top).toInt()
+            val winH = window.decorView.height
+            val below = if (winH > 0) kotlin.math.max(0, winH - (top + scroll.height)) else 0
+            val padBottom = kotlin.math.max(navInset, refBottom - below)
+            if (HzBackdrop.topInsetPx != top.toFloat()) {
+                HzBackdrop.topInsetPx = top.toFloat()
+                window.decorView.background?.invalidateSelf()
+            }
+            if (nav.paddingBottom != padBottom) {
+                nav.setPadding(nav.paddingLeft, nav.paddingTop, nav.paddingRight, padBottom)
+                nav.layoutParams = nav.layoutParams.apply { height = navBaseH + padBottom }
+            }
+            val contentBottom = navBaseH + padBottom + HzGold.dp(12f).toInt()
+            if (content.paddingTop != padTop || content.paddingBottom != contentBottom) {
+                content.setPadding(content.paddingLeft, padTop, content.paddingRight, contentBottom)
+            }
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { _, insets ->
+            navInset = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()).bottom
+            place()
             insets
         }
+        scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scroll.post { if (!isFinishing && !isDestroyed) place() } }
         androidx.core.view.ViewCompat.requestApplyInsets(nav)
         listOf(R.id.nav_more, R.id.nav_home, R.id.nav_copies).forEach { id ->
             val cell = findViewById<View>(id)
