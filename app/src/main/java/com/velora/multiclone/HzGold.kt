@@ -97,16 +97,16 @@ open class GoldEdgeDrawable(
             floatArrayOf(0f, 0.3f, 0.55f, 0.82f, 1f), Shader.TileMode.CLAMP)
         // the gold light bleeding out of the bottom-right edge
         rimGlow = LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-            intArrayOf(Color.argb(0, 255, 200, 100), Color.argb(0, 255, 200, 100), Color.argb((120 * e).toInt(), 255, 196, 90)),
-            floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(Color.argb(0, 255, 200, 100), Color.argb(0, 255, 200, 100), Color.argb((175 * e).toInt(), 255, 196, 90)),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
         // bevel: a thin inner light on the top-left, the glass's thickness
         bevel = LinearGradient(rect.left, rect.top, rect.left + rect.width() * 0.5f, rect.top + rect.height() * 0.9f,
             Color.argb((120 * e).toInt(), 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
         // warm inner light along the bottom (thickness / caustic)
         bottomLight = LinearGradient(0f, rect.bottom, 0f, rect.bottom - rect.height() * 0.35f,
-            Color.argb((46 * e).toInt(), 255, 200, 110), Color.argb(0, 255, 200, 110), Shader.TileMode.CLAMP)
+            Color.argb((64 * e).toInt(), 255, 200, 110), Color.argb(0, 255, 200, 110), Shader.TileMode.CLAMP)
         reflect = LinearGradient(0f, rect.top, 0f, rect.top + rect.height() * 0.55f,
-            Color.argb(44, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+            Color.argb(58, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
         glossAt = Float.NaN
     }
 
@@ -286,7 +286,7 @@ class GoldRingDrawable(private val ringDp: Float = 3f, private val fillColor: In
         val ring = HzGold.dp(ringDp)
         paint.style = Paint.Style.FILL
         // halo
-        paint.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb(170, 255, 200, 90), Color.argb(60, 255, 190, 80), Color.argb(0, 255, 190, 80)), floatArrayOf(0.72f, 0.86f, 1f), Shader.TileMode.CLAMP)
+        paint.shader = RadialGradient(cx, cy, r, intArrayOf(Color.argb(230, 255, 210, 110), Color.argb(110, 255, 190, 80), Color.argb(0, 255, 190, 80)), floatArrayOf(0.74f, 0.86f, 1f), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r, paint)
         // ring: metallic gold, bright top-left and bottom-right
         val rr = r * 0.84f
@@ -301,7 +301,7 @@ class GoldRingDrawable(private val ringDp: Float = 3f, private val fillColor: In
         // warm inner light at the bottom and gloss on top
         paint.shader = LinearGradient(0f, cy + ir, 0f, cy + ir * 0.2f, Color.argb(90, 255, 200, 100), Color.argb(0, 255, 200, 100), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, ir, paint)
-        paint.shader = LinearGradient(0f, cy - ir, 0f, cy, Color.argb(80, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(0f, cy - ir, 0f, cy, Color.argb(110, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
         canvas.drawOval(cx - ir * 0.75f, cy - ir * 0.95f, cx + ir * 0.75f, cy - ir * 0.05f, paint)
         // thin dark line inside the ring (depth)
         paint.style = Paint.Style.STROKE; paint.shader = null

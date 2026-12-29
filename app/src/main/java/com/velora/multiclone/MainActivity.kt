@@ -118,10 +118,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleViews() {
         HzGold.goldText(findViewById(R.id.title))
-        findViewById<TextView>(R.id.title).setShadowLayer(HzGold.dp(14f), 0f, HzGold.dp(1f), Color.argb(150, 240, 180, 70))
+        findViewById<TextView>(R.id.title).setShadowLayer(HzGold.dp(18f), 0f, HzGold.dp(1f), Color.argb(200, 255, 186, 70))
         findViewById<View>(R.id.gear).background = GoldHexDrawable()
         findViewById<View>(R.id.add).background = GoldEdgeDrawable(radiusDp = 48f, strokeDp = 1.4f, shadowDp = 4f)
-        findViewById<View>(R.id.add_plus).background = GoldRingDrawable(ringDp = 4.6f)
+        findViewById<View>(R.id.add_plus).background = GoldRingDrawable(ringDp = 5.4f)
         findViewById<View>(R.id.list_retry).background = GoldPillDrawable()
         findViewById<View>(R.id.my_copies_line).background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(HzGold.LIGHT, HzGold.MID, HzGold.DEEP)

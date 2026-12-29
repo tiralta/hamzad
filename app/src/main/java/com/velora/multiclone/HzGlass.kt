@@ -426,7 +426,7 @@ class NavBlobView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val rx = r * (1f + stretch); val ry = r * (1f - stretch * 0.3f)
         // glow
         paint.style = Paint.Style.FILL
-        paint.shader = RadialGradient(pos, cy, rx * 1.35f, Color.argb(120, 240, 190, 80), Color.argb(0, 240, 190, 80), Shader.TileMode.CLAMP)
+        paint.shader = RadialGradient(pos, cy, rx * 1.35f, Color.argb(190, 255, 196, 80), Color.argb(0, 240, 190, 80), Shader.TileMode.CLAMP)
         canvas.drawOval(pos - rx * 1.35f, cy - ry * 1.35f, pos + rx * 1.35f, cy + ry * 1.35f, paint)
         // gold body
         paint.shader = LinearGradient(0f, cy - ry, 0f, cy + ry,

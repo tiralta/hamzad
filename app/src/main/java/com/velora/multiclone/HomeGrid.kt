@@ -143,7 +143,7 @@ class HomeGridAdapter(
             v.findViewById<View>(R.id.folder_icons).background = HzUi.iconBox()
             if (tiles) {
                 val glass = v.findViewById<View>(R.id.folder_glass)
-                glass.background = GoldEdgeDrawable(radiusDp = 26f, strokeDp = 1.2f, shadowDp = 4f)
+                glass.background = GoldEdgeDrawable(radiusDp = 28f, strokeDp = 1.45f, shadowDp = 5f)
                 sub.background = GoldBadgeDrawable()
                 LiquidPress.attach(target = v, surface = glass)
             } else {
