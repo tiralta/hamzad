@@ -13,13 +13,11 @@
     android:layoutDirection="ltr"
     tools:ignore="RtlHardcoded">
 
+    <!-- the gold corner with its star: drawn over the whole card, clipped to its rounded rim -->
     <View
         android:id="@+id/ribbon"
-        android:layout_width="26dp"
-        android:layout_height="26dp"
-        android:layout_gravity="left|top"
-        android:layout_marginLeft="2dp"
-        android:layout_marginTop="2dp"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:importantForAccessibility="no" />
 
     <ImageButton
@@ -123,37 +121,9 @@
         android:orientation="horizontal">
 
         <LinearLayout
-            android:id="@+id/run"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginRight="4dp"
-            android:layout_weight="1"
-            android:clickable="true"
-            android:contentDescription="@string/launch"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <TextView
-                style="@style/HzText"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/launch"
-                android:textSize="14sp" />
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginLeft="8dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/hz_ic_rocket" />
-        </LinearLayout>
-
-        <LinearLayout
             android:id="@+id/manage"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginLeft="4dp"
             android:layout_weight="1"
             android:clickable="true"
             android:contentDescription="@string/copy_manage"

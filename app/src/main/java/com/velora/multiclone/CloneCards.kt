@@ -12,8 +12,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.velora.multiclone.core.Clone
 
 /**
- * The copy cards of the 0.2.8 home grid and of «کلون‌های من» (same card): tap = copy detail,
- * «مدیریت» = copy detail, «اجرا» = launch, ⋮ and long-press = the copy sheet (0.2.14, [CloneSheet]:
+ * The copy cards of the 0.2.8 home grid and of «کلون‌های من» (same card): tap = launch (0.2.33,
+ * no «اجرا» button), «مدیریت» = copy detail, ⋮ and long-press = the copy sheet (0.2.14, [CloneSheet]:
  * اجرا / توقف, «سنجاق», «مورد علاقه», «تغییر نام», «میانبر», مشخصات, «حذف کپی»). [changed] runs after a rename or delete; [busy] when a delete starts.
  */
 class CloneCardAdapter(
@@ -49,7 +49,8 @@ class CloneCardAdapter(
         val more: View = v.findViewById(R.id.more)
         val statusText: TextView = v.findViewById(R.id.status_text)
         val statusDot: View = v.findViewById(R.id.status_dot)
-        val run: View = v.findViewById(R.id.run)
+        /** Tiles: their «اجرا» face (id/run); cards (0.2.33, owner): the card itself launches. */
+        val run: View = v.findViewById(R.id.run) ?: v
         val manage: View = v.findViewById(R.id.manage)
         val badge: TextView? = v.findViewById(R.id.count_badge)
         init {
@@ -65,7 +66,6 @@ class CloneCardAdapter(
             v.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1.2f)
             v.findViewById<View>(R.id.ribbon).background = CornerRibbonDrawable()
             statusDot.background = statusDot.background.mutate().also { it.setTint(HzGold.GREEN) }
-            run.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170, shadowDp = 0f)
             manage.background = GoldEdgeDrawable(radiusDp = 18f, strokeDp = 1f, fillTop = Color.argb(200, 26, 22, 16), fillBottom = Color.argb(200, 14, 12, 9), edgeAlpha = 170, shadowDp = 0f)
         }
     }
@@ -101,7 +101,6 @@ class CloneCardAdapter(
             h.statusDot.background.setTint(HzGold.MID)
             h.itemView.setOnClickListener { MissingApps.offer(activity, clone) }
             h.manage.setOnClickListener { MissingApps.offer(activity, clone) }
-            h.run.setOnClickListener { MissingApps.openStore(activity, clone.packageName) }
             h.itemView.setOnLongClickListener { if (menuOnLongPress) MissingApps.offer(activity, clone); true }
             h.more.visibility = View.INVISIBLE
             h.more.setOnClickListener(null)
@@ -115,9 +114,10 @@ class CloneCardAdapter(
             info.running -> R.string.status_running
             else -> R.string.copy_active
         })
-        h.itemView.setOnClickListener { openDetail(activity, clone) }
+        // 0.2.33 (owner): no «اجرا» button; a tap on the card launches the copy, «مدیریت» opens it
+        h.itemView.setOnClickListener { CloneActions.launch(activity, clone) }
+        h.itemView.contentDescription = activity.getString(R.string.launch) + " " + clone.displayName
         h.manage.setOnClickListener { openDetail(activity, clone) }
-        h.run.setOnClickListener { CloneActions.launch(activity, clone) }
         h.pin.visibility = if (CloneLook.isPinned(clone)) View.VISIBLE else View.GONE
         // long-press = the copy's menu («سنجاق», «تغییر نام», «میانبر», «حذف»)
         // (0.2.23 home grid: long-press is the drag; consumed here so no click follows it)

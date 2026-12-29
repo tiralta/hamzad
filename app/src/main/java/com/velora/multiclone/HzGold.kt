@@ -357,29 +357,72 @@ class NavBarDrawable(private val bumpDp: Float = 18f, private val bumpWidthDp: F
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
-/** The small gold corner ribbon with a star on each copy card (top-left in the mockup). */
-class CornerRibbonDrawable : Drawable() {
+/**
+ * The small gold corner ribbon with a star on each copy card (top-left in the mockup). 0.2.33
+ * (owner: «دقیق توی مستطیل بشینه، نزنه بیرون»): drawn over the whole card and clipped to the
+ * card's own rounded rectangle just inside its rim (same geometry as the card's [GoldEdgeDrawable]
+ * radiusDp / strokeDp / shadowDp), so nothing pokes outside the corner; the star sits at the
+ * centre of the visible gold area.
+ */
+class CornerRibbonDrawable(
+    private val radiusDp: Float = 18f,
+    private val strokeDp: Float = 1.2f,
+    private val shadowDp: Float = if (radiusDp >= 16f) 3f else 0f,
+    private val legDp: Float = 28f,
+) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
+    private val clip = Path()
+    private val inner = RectF()
+    private var starX = 0f; private var starY = 0f
+    private var shader: Shader? = null
+
+    override fun onBoundsChange(b: android.graphics.Rect) {
+        super.onBoundsChange(b)
+        if (b.isEmpty) return
+        val st = HzGold.dp(strokeDp); val sh = HzGold.dp(shadowDp)
+        val g = st * 2.6f // as GoldEdgeDrawable: room for the rim's gold glow
+        inner.set(b.left + g + sh * 0.5f, b.top + g, b.right - g - sh * 0.5f, b.bottom - g - sh)
+        val r0 = min(HzGold.dp(radiusDp), min(inner.width(), inner.height()) / 2f)
+        // just inside the rim
+        inner.inset(st, st)
+        val r = (r0 - st).coerceAtLeast(0f)
+        clip.reset(); clip.addRoundRect(inner, r, r, Path.Direction.CW)
+        val leg = min(HzGold.dp(legDp), min(inner.width(), inner.height()))
+        path.reset(); path.moveTo(inner.left, inner.top); path.lineTo(inner.left + leg, inner.top); path.lineTo(inner.left, inner.top + leg); path.close()
+        shader = LinearGradient(inner.left, inner.top, inner.left + leg / 2, inner.top + leg / 2, HzGold.LIGHT, HzGold.DEEP, Shader.TileMode.CLAMP)
+        // centre of the visible part (triangle minus the rounded-off corner), sampled
+        var sx = 0.0; var sy = 0.0; var n = 0
+        val steps = 48
+        for (i in 0 until steps) for (j in 0 until steps) {
+            val x = (i + 0.5f) / steps * leg; val y = (j + 0.5f) / steps * leg
+            if (x + y > leg) continue
+            if (x < r && y < r && (x - r) * (x - r) + (y - r) * (y - r) > r * r) continue
+            sx += x; sy += y; n++
+        }
+        val c = if (n > 0) (sx / n).toFloat() else leg * 0.3f
+        starX = inner.left + c; starY = inner.top + (if (n > 0) (sy / n).toFloat() else leg * 0.3f)
+    }
+
     override fun draw(canvas: Canvas) {
-        val b = bounds; if (b.isEmpty) return
-        val s = b.width().toFloat()
-        path.reset(); path.moveTo(b.left.toFloat(), b.top.toFloat()); path.lineTo(b.left + s, b.top.toFloat()); path.lineTo(b.left.toFloat(), b.top + s); path.close()
-        paint.shader = LinearGradient(b.left.toFloat(), b.top.toFloat(), b.left + s / 2, b.top + s / 2, HzGold.LIGHT, HzGold.DEEP, Shader.TileMode.CLAMP)
+        val b = bounds; if (b.isEmpty || inner.isEmpty) return
+        val save = canvas.save()
+        canvas.clipPath(clip)
+        paint.shader = shader
         canvas.drawPath(path, paint)
-        // five-point star in the corner
-        val cx = b.left + s * 0.27f; val cy = b.top + s * 0.27f; val R = s * 0.15f; val r = R * 0.45f
-        path.reset()
+        // five-point star, centred in the visible gold
+        val R = HzGold.dp(4.0f); val r = R * 0.45f
+        val star = Path()
         for (i in 0 until 10) {
             val ang = Math.toRadians((-90 + i * 36).toDouble())
             val rad = if (i % 2 == 0) R else r
-            val x = cx + (rad * Math.cos(ang)).toFloat(); val y = cy + (rad * Math.sin(ang)).toFloat()
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val x = starX + (rad * Math.cos(ang)).toFloat(); val y = starY + R * 0.1f + (rad * Math.sin(ang)).toFloat()
+            if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
         }
-        path.close()
+        star.close()
         paint.shader = null; paint.color = Color.parseColor("#FF1A1206")
-        canvas.drawPath(path, paint)
-        paint.color = Color.BLACK
+        canvas.drawPath(star, paint)
+        canvas.restoreToCount(save)
     }
     override fun setAlpha(alpha: Int) {}
     override fun setColorFilter(colorFilter: ColorFilter?) {}

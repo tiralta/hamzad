@@ -211,7 +211,7 @@ class MainActivity : AppCompatActivity() {
             (iv.parent as? View)?.translationY = if (on) -HzGold.dp(3.7f) * HomeScale.k else 0f
             iv.scaleX = if (on) 1.09f else 1f; iv.scaleY = iv.scaleX
             findViewById<TextView>(label).apply {
-                setTextColor(if (on) Color.parseColor("#FF5A3A0E") else Color.parseColor("#FFAAA7A6"))
+                setTextColor(if (on) Color.parseColor("#FF24170A") else Color.parseColor("#FFAAA7A6"))
                 typeface = androidx.core.content.res.ResourcesCompat.getFont(this@MainActivity, if (on) R.font.vazirmatn_bold else R.font.vazirmatn_regular)
             }
         }
