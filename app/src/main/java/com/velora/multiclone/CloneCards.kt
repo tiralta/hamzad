@@ -55,7 +55,9 @@ class CloneCardAdapter(
         init {
             if (tile) {
                 val glass = v.findViewById<View>(R.id.tile_glass)
-                glass.background = RefGlassDrawable(radius = 18.5f, padDp = 6f, gold = 0.45f, slab = true)
+                val k = HomeScale.k
+                HomeScale.apply(v, k)
+                glass.background = RefGlassDrawable(radius = 18.5f * k, padDp = 6f * k, gold = 0.45f, slab = true)
                 LiquidPress.attach(target = v, touch = run, surface = glass)
             } else initCard(v)
         }

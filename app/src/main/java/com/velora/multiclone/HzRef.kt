@@ -33,6 +33,8 @@ class RefGlassDrawable(
     private val baseAlpha: Int = 179,
     /** Gold light bleeding inside along the bottom edge (the add pill). */
     private val innerGold: Boolean = false,
+    /** The glass's thick lower-right lip lit gold (the add pill and the bottom capsule in the mockup). */
+    private val lip: Float = 0f,
 ) : GoldEdgeDrawable(radiusDp = radius, strokeDp = 1f, shadowDp = 0f) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val face = RectF(); private val tmp = RectF(); private val path = Path()
@@ -89,13 +91,13 @@ class RefGlassDrawable(
         p.shader = null; p.color = Color.argb(baseAlpha, 0, 0, 0)
         canvas.drawRect(face, p)
         p.color = Color.BLACK
-        p.shader = LinearGradient(0f, face.top, 0f, face.bottom, intArrayOf(Color.argb(46, 255, 255, 255), Color.argb(18, 255, 255, 255), Color.argb(10, 255, 255, 255)),
+        p.shader = LinearGradient(0f, face.top, 0f, face.bottom, intArrayOf(Color.argb(58, 255, 255, 255), Color.argb(22, 255, 255, 255), Color.argb(12, 255, 255, 255)),
             floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
         canvas.drawRect(face, p)
         p.shader = LinearGradient(face.left, face.top, face.left + w * 0.6f, face.top + h * 0.6f, Color.argb(31, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
         canvas.drawRect(face, p)
         if (innerGold) {
-            p.shader = RadialGradient(face.left + w * 0.8f, face.bottom + h * 0.05f, w * 0.5f, Color.argb(89, 217, 164, 64), Color.argb(0, 217, 164, 64), Shader.TileMode.CLAMP)
+            p.shader = RadialGradient(face.left + w * 0.8f, face.bottom + h * 0.05f, w * 0.5f, Color.argb(42, 217, 164, 64), Color.argb(0, 217, 164, 64), Shader.TileMode.CLAMP)
             canvas.drawRect(face, p)
         }
         if (pressed) { p.shader = null; p.color = Color.argb(26, 255, 230, 170); canvas.drawRect(face, p) }
@@ -103,12 +105,12 @@ class RefGlassDrawable(
         // inner rim (thickness)
         val ii = d * 2.2f
         tmp.set(face.left + ii, face.top + ii, face.right - ii, face.bottom - ii)
-        p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.4f; p.shader = null; p.color = Color.argb(20, 255, 255, 255)
+        p.style = Paint.Style.STROKE; p.strokeWidth = d * 1.4f; p.shader = null; p.color = Color.argb(28, 255, 255, 255)
         canvas.drawRoundRect(tmp, (r - ii).coerceAtLeast(0f), (r - ii).coerceAtLeast(0f), p)
         // rim: silver, bright top-left, gold on the bottom-right arc
-        p.strokeWidth = d * 1.05f
+        p.strokeWidth = d * 1.3f
         p.shader = LinearGradient(face.left, face.top, face.right, face.bottom,
-            intArrayOf(Color.argb(190, 255, 255, 255), Color.argb(95, 255, 255, 255), Color.argb(60, 255, 255, 255),
+            intArrayOf(Color.argb(235, 255, 255, 255), Color.argb(150, 255, 255, 255), Color.argb(110, 255, 255, 255),
                 Color.argb((60 + 170 * gold).toInt().coerceAtMost(235), 242, 196, 106), Color.argb((90 + 160 * gold).toInt().coerceAtMost(245), 248, 206, 120)),
             floatArrayOf(0f, 0.32f, 0.62f, 0.84f, 1f), Shader.TileMode.CLAMP)
         canvas.drawRoundRect(face, r, r, p)
@@ -121,6 +123,24 @@ class RefGlassDrawable(
                 floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP)
             canvas.drawRoundRect(face, r, r, p)
             p.maskFilter = null
+        }
+        // the lit lower-right lip: a gold edge just below the face's bottom-right, fading to the left
+        if (lip > 0f) {
+            val o = d * 2.6f
+            tmp.set(face.left + o, face.top + o, face.right + o * 0.4f, face.bottom + o)
+            canvas.save(); canvas.clipOutPath(path)
+            canvas.clipRect(face.left + w * 0.3f, face.top + h * 0.4f, face.right + o * 3f, face.bottom + o * 3f)
+            p.style = Paint.Style.STROKE
+            p.shader = LinearGradient(face.left + w * 0.3f, 0f, face.right, 0f,
+                intArrayOf(Color.argb(0, 248, 206, 120), Color.argb((150 * lip).toInt(), 248, 206, 120), Color.argb((245 * lip).toInt(), 255, 222, 140)),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                p.strokeWidth = d * 5f; p.maskFilter = BlurMaskFilter(d * 4f, BlurMaskFilter.Blur.NORMAL)
+                canvas.drawRoundRect(tmp, r, r, p); p.maskFilter = null
+            }
+            p.strokeWidth = d * 1.6f
+            canvas.drawRoundRect(tmp, r, r, p)
+            canvas.restore()
         }
         p.style = Paint.Style.FILL; p.shader = null
     }
@@ -143,9 +163,9 @@ class RefPlusRingDrawable : Drawable() {
         canvas.drawCircle(cx, cy, halo, p)
         // disc: dark glass, gold light top-left and bottom-right
         p.shader = RadialGradient(cx - r * 0.4f, cy - r * 0.5f, r * 1.4f,
-            intArrayOf(Color.argb(180, 245, 210, 122), Color.argb(230, 42, 30, 14), Color.argb(240, 22, 16, 8)), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            intArrayOf(Color.argb(200, 245, 210, 122), Color.argb(225, 70, 50, 22), Color.argb(235, 30, 22, 10)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r, p)
-        p.shader = RadialGradient(cx + r * 0.5f, cy + r * 0.7f, r * 0.8f, Color.argb(128, 200, 138, 46), Color.argb(0, 200, 138, 46), Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(cx + r * 0.5f, cy + r * 0.7f, r * 0.8f, Color.argb(150, 210, 148, 56), Color.argb(0, 210, 148, 56), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r, p)
         if (pressed) { p.shader = null; p.color = Color.argb(40, 255, 220, 140); canvas.drawCircle(cx, cy, r, p) }
         // rim
@@ -196,4 +216,41 @@ class RefBadgeDrawable : Drawable() {
     override fun setColorFilter(colorFilter: ColorFilter?) {}
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+/**
+ * 0.2.33: the home is laid out in dp for the mockup's width (393 dp). On other widths every size,
+ * margin, padding and text size of the home is scaled by [k] = width / 393, so the screen keeps
+ * the mockup's proportions on every phone (360 dp, 412 dp, …).
+ */
+object HomeScale {
+    const val BASE_DP = 393f
+    @Volatile var k = 1f
+
+    fun of(res: android.content.res.Resources): Float {
+        val m = res.displayMetrics
+        return (m.widthPixels / m.density / BASE_DP).coerceIn(0.6f, 1.6f)
+    }
+
+    fun apply(v: android.view.View, k: Float) {
+        if (k in 0.995f..1.005f) return
+        scale(v, k)
+    }
+
+    private fun scale(v: android.view.View, k: Float) {
+        v.layoutParams?.let { lp ->
+            if (lp.width > 0) lp.width = (lp.width * k).toInt()
+            if (lp.height > 0) lp.height = (lp.height * k).toInt()
+            if (lp is android.view.ViewGroup.MarginLayoutParams) {
+                lp.leftMargin = (lp.leftMargin * k).toInt(); lp.rightMargin = (lp.rightMargin * k).toInt()
+                lp.topMargin = (lp.topMargin * k).toInt(); lp.bottomMargin = (lp.bottomMargin * k).toInt()
+            }
+            v.layoutParams = lp
+        }
+        v.setPadding((v.paddingLeft * k).toInt(), (v.paddingTop * k).toInt(), (v.paddingRight * k).toInt(), (v.paddingBottom * k).toInt())
+        if (v is android.widget.TextView) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, v.textSize * k)
+        if (v is android.view.ViewGroup && v !is androidx.recyclerview.widget.RecyclerView) {
+            for (i in 0 until v.childCount) scale(v.getChildAt(i), k)
+        }
+    }
 }

@@ -143,7 +143,9 @@ class HomeGridAdapter(
             v.findViewById<View>(R.id.folder_icons).background = HzUi.iconBox()
             if (tiles) {
                 val glass = v.findViewById<View>(R.id.folder_glass)
-                glass.background = RefGlassDrawable(radius = 18.5f, padDp = 6f, gold = 0.45f, slab = true)
+                val k = HomeScale.k
+                HomeScale.apply(v, k)
+                glass.background = RefGlassDrawable(radius = 18.5f * k, padDp = 6f * k, gold = 0.45f, slab = true)
                 sub.background = RefBadgeDrawable()
                 LiquidPress.attach(target = v, surface = glass)
             } else {

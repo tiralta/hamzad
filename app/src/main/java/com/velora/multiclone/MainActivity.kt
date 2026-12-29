@@ -118,12 +118,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleViews() {
+        // 0.2.33: the home keeps the mockup's proportions on every width (laid out for 393 dp)
+        val k = HomeScale.of(resources).also { HomeScale.k = it }
+        HomeScale.apply(findViewById(R.id.home_content), k)
+        HomeScale.apply(findViewById(R.id.bottom_nav), k)
+        findViewById<NavBlobView>(R.id.nav_blob).scale = k
         HzGold.goldText(findViewById(R.id.title))
         LiquidPress.attach(findViewById(R.id.gear))
         // 0.2.33 (mockup spec): clear dark glass with a silver rim, gold only bottom-right
-        findViewById<View>(R.id.add).background = RefGlassDrawable(radius = 40.5f, padDp = 8f, gold = 1f, innerGold = true)
+        findViewById<View>(R.id.add).background = RefGlassDrawable(radius = 40.5f * k, padDp = 8f * k, gold = 1f, innerGold = true, lip = 1f)
         findViewById<View>(R.id.add_plus).background = RefPlusRingDrawable()
-        findViewById<ImageView>(R.id.add_chevron).setColorFilter(Color.parseColor("#FFB2A9A3"))
+        findViewById<ImageView>(R.id.add_chevron).setColorFilter(Color.parseColor("#FFC9C1BA"))
         findViewById<View>(R.id.list_retry).background = GoldPillDrawable()
         findViewById<View>(R.id.my_copies_line).background = GradientDrawable().apply {
             cornerRadius = HzGold.dp(2.35f); setColor(Color.parseColor("#FFEFC059"))
@@ -131,9 +136,9 @@ class MainActivity : AppCompatActivity() {
         badge.background = GradientDrawable().apply { cornerRadius = HzGold.dp(9f); setColor(Color.parseColor("#FFE5383B")) }
         // floating glass bottom bar, kept above the system navigation bar / gesture line
         blob = findViewById(R.id.nav_blob)
-        findViewById<View>(R.id.nav_pill).background = RefGlassDrawable(radius = 30.45f, padDp = 4f, gold = 0.8f, baseAlpha = 238)
+        findViewById<View>(R.id.nav_pill).background = RefGlassDrawable(radius = 30.45f * HomeScale.k, padDp = 4f * HomeScale.k, gold = 0.8f, baseAlpha = 196, lip = 0.7f)
         val nav = findViewById<View>(R.id.bottom_nav)
-        val navBaseH = HzGold.dp(84f).toInt()
+        val navBaseH = (HzGold.dp(84f) * HomeScale.k).toInt()
         val content = findViewById<View>(R.id.home_content)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
             val bottom = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()).bottom
@@ -174,7 +179,7 @@ class MainActivity : AppCompatActivity() {
             // gold bars for «بیشتر», grey grid for «مدیریت», grey labels
             val iv = findViewById<ImageView>(icon)
             iv.setColorFilter(if (on) Color.parseColor("#FF2C1A06") else if (i == NAV_MORE) Color.parseColor("#FFB58A41") else Color.parseColor("#FFA9A5A5"))
-            (iv.parent as? View)?.translationY = if (on) -HzGold.dp(3.7f) else 0f
+            (iv.parent as? View)?.translationY = if (on) -HzGold.dp(3.7f) * HomeScale.k else 0f
             iv.scaleX = if (on) 1.09f else 1f; iv.scaleY = iv.scaleX
             findViewById<TextView>(label).apply {
                 setTextColor(if (on) Color.parseColor("#FF5A3A0E") else Color.parseColor("#FFAAA7A6"))
@@ -310,10 +315,11 @@ class MainActivity : AppCompatActivity() {
     private var demoHome = false
 
     private fun demoInfos(): List<CloneInfo> = listOf(
-        "telegram" to "تلگرام", "whatsapp" to "واتساپ", "instagram" to "اینستاگرام",
-        "youtube" to "YouTube", "tiktok" to "تیک‌تاک", "facebook" to "فیسبوک",
+        // mockup order, right to left: Instagram, WhatsApp, Telegram / Facebook, TikTok, YouTube
+        "instagram" to "اینستاگرام", "whatsapp" to "واتساپ", "telegram" to "تلگرام",
+        "facebook" to "فیسبوک", "tiktok" to "تیک‌تاک", "youtube" to "YouTube",
     ).mapIndexed { i, (k, label) ->
-        CloneInfo(com.velora.multiclone.core.Clone("hz.demo.$k", if (i == 0) 1 else 0, label, customName = label), false, false)
+        CloneInfo(com.velora.multiclone.core.Clone("hz.demo.$k", if (k == "telegram") 1 else 0, label, customName = label), false, false)
     }
 
     private fun refresh() {

@@ -389,6 +389,8 @@ class GoldBadgeDrawable(private val ringColor: Int = HzGold.DARK) : Drawable() {
  */
 class NavBlobView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     var count = 3
+    /** 0.2.33: the home's width scale ([HomeScale]); the disc keeps the mockup's proportions. */
+    var scale = 1f
     private var index = 1
     private var pos = -1f
     private var stretch = 0f
@@ -426,14 +428,14 @@ class NavBlobView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (width == 0 || pos < 0f) return
         // 0.2.33 (mockup spec): a gold rounded square 0.190W × 0.163W (74.7 × 64.1 dp at 393 dp),
         // corner ≈ 0.075W, halo all round, top-left specular light, light gold rim
-        val hw = HzGold.dp(37.35f) * (1f + stretch); val hh = HzGold.dp(32.05f) * (1f - stretch * 0.3f)
+        val hw = HzGold.dp(37.35f) * scale * (1f + stretch); val hh = HzGold.dp(32.05f) * scale * (1f - stretch * 0.3f)
         val cy = height / 2f
-        val cr = min(HzGold.dp(29.5f), hh)
+        val cr = min(HzGold.dp(29.5f) * scale, hh)
         // halo
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(pos, cy, hw * 1.25f, intArrayOf(Color.argb(115, 245, 193, 90), Color.argb(60, 245, 193, 90), Color.argb(0, 245, 193, 90)),
             floatArrayOf(0.6f, 0.8f, 1f), Shader.TileMode.CLAMP)
-        canvas.save(); canvas.scale(1f, (hh + HzGold.dp(9f)) / (hw * 1.25f), pos, cy)
+        canvas.save(); canvas.scale(1f, (hh + HzGold.dp(9f) * scale) / (hw * 1.25f), pos, cy)
         canvas.drawCircle(pos, cy, hw * 1.25f, paint)
         canvas.restore()
         // gold body

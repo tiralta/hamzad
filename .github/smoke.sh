@@ -543,11 +543,11 @@ go_home; sleep 2
 res "screens (info) 0.2.8 screens captured: $NSHOT/10"
 # 0.2.33 (info): the home with six demo tiles (debug extra hz_demo_home) for the overlay on the
 # owner's mockup: at density 130 (≈394 dp) and at the mockup's own size (1080x2340, 440 dpi ≈ 393 dp)
-timeout 60 adb shell am start -W -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 6
+timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 6
 shot $SHOTS/home-demo-394dp.png
 go_home; sleep 2
 timeout 20 adb shell wm size 1080x2340 >/dev/null 2>&1; timeout 20 adb shell wm density 440 >/dev/null 2>&1; sleep 5
-timeout 60 adb shell am start -W -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
+timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
 shot $SHOTS/home-demo-1080.png
 go_home; sleep 2
 timeout 20 adb shell wm size reset >/dev/null 2>&1; sleep 3

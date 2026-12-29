@@ -170,10 +170,10 @@
 
                     <ImageView
                         android:id="@+id/add_chevron"
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:layout_gravity="right|center_vertical"
-                        android:layout_marginRight="40.2dp"
+                        android:layout_marginRight="38.2dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/hz_ic_double_chevron" />
                 </FrameLayout>
