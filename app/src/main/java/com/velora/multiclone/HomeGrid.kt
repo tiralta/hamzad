@@ -224,7 +224,85 @@ class HomeDrag(
         setMerge(null)
         grid.move(from, to)
         moved = true
+        if (BuildConfig.DEBUG) debug("move $from>$to cur=${(vh.itemView.left + vh.itemView.translationX).toInt()},${(vh.itemView.top + vh.itemView.translationY).toInt()} at=${vh.itemView.left},${vh.itemView.top} t=${target.itemView.left},${target.itemView.top}")
         return true
+    }
+
+    /**
+     * 0.2.32 fix (3-column home: a drag of one cell landed four cells on). The default
+     * [ItemTouchHelper.Callback.onMoved] hands the move to GridLayoutManager.prepareForDrop, which
+     * re-anchors the grid with scrollToPositionWithOffset, as if the grid scrolled by itself. Here the
+     * grid is a full-height list inside the page's NestedScrollView (the page scrolls, see
+     * [autoScroll]), so that re-anchoring only shifts the cells under the finger. Nothing to do here.
+     */
+    override fun onMoved(rv: RecyclerView, vh: RecyclerView.ViewHolder, fromPos: Int, target: RecyclerView.ViewHolder, toPos: Int, x: Int, y: Int) {}
+
+    /**
+     * 0.2.32 fix: the cell to swap with is the grid cell under the dragged card's centre, from the
+     * grid's own geometry (columns from its width and span count, rows from the cells' heights), never
+     * from where the cells happen to be drawn mid-animation. The default chooser scores every card
+     * the dragged one touches, including the neighbours of the next row whose edge only touches it,
+     * so on 3 columns it could pick a cell in another row and keep swapping one cell after another.
+     * A swap happens once the centre is past the middle of that cell (seen from the card's own cell),
+     * outside its middle zone: over the middle of a copy it is a drop into a folder ([inMiddle]).
+     */
+    override fun chooseDropTarget(selected: RecyclerView.ViewHolder, dropTargets: MutableList<RecyclerView.ViewHolder>, curX: Int, curY: Int): RecyclerView.ViewHolder? {
+        val list = rv ?: return super.chooseDropTarget(selected, dropTargets, curX, curY)
+        val glm = list.layoutManager as? GridLayoutManager ?: return super.chooseDropTarget(selected, dropTargets, curX, curY)
+        val from = selected.bindingAdapterPosition
+        if (from < 0) return null
+        val w = selected.itemView.width; val h = selected.itemView.height
+        if (w <= 0 || h <= 0) return null
+        val cx = curX + w / 2f; val cy = curY + h / 2f
+        val geo = Geometry(list, glm, grid.itemCount, h)
+        val to = geo.slotAt(cx, cy) ?: return null
+        if (to == from) return null
+        val t = geo.center(to); val o = geo.center(from)
+        val ax = (cx - t[0]) * Math.signum(t[0] - o[0])
+        val ay = (cy - t[1]) * Math.signum(t[1] - o[1])
+        if (ax <= 0f && ay <= 0f) return null // not yet past the middle of that cell
+        if (grid.canDrop(from, to) && abs(cx - t[0]) < w * 0.22f && abs(cy - t[1]) < h * 0.30f) return null // a folder drop
+        return list.findViewHolderForAdapterPosition(to)
+    }
+
+    /** Cells of the grid by position: columns from the width (mirrored for RTL), rows stacked from the top. */
+    private class Geometry(private val list: RecyclerView, glm: GridLayoutManager, private val count: Int, fallbackH: Int) {
+        private val span = glm.spanCount.coerceAtLeast(1)
+        private val rtl = list.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        private val colW = (list.width - list.paddingLeft - list.paddingRight) / span.toFloat()
+        private val rows = (count + span - 1) / span
+        private val tops = FloatArray(rows + 1)
+
+        init {
+            val heights = IntArray(rows)
+            for (i in 0 until list.childCount) {
+                val c = list.getChildAt(i)
+                val p = list.getChildViewHolder(c).bindingAdapterPosition
+                if (p in 0 until count) {
+                    val lm = list.layoutManager!!
+                    val hh = lm.getDecoratedMeasuredHeight(c) + ((c.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.topMargin + it.bottomMargin } ?: 0)
+                    heights[p / span] = maxOf(heights[p / span], hh)
+                }
+            }
+            tops[0] = list.paddingTop.toFloat()
+            for (r in 0 until rows) tops[r + 1] = tops[r] + (if (heights[r] > 0) heights[r] else fallbackH)
+        }
+
+        fun slotAt(x: Float, y: Float): Int? {
+            if (colW <= 0f || rows == 0) return null
+            val fromStart = if (rtl) list.width - list.paddingRight - x else x - list.paddingLeft
+            val col = kotlin.math.floor(fromStart / colW).toInt().coerceIn(0, span - 1)
+            var row = -1
+            for (r in 0 until rows) if (y >= tops[r] && y < tops[r + 1]) { row = r; break }
+            if (row < 0) row = if (y < tops[0]) 0 else rows - 1
+            return (row * span + col).coerceIn(0, count - 1)
+        }
+
+        fun center(pos: Int): FloatArray {
+            val col = pos % span; val row = pos / span
+            val x = if (rtl) list.width - list.paddingRight - (col + 0.5f) * colW else list.paddingLeft + (col + 0.5f) * colW
+            return floatArrayOf(x, (tops[row] + tops[row + 1]) / 2f)
+        }
     }
 
     override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {}
@@ -234,6 +312,7 @@ class HomeDrag(
         if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && vh != null) {
             dragged = vh; moved = false
             grid.startDrag()
+            if (BuildConfig.DEBUG) debug("start ${vh.bindingAdapterPosition}")
             LiquidPress.cancel(vh.itemView)
             vh.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             vh.itemView.animate().scaleX(1.05f).scaleY(1.05f).alpha(0.92f).setDuration(120).start()
@@ -270,6 +349,15 @@ class HomeDrag(
         dragged = null
         val m = moved; moved = false
         if (pos >= 0) grid.finishDrag(pos, m, target) else grid.finishDrag(-1, m, null)
+    }
+
+    private fun debug(line: String) {
+        synchronized(LOG) { LOG.add(line); while (LOG.size > 24) LOG.removeAt(0) }
+    }
+
+    companion object {
+        /** Debug builds (emulator smoke «organize»): the moves of the last drags. */
+        val LOG: MutableList<String> = ArrayList()
     }
 
     private fun setMerge(t: RecyclerView.ViewHolder?) {

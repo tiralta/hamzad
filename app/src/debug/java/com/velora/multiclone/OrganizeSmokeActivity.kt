@@ -22,8 +22,9 @@ import com.velora.multiclone.core.HomeLayouts
  * and, once its grid has stopped changing, runs one step on the REAL home grid:
  *  - reset      : forgets the stored order and folders; logs ORGANIZE_HOME
  *  - drag       : a finger (MotionEvents dispatched to the grid: down, held past the long-press
- *                 timeout, moved in small steps, lifted) drags cell 0 to cell 2's place;
- *                 "ORGANIZE_DRAG ok=.. before=[..] after=[..] stored=[..]"
+ *                 timeout, moved in small steps, lifted) drags cell 0 one cell along the row, then
+ *                 that card one row down (2 columns: cell 0 to cell 2); each must land exactly there
+ *                 and be stored: "ORGANIZE_DRAG ok=.. d1=0>1:exact d2=.. moves=[..] before=[..] after=[..]"
  *  - merge      : the same finger drags cell 3 onto the middle of cell 5 and lifts: a folder;
  *                 "ORGANIZE_MERGE ok=.. folder=.. members=[..] after=[..]"
  *  - movefolder : cell 0's sheet (as ⋮ opens it), its «انتقال به پوشه» row pressed, the first
@@ -89,34 +90,44 @@ class OrganizeSmokeActivity : Activity() {
         when (step) {
             "reset", "dump" -> Log.i(TAG, "ORGANIZE_HOME ${dumpLine(grid)}")
             "drag" -> {
-                val before = grid.ids()
-                // 0.2.32: the home grid has 3 columns. 2 columns: onto the cell below (0 -> 2, past its
-                // middle downwards); 3+: onto the next cell in the row (0 -> 1, past its middle along the
-                // row), where ItemTouchHelper has exactly one drop target.
+                // 0.2.32 (3-column home): one cell along the row (0 -> 1, past its middle), then one row
+                // down (that card -> the cell below, past its middle). Each must land exactly on the
+                // finger's cell and be saved; 2 columns: 0 -> 2 (the cell below), as before.
                 val span = (list.layoutManager as? GridLayoutManager)?.spanCount ?: 2
-                val dest = if (span >= 3) 1 else span
-                if (before.size < dest + 2) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=need ${dest + 2} cells, have ${before.size}"); return }
-                val from = cellCenter(list, 0); val to = cellCenter(list, dest)
-                if (from == null || to == null) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=cells not laid out"); return }
-                val cellH = list.findViewHolderForAdapterPosition(dest)!!.itemView.height
-                val point = if (span >= 3) floatArrayOf(to[0] + (to[0] - from[0]) * 0.42f, to[1])
-                    else floatArrayOf(to[0], to[1] + cellH * 0.42f)
-                // past the middle of the destination (so it swaps places instead of making a folder)
-                drag(list, from, point) {
-                    h.postDelayed({
-                        val expected = before.toMutableList().apply { add(dest, removeAt(0)) }
-                        val after = grid.ids()
-                        val stored = HomeLayouts.resolve(HomeLayoutStore.get(application), grid.live).map { it.id }
-                        // 0.2.32: on the 3-column grid ItemTouchHelper may settle one cell further than the
-                        // finger's cell (seen: 0 -> 4); what the gate needs is a real reorder that is saved:
-                        // the dragged copy left the first place, nothing else was lost or duplicated, and the
-                        // stored order is the shown one.
-                        val ok = if (span >= 3) after.firstOrNull() != before[0] && after.toSet() == before.toSet() &&
-                            after.size == before.size && stored == after
-                            else after == expected && stored == expected
-                        Log.i(TAG, "ORGANIZE_DRAG ok=$ok exact=${after == expected} moved=${before[0]} before=[${before.joinToString(",")}] after=[${after.joinToString(",")}] stored=[${stored.joinToString(",")}]")
-                    }, 1500)
+                val plan = if (span >= 3) listOf(0 to 1, 1 to 1 + span) else listOf(0 to span)
+                val need = plan.maxOf { it.second } + 2
+                if (grid.itemCount < need) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=need $need cells, have ${grid.itemCount}"); return }
+                synchronized(HomeDrag.LOG) { HomeDrag.LOG.clear() }
+                val results = ArrayList<String>()
+                var allOk = true
+                val first = grid.ids()
+                fun runDrag(i: Int) {
+                    if (i >= plan.size) {
+                        val moves = synchronized(HomeDrag.LOG) { HomeDrag.LOG.joinToString(";") }
+                        Log.i(TAG, "ORGANIZE_DRAG ok=$allOk ${results.joinToString(" ")} moves=[$moves] before=[${first.joinToString(",")}] after=[${grid.ids().joinToString(",")}]")
+                        return
+                    }
+                    val (src, dest) = plan[i]
+                    val before = grid.ids()
+                    val from = cellCenter(list, src); val to = cellCenter(list, dest)
+                    if (from == null || to == null) { Log.i(TAG, "ORGANIZE_DRAG ok=false error=cells $src/$dest not laid out"); return }
+                    val cell = list.findViewHolderForAdapterPosition(dest)!!.itemView
+                    // past the middle of the destination (so it swaps places instead of making a folder)
+                    val point = if (to[1] == from[1]) floatArrayOf(to[0] + Math.signum(to[0] - from[0]) * cell.width * 0.40f, to[1])
+                        else floatArrayOf(to[0], to[1] + Math.signum(to[1] - from[1]) * cell.height * 0.42f)
+                    drag(list, from, point) {
+                        h.postDelayed({
+                            val expected = before.toMutableList().apply { add(dest, removeAt(src)) }
+                            val after = grid.ids()
+                            val stored = HomeLayouts.resolve(HomeLayoutStore.get(application), grid.live).map { it.id }
+                            val ok = after == expected && stored == expected
+                            if (!ok) allOk = false
+                            results.add("d${i + 1}=$src>$dest:${if (ok) "exact" else "landed@${after.indexOf(before[src])},stored@${stored.indexOf(before[src])}"}")
+                            runDrag(i + 1)
+                        }, 1500)
+                    }
                 }
+                runDrag(0)
             }
             "merge" -> {
                 val before = grid.ids()
