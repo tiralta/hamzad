@@ -46,6 +46,23 @@ class SmokeActivity : Activity() {
             }
             return
         }
+        // 0.2.34 chrome probe (.github/chrome-probe.sh): `--es url <url>` opens <url> with
+        // ACTION_VIEW inside the existing copy of <pkg> (no add, no launcher start) and logs URL_SENT.
+        val url = intent.getStringExtra("url")
+        if (!url.isNullOrBlank()) {
+            Engine.run({
+                val c = Engine.listClones(applicationContext).firstOrNull { it.packageName == pkg }
+                    ?: error("no copy of $pkg")
+                val view = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                    .setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                top.niunaijun.blackbox.BlackBoxCore.get().startActivity(view, c.slot)
+                c.slot
+            }) { result ->
+                Log.i(TAG, "URL_SENT slot=${result.getOrNull()} url=$url error=${result.exceptionOrNull()?.let { CrashLog.stack(it) }}")
+                finish()
+            }
+            return
+        }
         Engine.run({
             val before = Engine.listClones(applicationContext)
             Log.i(TAG, "LIST n=${before.size} " + before.joinToString(",") { "${it.packageName}@${it.slot}" })

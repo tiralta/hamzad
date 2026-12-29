@@ -33,6 +33,40 @@ public class IDevicePolicyManagerProxy extends BinderInvocationStub {
         return false;
     }
 
+    /**
+     * 0.2.34 (owner 2026-12-30, report #55 on 0.2.26): Chrome in a copy died on
+     * "SecurityException: Caller with uid 10490 is not com.android.chrome" from
+     * IDevicePolicyManager.getAccountTypesWithManagementDisabledAsUser(userId, callerPackage, ...)
+     * right when AccountManager answered Chrome's account read (the Google sign-in path).
+     * IDevicePolicyManager names its caller with String callerPackageName on many calls and the
+     * system checks it against the calling (host) uid, so every copy package leaving a copy
+     * becomes the host package (HostIdentity, same rule as IConnectivityManager).
+     */
+    @Override
+    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+        top.niunaijun.blackbox.utils.HostIdentity.sanitizeCallingPackageCall(method, args);
+        return super.invoke(proxy, method, args);
+    }
+
+    /** No account type is ever management-disabled for a copy; never throws into the app. */
+    @ProxyMethod("getAccountTypesWithManagementDisabledAsUser")
+    public static class GetAccountTypesWithManagementDisabledAsUser extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            try {
+                Object r = method.invoke(who, args);
+                return r != null ? r : new String[0];
+            } catch (Throwable t) {
+                top.niunaijun.blackbox.utils.Slog.w("DevicePolicy", "getAccountTypesWithManagementDisabledAsUser: " + t);
+                return new String[0];
+            }
+        }
+    }
+
+    @ProxyMethod("getAccountTypesWithManagementDisabled")
+    public static class GetAccountTypesWithManagementDisabled extends GetAccountTypesWithManagementDisabledAsUser {
+    }
+
     @ProxyMethod("getStorageEncryptionStatus")
     public static class GetStorageEncryptionStatus extends MethodHook {
 
