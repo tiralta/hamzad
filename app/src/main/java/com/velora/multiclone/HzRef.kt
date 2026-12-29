@@ -254,3 +254,65 @@ object HomeScale {
         }
     }
 }
+
+/**
+ * 0.2.33 exact replica: the mockup's own glass, cut out of reference_home.png (the add pill, a home
+ * tile rectified to an upright rectangle, the bottom capsule, the gold disc, the + ring and the
+ * badge; texts, icons and digits removed, they are real views). [face] is the panel's face inside
+ * the art (px of the art); it is mapped onto the drawable's bounds inset by [padDp], and the rest
+ * of the art (rim light, slab, glow) is drawn around it, past the bounds where the parent allows
+ * (clipChildren=false). A [GoldEdgeDrawable], so the liquid press and its pressed light work.
+ */
+class RefArtDrawable(
+    private val res: android.content.res.Resources,
+    private val art: Int,
+    private val face: RectF,
+    radius: Float,
+    private val padDp: Float = 0f,
+    private val round: Boolean = false,
+) : GoldEdgeDrawable(radiusDp = radius, strokeDp = 1f, shadowDp = 0f) {
+    private val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+    private val f = RectF(); private val dst = RectF()
+
+    override fun draw(canvas: Canvas) {
+        val bm = RefArt.get(res, art) ?: return
+        val b = bounds; if (b.isEmpty) return
+        val pad = HzGold.dp(padDp)
+        f.set(b.left + pad, b.top + pad, b.right - pad, b.bottom - pad)
+        val sx = f.width() / face.width(); val sy = f.height() / face.height()
+        dst.set(f.left - face.left * sx, f.top - face.top * sy, f.left + (bm.width - face.left) * sx, f.top + (bm.height - face.top) * sy)
+        canvas.drawBitmap(bm, null, dst, p)
+        if (pressed) {
+            p.color = Color.argb(30, 255, 230, 170)
+            if (round) canvas.drawCircle(f.centerX(), f.centerY(), min(f.width(), f.height()) * 0.43f, p)
+            else { val r = min(HzGold.dp(radiusDp), min(f.width(), f.height()) / 2f); canvas.drawRoundRect(f, r, r, p) }
+            p.color = Color.BLACK
+        }
+    }
+
+    override fun isStateful() = true
+    override fun onStateChange(state: IntArray): Boolean {
+        val pr = state.contains(android.R.attr.state_pressed)
+        if (pr != pressed) { pressed = pr; invalidateSelf(); return true }
+        return false
+    }
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    companion object {
+        /** Art boxes (px of each PNG) of the panel faces, from the cut (shots233/art/build.py). */
+        fun pill(res: android.content.res.Resources, k: Float) = RefArtDrawable(res, R.drawable.hz_ref_pill, RectF(21f, 25f, 781f, 221f), 40.5f * k, 8f * k)
+        fun plus(res: android.content.res.Resources) = RefArtDrawable(res, R.drawable.hz_ref_plus, RectF(0f, 0f, 170f, 170f), 0f, 0f, round = true)
+        fun tile(res: android.content.res.Resources, k: Float) = RefArtDrawable(res, R.drawable.hz_ref_tile, RectF(18f, 18f, 250f, 224f), 18.5f * k, 6f * k)
+        fun bar(res: android.content.res.Resources, k: Float) = RefArtDrawable(res, R.drawable.hz_ref_bar, RectF(14f, 26f, 771f, 157f), 30.45f * k, 4f * k)
+        fun badge(res: android.content.res.Resources) = RefArtDrawable(res, R.drawable.hz_ref_badge, RectF(0f, 0f, 54f, 54f), 0f, 0f, round = true)
+    }
+}
+
+/** The cut art, decoded once at full size. */
+object RefArt {
+    private val cache = HashMap<Int, android.graphics.Bitmap>()
+    @Synchronized fun get(res: android.content.res.Resources, id: Int): android.graphics.Bitmap? =
+        cache[id] ?: runCatching {
+            android.graphics.BitmapFactory.decodeResource(res, id, android.graphics.BitmapFactory.Options().apply { inScaled = false })
+        }.getOrNull()?.also { cache[id] = it }
+}

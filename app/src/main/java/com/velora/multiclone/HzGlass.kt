@@ -85,9 +85,21 @@ object HzBackdrop {
      * aligned (the mockup's swooshes stay where they are on shorter screens; the bottom is cropped).
      */
     fun cover(bw: Int, bh: Int, w: Int, h: Int, m: Matrix) {
-        val s = max(w.toFloat() / bw, h.toFloat() / bh)
+        // exact replica: the mockup's content starts under its 102 px (of 852) status bar, ours
+        // under the phone's own; the art moves up by the difference so every swoosh sits where it
+        // does in the mockup relative to the logo, the pill, the tiles
+        var s = w.toFloat() / bw
+        val shift = statusPx - 102f / 852f * bw * s
+        s = max(s, (h - shift) / bh)
         m.setScale(s, s)
-        m.postTranslate((w - bw * s) / 2f, 0f)
+        m.postTranslate((w - bw * s) / 2f, shift)
+    }
+
+    /** The phone's status bar height (px). */
+    private val statusPx: Float by lazy {
+        val r = Resources.getSystem()
+        val id = r.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) r.getDimensionPixelSize(id).toFloat() else 24f * r.displayMetrics.density
     }
 
     private fun blur(src: Bitmap, radius: Int, passes: Int): Bitmap {
@@ -394,7 +406,8 @@ class NavBlobView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var index = 1
     private var pos = -1f
     private var stretch = 0f
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val artDst = android.graphics.RectF()
     private val holder = FloatValueHolder(0f)
     private val spring = SpringAnimation(holder).apply {
         setSpring(SpringForce().setStiffness(380f).setDampingRatio(0.62f))
@@ -431,6 +444,17 @@ class NavBlobView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val hw = HzGold.dp(37.35f) * scale * (1f + stretch); val hh = HzGold.dp(32.05f) * scale * (1f - stretch * 0.3f)
         val cy = height / 2f
         val cr = min(HzGold.dp(29.5f) * scale, hh)
+        // 0.2.33 exact replica: the mockup's own disc (cut from reference_home.png: gold squircle,
+        // its glassy upper rim, the halo on the capsule), face (18,18)–(179,156) of the art mapped
+        // onto the disc rect; it stretches with the glide
+        val bm = RefArt.get(resources, R.drawable.hz_ref_disc)
+        if (bm != null) {
+            val sx = 2f * hw / 161f; val sy = 2f * hh / 138f
+            artDst.set(pos - hw - 18f * sx, cy - hh - 18f * sy, pos - hw + (bm.width - 18f) * sx, cy - hh + (bm.height - 18f) * sy)
+            paint.shader = null; paint.style = Paint.Style.FILL
+            canvas.drawBitmap(bm, null, artDst, paint)
+            return
+        }
         // halo
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(pos, cy, hw * 1.25f, intArrayOf(Color.argb(115, 245, 193, 90), Color.argb(60, 245, 193, 90), Color.argb(0, 245, 193, 90)),

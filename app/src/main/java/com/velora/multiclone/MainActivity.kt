@@ -126,9 +126,10 @@ class MainActivity : AppCompatActivity() {
         HzGold.goldText(findViewById(R.id.title))
         LiquidPress.attach(findViewById(R.id.gear))
         // 0.2.33 (mockup spec): clear dark glass with a silver rim, gold only bottom-right
-        findViewById<View>(R.id.add).background = RefGlassDrawable(radius = 40.5f * k, padDp = 8f * k, gold = 1f, innerGold = true, lip = 1f)
-        findViewById<View>(R.id.add_plus).background = RefPlusRingDrawable()
-        findViewById<ImageView>(R.id.add_chevron).setColorFilter(Color.parseColor("#FFC9C1BA"))
+        findViewById<View>(R.id.add).background = RefArtDrawable.pill(resources, k)
+        findViewById<View>(R.id.add_plus).background = RefArtDrawable.plus(resources)
+        // the » is part of the pill's art (mockup)
+        findViewById<ImageView>(R.id.add_chevron).visibility = View.INVISIBLE
         findViewById<View>(R.id.list_retry).background = GoldPillDrawable()
         findViewById<View>(R.id.my_copies_line).background = GradientDrawable().apply {
             cornerRadius = HzGold.dp(2.35f); setColor(Color.parseColor("#FFEFC059"))
@@ -136,7 +137,7 @@ class MainActivity : AppCompatActivity() {
         badge.background = GradientDrawable().apply { cornerRadius = HzGold.dp(9f); setColor(Color.parseColor("#FFE5383B")) }
         // floating glass bottom bar, kept above the system navigation bar / gesture line
         blob = findViewById(R.id.nav_blob)
-        findViewById<View>(R.id.nav_pill).background = RefGlassDrawable(radius = 30.45f * HomeScale.k, padDp = 4f * HomeScale.k, gold = 0.8f, baseAlpha = 196, lip = 0.7f)
+        findViewById<View>(R.id.nav_pill).background = RefArtDrawable.bar(resources, HomeScale.k)
         val nav = findViewById<View>(R.id.bottom_nav)
         val navBaseH = (HzGold.dp(84f) * HomeScale.k).toInt()
         val content = findViewById<View>(R.id.home_content)

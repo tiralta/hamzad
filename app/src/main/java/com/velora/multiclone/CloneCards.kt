@@ -57,7 +57,7 @@ class CloneCardAdapter(
                 val glass = v.findViewById<View>(R.id.tile_glass)
                 val k = HomeScale.k
                 HomeScale.apply(v, k)
-                glass.background = RefGlassDrawable(radius = 18.5f * k, padDp = 6f * k, gold = 0.45f, slab = true)
+                glass.background = RefArtDrawable.tile(v.resources, k)
                 LiquidPress.attach(target = v, touch = run, surface = glass)
             } else initCard(v)
         }
@@ -135,7 +135,7 @@ class CloneCardAdapter(
         val n = com.velora.multiclone.core.PersianDigits.toPersian(clone.number)
         h.badge?.let { b ->
             b.text = n
-            b.background = RefBadgeDrawable()
+            b.background = RefArtDrawable.badge(b.resources)
             b.contentDescription = activity.getString(R.string.badge_content, n)
         }
         h.fav.visibility = if (FavoriteStore.isFavorite(clone.packageName, activity)) View.VISIBLE else View.GONE
