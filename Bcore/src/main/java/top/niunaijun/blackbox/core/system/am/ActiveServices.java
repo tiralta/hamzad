@@ -27,6 +27,7 @@ import top.niunaijun.blackbox.entity.UnbindRecord;
 import top.niunaijun.blackbox.entity.am.RunningServiceInfo;
 import top.niunaijun.blackbox.proxy.ProxyManifest;
 import top.niunaijun.blackbox.proxy.record.ProxyServiceRecord;
+import top.niunaijun.blackbox.utils.IsolatedInstance;
 
 
 @SuppressLint("NewApi")
@@ -115,6 +116,26 @@ public class ActiveServices {
         if (resolveInfo == null)
             return intent;
         ServiceInfo serviceInfo = resolveInfo.serviceInfo;
+        // 0.2.35: an isolated-service instance (bindIsolatedService instanceName) gets its own
+        // process and its own records, like Android (see IsolatedInstance).
+        String instanceName = null;
+        try {
+            instanceName = intent.getStringExtra(IsolatedInstance.EXTRA);
+        } catch (RuntimeException ignored) {
+        }
+        String instanceId = IsolatedInstance.identifier(instanceName);
+        if (instanceId != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            Intent keyed = new Intent(intent);
+            keyed.removeExtra(IsolatedInstance.EXTRA);
+            keyed.setIdentifier(instanceId);
+            intent = keyed;
+            ServiceInfo perInstance = new ServiceInfo(serviceInfo);
+            perInstance.processName = IsolatedInstance.processName(serviceInfo.packageName,
+                    serviceInfo.processName, serviceInfo.name, instanceName);
+            serviceInfo = perInstance;
+            Log.d(TAG, "MultiCloneBind INSTANCE " + serviceInfo.packageName + "/" + serviceInfo.name
+                    + " instance=" + instanceName + " process=" + serviceInfo.processName);
+        }
         ProcessRecord processRecord = BProcessManagerService.get().startProcessLocked(
                 serviceInfo.packageName,
                 serviceInfo.processName,

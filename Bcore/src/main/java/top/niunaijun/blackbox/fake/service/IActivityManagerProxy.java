@@ -667,7 +667,19 @@ public class IActivityManagerProxy extends ClassInvocationStub {
             userId = userId == -1 ? BActivityThread.getUserId() : userId;
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveService(intent, 0, resolvedType, userId);
             if (resolveInfo != null || AppSystemEnv.isOpenPackage(intent.getComponent())) {
-                Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(intent,
+                // 0.2.35: bindIsolatedService / bindServiceInstance carry an instance name; every
+                // instance runs in its own process (top.niunaijun.blackbox.utils.IsolatedInstance:
+                // Chrome's renderers in a copy shared one process -> "Aw, Snap!").
+                Intent engineIntent = intent;
+                if (resolveInfo != null && args.length > 6
+                        && ("bindIsolatedService".equals(method.getName())
+                        || "bindServiceInstance".equals(method.getName()))
+                        && args[6] instanceof String
+                        && top.niunaijun.blackbox.utils.IsolatedInstance.sanitize((String) args[6]) != null) {
+                    engineIntent = new Intent(intent);
+                    engineIntent.putExtra(top.niunaijun.blackbox.utils.IsolatedInstance.EXTRA, (String) args[6]);
+                }
+                Intent proxyIntent = BlackBoxCore.getBActivityManager().bindService(engineIntent,
                         connection == null ? null : connection.asBinder(),
                         resolvedType,
                         userId);
