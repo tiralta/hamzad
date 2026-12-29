@@ -53,6 +53,7 @@ verdict() { # verdict <ui.xml> <name>
   elif grep -qoE "ERR_[A-Z_]+" "$1"; then echo "ERROR($(grep -oE 'ERR_[A-Z_]+' "$1" | head -1)) url=[$u]"
   elif grep -qiE "can.t be reached|No internet|isn.t working|took too long|Aw, Snap|went wrong" "$1"; then echo "ERROR(text) url=[$u]"
   elif [ "$2" = example ] && grep -q "Example Domain" "$1"; then echo "LOADED url=[$u]"
+  elif [ "$2" = google2 ] && echo "$u" | grep -qiE "hamzad|google" && grep -qiE 'text="(All|Images|Videos|News|Sign in|Tools|Our systems have detected unusual traffic[^"]*|About this page)"|content-desc="(Google|Search|Images|All)"' "$1"; then echo "LOADED url=[$u]"
   elif [ "$2" != example ] && echo "$u" | grep -q "google" && grep -qiE 'text="(Google Search|I.m Feeling Lucky|Sign in|Images|Gmail|Before you continue[^"]*|Accept all|Reject all)"|content-desc="(Google|Search|Google Search)"' "$1"; then echo "LOADED url=[$u]"
   elif [ -n "$u" ]; then echo "URL_ONLY(no page content seen) url=[$u]"
   else echo "UNKNOWN"; fi
@@ -85,6 +86,7 @@ timeout 30 adb shell am start -a android.intent.action.VIEW -d https://www.googl
 sleep 8; fre
 load native google https://www.google.com
 load native example https://example.com
+load native google2 "https://www.google.com/search?q=hamzad"
 timeout 30 adb shell am force-stop $CH
 
 # ---- Chrome in a copy
@@ -97,7 +99,7 @@ res "copy launch: $(grep -oE 'LAUNCH result=[a-z]+' $OUT/copy-launch-logcat.txt 
 sleep 10; fre; sleep 20; fre; shot $OUT/copy-first.png; dump $OUT/copy-first.xml
 load copy google https://www.google.com
 load copy example https://example.com
-load copy google2 https://www.google.com
+load copy google2 "https://www.google.com/search?q=hamzad"
 timeout 30 adb shell dumpsys activity processes $HOST > $OUT/host-processes.txt 2>&1
 timeout 30 adb shell ps -A -o PID,UID,NAME > $OUT/ps.txt 2>&1
 timeout 60 adb shell dumpsys activity exit-info $HOST > $OUT/exit-info.txt 2>&1
