@@ -10,6 +10,8 @@ import com.velora.multiclone.CrashLog
 import com.velora.multiclone.core.backup.BackupArchive
 import com.velora.multiclone.core.backup.BackupCrypto
 import com.velora.multiclone.core.backup.BackupManifest
+import com.velora.multiclone.core.backup.DriveRestore
+import com.velora.multiclone.core.backup.Keyring
 import com.velora.multiclone.core.backup.PasswordKey
 import com.velora.multiclone.core.backup.RestoreJob
 import com.velora.multiclone.core.backup.TransferRate
@@ -37,6 +39,8 @@ import java.util.concurrent.CopyOnWriteArraySet
 object SafeRestoreRunner {
     private const val TAG = "HamzadSafeRestore"
     private const val KEY_SLOT = "safe_restore_job_key_v1"
+    /** 0.2.39: the Google account's keyring for a Drive restore of an automatic account backup. */
+    private const val RING_SLOT = "safe_restore_job_ring_v1"
     private val lock = Any()
     private val main = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
@@ -69,6 +73,127 @@ object SafeRestoreRunner {
     private fun dir(c: Context) = File(c.filesDir, "safe-restore").apply { mkdirs() }
     private fun jobFile(c: Context) = File(dir(c), "job.json")
     fun backupFile(c: Context) = File(dir(c), "backup" + com.velora.multiclone.core.backup.SafeBackup.EXT)
+
+    // ---- 0.2.39: the Drive download of a «بازیابی از Google Drive» (part of the job, resumable) ----
+
+    /** Bytes of the Drive file already on the phone (the job's file grows while it downloads). */
+    @Volatile var driveDone = 0L
+        private set
+    @Volatile private var driveComplete = false
+    @Volatile private var driveFailure: Throwable? = null
+    private val driveStop = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** (done, total) while the job is still downloading its backup from Drive, else null. */
+    fun driveProgress(c: Context): Pair<Long, Long>? {
+        val j = job(c) ?: return null
+        if (!j.fromDrive || j.phase != RestoreJob.Phase.RUNNING || driveComplete) return null
+        if (j.driveSize > 0 && backupFile(c).length() >= j.driveSize) return null
+        return maxOf(driveDone, backupFile(c).length()) to j.driveSize
+    }
+
+    private fun driveClient(c: Context, email: String): DriveClient {
+        val token = GoogleAuth.tokenBlocking(c, email) ?: throw DriveRestore.Fatal("drive_consent")
+        return DriveClient(token) { old -> GoogleAuth.clearTokenBlocking(c, old); GoogleAuth.tokenBlocking(c, email) }
+    }
+
+    /** The worker's download thread: the rest of the job's Drive file (from the bytes it already has). */
+    private fun startDriveDownload(c: Context, j: RestoreJob): Thread? {
+        val f = backupFile(c)
+        driveFailure = null
+        driveStop.set(false)
+        driveComplete = j.driveSize > 0 && f.length() >= j.driveSize
+        driveDone = f.length()
+        if (driveComplete) return null
+        val id = j.driveFileId!!
+        val email = j.driveAccount ?: run { driveFailure = DriveRestore.Fatal("drive_account"); return null }
+        val t = Thread({
+            try {
+                val api = if (com.velora.multiclone.BuildConfig.DEBUG && email == DEBUG_DRIVE_ACCOUNT) LocalDriveApi(debugDriveRate)
+                    else driveClient(c, email).restoreApi()
+                val ok = DriveRestore.download(api, id, j.driveSize, f, onBytes = { driveDone = it; changed(c) }, isCancelled = { driveStop.get() })
+                if (ok) driveComplete = true
+                Log.i(TAG, "drive download ${if (ok) "complete" else "stopped"} at ${f.length()} of ${j.driveSize}")
+            } catch (t: Throwable) {
+                Log.w(TAG, "drive download failed at ${f.length()}: $t")
+                CrashLog.record("safe restore drive download", t)
+                driveFailure = t
+            }
+            changed(c, force = true)
+        }, "hamzad-safe-restore-drive")
+        t.start()
+        return t
+    }
+
+    /**
+     * 0.2.39 «بازیابی از Google Drive», after the backup was chosen (and its password typed, for a
+     * «پشتیبان رمزدار»; [ring] = the Google account's keyring for an automatic account backup):
+     * downloads only the start of the file (header + list of copies, resumable: kept for the job),
+     * checks the password, and makes the draft (copy list). The rest downloads in the background
+     * job after «شروع بازیابی». Blocking (background thread). Wrong password: [SafeBackupService.WrongPassword].
+     */
+    fun createDriveDraft(c: Context, api: DriveRestore.Api, email: String, b: DriveRestore.Backup, password: CharArray?, ring: Keyring?): RestoreJob {
+        val app = c.applicationContext
+        synchronized(lock) {
+            job(app)?.let { if (it.phase == RestoreJob.Phase.RUNNING) throw IllegalStateException("a restore is running") }
+            if (backup?.finished == false) throw IllegalStateException("a backup is running")
+            clearFiles(app)
+            job = null; manifest = null
+        }
+        val f = backupFile(app)
+        if (b.size > 0 && dir(app).usableSpace < b.size + 200L * 1024 * 1024) throw BackupService.UserMessage(Msg.NO_SPACE)
+        f.delete(); f.createNewFile()
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        val failed = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+        val head = Thread({
+            try { if (DriveRestore.download(api, b.id, b.size, f, isCancelled = { stop.get() })) done.set(true) } catch (t: Throwable) { failed.set(t) }
+        }, "hamzad-safe-restore-head")
+        head.start()
+        fun growing() = DriveRestore.GrowingFileInput(f, { done.get() }, { failed.get() })
+        try {
+            var derived: PasswordKey.Derived? = null
+            val spec: BackupCrypto.KeySpec = if (ring != null) BackupCrypto.KeySpec.Ring(ring) else {
+                derived = try {
+                    growing().use { BackupCrypto.passwordKeyFor(BufferedInputStream(it, 64 * 1024), password!!) }
+                } catch (e: Exception) {
+                    if (BackupCrypto.isWrongKey(e)) throw SafeBackupService.WrongPassword()
+                    if (e is BackupCrypto.CorruptBackup) throw BackupService.UserMessage(Msg.DAMAGED)
+                    throw e
+                }
+                BackupCrypto.KeySpec.PasswordKey(derived!!)
+            }
+            val m = try {
+                BackupCrypto.decrypt(BufferedInputStream(growing(), 64 * 1024)) { spec }.use { BackupArchive.readManifest(it) }
+            } catch (e: BackupManifest.NewerFormat) {
+                throw BackupService.UserMessage(Msg.NEWER_FORMAT)
+            } catch (e: Exception) {
+                if (BackupCrypto.isWrongKey(e)) throw if (ring == null) SafeBackupService.WrongPassword() else BackupService.UserMessage(Msg.WRONG_KEY)
+                if (e is BackupCrypto.CorruptBackup || e is BackupArchive.BadArchive || e is BackupManifest.Companion.InvalidManifest) throw BackupService.UserMessage(Msg.DAMAGED)
+                throw e
+            }
+            stop.set(true)
+            head.join(30_000)
+            synchronized(lock) {
+                if (ring != null) BackupPrefs.cacheBlob(app, RING_SLOT, ring.serialize()) else BackupPrefs.cacheBlob(app, KEY_SLOT, derived!!.encode())
+                if (BackupPrefs.cachedBlob(app, if (ring != null) RING_SLOT else KEY_SLOT) == null) throw java.io.IOException("could not keep the backup key")
+                val entries = SafeBackupService.draftEntries(app, m)
+                job = RestoreJob.draft("r" + System.currentTimeMillis(), System.currentTimeMillis(), entries).also {
+                    it.driveFileId = b.id; it.driveAccount = email; it.driveSize = b.size
+                    it.keyKind = if (ring != null) RestoreJob.KEY_RING else RestoreJob.KEY_PASSWORD
+                }
+                manifest = m
+                save(app)
+            }
+            Log.i(TAG, "drive draft ${b.kind} copies=${m.clones.size} head=${f.length()} of ${b.size}")
+        } catch (t: Throwable) {
+            stop.set(true)
+            runCatching { head.join(10_000) }
+            f.delete()
+            throw t
+        }
+        changed(app, force = true)
+        return job!!
+    }
 
     private fun save(c: Context) {
         val j = job ?: return
@@ -158,6 +283,8 @@ object SafeRestoreRunner {
         jobFile(app).delete()
         backupFile(app).delete()
         BackupPrefs.dropBlob(app, KEY_SLOT)
+        BackupPrefs.dropBlob(app, RING_SLOT)
+        driveDone = 0; driveComplete = false; driveFailure = null
         runCatching { BackupService.dropAllStaging(null) }
     }
 
@@ -171,6 +298,10 @@ object SafeRestoreRunner {
             // this install keeps the backup password from now on (the same password, this file's salt)
             if (!SafePrefs.hasPassword(app)) {
                 key(app)?.let { d -> runCatching { SafePrefs.setDerived(app, d, null) }.onFailure { CrashLog.record("safe restore keep password", it) } }
+            }
+            // 0.2.39: a «پشتیبان رمزدار» from Drive: the new backups go to the same Drive (when none is set)
+            if (j.fromDrive && j.keyKind == RestoreJob.KEY_PASSWORD && SafePrefs.driveAccount(app) == null && j.driveAccount != DEBUG_DRIVE_ACCOUNT) {
+                j.driveAccount?.let { SafePrefs.setDriveAccount(app, it) }
             }
             SafePrefs.setOfferAnswered(app)
             j.start()
@@ -209,7 +340,13 @@ object SafeRestoreRunner {
         if (hasActiveJob(c.applicationContext)) ensureRunning(c)
     }
 
-    private fun key(c: Context): PasswordKey.Derived? = BackupPrefs.cachedBlob(c, KEY_SLOT)?.let { PasswordKey.Derived.decode(it) }
+    private fun key(c: Context): PasswordKey.Derived? =
+        if (job?.keyKind == RestoreJob.KEY_RING) null else BackupPrefs.cachedBlob(c, KEY_SLOT)?.let { PasswordKey.Derived.decode(it) }
+
+    /** How the job's file opens: the password key, or (0.2.39) the Google account's keyring. */
+    private fun spec(c: Context): BackupCrypto.KeySpec? =
+        if (job?.keyKind == RestoreJob.KEY_RING) BackupPrefs.cachedBlob(c, RING_SLOT)?.let { runCatching { Keyring.parse(it) }.getOrNull() }?.let { BackupCrypto.KeySpec.Ring(it) }
+        else key(c)?.let { BackupCrypto.KeySpec.PasswordKey(it) }
 
     // ---- the worker ----
 
@@ -224,9 +361,12 @@ object SafeRestoreRunner {
         t.start()
     }
 
-    private fun openReader(c: Context, d: PasswordKey.Derived): BackupArchive.Reader {
-        val spec = BackupCrypto.KeySpec.PasswordKey(d)
-        val input = BackupCrypto.decrypt(BufferedInputStream(FileInputStream(backupFile(c)), 256 * 1024)) { spec }
+    private fun openReader(c: Context, spec: BackupCrypto.KeySpec): BackupArchive.Reader {
+        // 0.2.39: a Drive file still downloading is read as it grows
+        val raw: java.io.InputStream = if (job?.fromDrive == true && !driveComplete)
+            DriveRestore.GrowingFileInput(backupFile(c), { driveComplete }, { driveFailure })
+        else FileInputStream(backupFile(c))
+        val input = BackupCrypto.decrypt(BufferedInputStream(raw, 256 * 1024)) { spec }
         return BackupArchive.Reader(BufferedInputStream(input, 256 * 1024)).also { if (manifest == null) manifest = it.manifest }
     }
 
@@ -235,6 +375,7 @@ object SafeRestoreRunner {
         val wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hamzad:safe-restore").apply { setReferenceCounted(false) }
         runCatching { wake.acquire(6 * 60 * 60 * 1000L) }
         var reader: BackupArchive.Reader? = null
+        var download: Thread? = null
         try {
             val j = job ?: return
             // after a restart: copies cut off mid-extraction start again from nothing
@@ -242,7 +383,8 @@ object SafeRestoreRunner {
                 for (k in j.resumeAfterRestart()) runCatching { BackupService.dropStaging(j.id, k) }
                 save(c)
             }
-            val d = key(c)
+            val d = spec(c)
+            if (d != null && j.fromDrive) download = startDriveDownload(c, j)
             if (d == null) {
                 synchronized(lock) { j.items.filter { it.state.active }.forEach { j.markFailed(it, "key") }; save(c) }
             } else {
@@ -277,6 +419,14 @@ object SafeRestoreRunner {
                         } catch (t: Throwable) {
                             runCatching { reader?.close() }; reader = null
                             BackupService.dropStaging(j.id, item.key)
+                            val dlFailed = driveFailure
+                            if (j.fromDrive && dlFailed != null) {
+                                // 0.2.39: the Drive download gave up: every copy still waiting fails with it
+                                val why = if (dlFailed.message == "drive_consent") "drive_consent" else "drive"
+                                synchronized(lock) { j.items.filter { it.state.active }.forEach { j.markFailed(it, why) }; save(c) }
+                                changed(c, force = true)
+                                break
+                            }
                             if (t is InterruptedException || item.state == RestoreJob.State.CANCELLED) {
                                 Log.i(TAG, "cancelled ${item.key}")
                             } else {
@@ -310,14 +460,18 @@ object SafeRestoreRunner {
                     changed(c, force = true)
                 }
             }
+            driveStop.set(true)
             synchronized(lock) { j.finish(System.currentTimeMillis()); save(c) }
             Log.i(TAG, "finished done=${j.doneCopies} failed=${j.count(RestoreJob.State.FAILED)} cancelled=${j.count(RestoreJob.State.CANCELLED)}")
             // the job's file and key are not needed any more; the result stays until dismissed
+            runCatching { download?.join(10_000) }
             backupFile(c).delete()
             BackupPrefs.dropBlob(c, KEY_SLOT)
+            BackupPrefs.dropBlob(c, RING_SLOT)
             runCatching { BackupService.dropAllStaging(null) }
             runCatching { SafeBackupWorker.sync(c) }
         } finally {
+            driveStop.set(true)
             runCatching { reader?.close() }
             runCatching { if (wake.isHeld) wake.release() }
             worker = null
@@ -361,6 +515,10 @@ object SafeRestoreRunner {
         changed(app, force = true)
         return true
     }
+
+    /** Debug builds only (offdevice D): a Drive job with this account reads [LocalDriveApi] at this rate. */
+    const val DEBUG_DRIVE_ACCOUNT = "debug-local-drive"
+    @Volatile var debugDriveRate = 512L * 1024
 
     /** Debug builds only: wait this long before each copy (smoke). */
     @Volatile var debugSlowMs = 0L

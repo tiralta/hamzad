@@ -128,7 +128,11 @@ object AutoSync {
         autoOn && count > 0 && change != Change.RESTORED
 
     /** The short status line on the sign-in screen (no buttons). */
-    enum class Status { NONE, CHECKING, RESTORING, RESTORED, NOTHING_FOUND, NEEDS_CODE, WAITING_NETWORK, FAILED }
+    /**
+     * 0.2.39 [LISTED]: backups were found in Drive and the list was opened for the user to choose
+     * (the restore itself is the per-copy background job, no longer automatic).
+     */
+    enum class Status { NONE, CHECKING, RESTORING, RESTORED, NOTHING_FOUND, NEEDS_CODE, WAITING_NETWORK, FAILED, LISTED }
 
     fun statusFor(o: Outcome, restoredCount: Int): Status = when (o) {
         Outcome.RESTORED -> if (restoredCount > 0) Status.RESTORED else Status.NOTHING_FOUND

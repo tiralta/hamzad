@@ -39,6 +39,7 @@ class SafeRestoreActivity : AppCompatActivity() {
     private var shownJobId: String? = null
     private val rows = HashMap<String, Row>()
     private var demo: RestoreJob? = null
+    private var demoDownload: Pair<Long, Long>? = null
 
     // overall
     private var bigPercent: TextView? = null
@@ -208,7 +209,13 @@ class SafeRestoreActivity : AppCompatActivity() {
                 ).joinToString(" · ")
                 line2?.text = listOfNotNull(TransferText.copies(j.doneCopies, j.totalCopies),
                     TransferText.timeLeft(SafeRestoreRunner.rate.etaSeconds())).joinToString(" · ")
-                line3?.text = j.current?.let { getString(R.string.job_now, it.name) } ?: ""
+                // 0.2.39: a Drive restore still downloading its file says so (the copies follow it)
+                val dl = demoDownload ?: SafeRestoreRunner.driveProgress(this)
+                line3?.text = listOfNotNull(
+                    j.current?.let { getString(R.string.job_now, it.name) },
+                    dl?.let { (d, t) -> getString(R.string.job_downloading,
+                        if (t > 0) TransferText.percent((d * 1000 / t).toInt()) + " · " + TransferText.ofTotal(d, t) else TransferText.size(d)) },
+                ).joinToString("\n")
             }
             RestoreJob.Phase.FINISHED -> {
                 line1?.text = listOfNotNull(
@@ -271,6 +278,8 @@ class SafeRestoreActivity : AppCompatActivity() {
     private fun errorText(e: String) = when (e) {
         "no_slot" -> getString(R.string.job_state_no_slot)
         "key", "open" -> getString(R.string.job_err_open)
+        "drive" -> getString(R.string.job_err_drive)
+        "drive_consent" -> getString(R.string.job_err_drive_consent)
         else -> e.take(80)
     }
 
@@ -351,6 +360,8 @@ class SafeRestoreActivity : AppCompatActivity() {
             e("com.google.android.youtube", 0, "یوتیوب ۱", 380),
         ))
         if (intent.getStringExtra(EXTRA_DEMO_PHASE) == "draft") return j
+        // 0.2.39: a Drive restore half-way through its download
+        if (intent.getStringExtra(EXTRA_DEMO_PHASE) == "drive") demoDownload = (1_900L shl 20) to (3_400L shl 20)
         j.start()
         val a = j.next()!!; j.markRunning(a); j.markCommitting(a, 0); j.markDone(a)
         j.restoreNext("com.whatsapp@0")

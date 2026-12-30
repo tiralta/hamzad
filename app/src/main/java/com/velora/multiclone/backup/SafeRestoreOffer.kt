@@ -37,16 +37,26 @@ object SafeDrive {
 object SafeRestoreOffer {
     private const val PREFS = "multiclone_safe_backup"
 
-    /** Counts the backups found without any screen (blocking; background thread). */
+    /** 0.2.39: the Google account whose Drive had the backups [probe] counted (the offer opens its list). */
+    @Volatile var driveEmail: String? = null
+        private set
+
+    /**
+     * Counts the backups found without any screen (blocking; background thread). 0.2.39: in Drive
+     * every Hamzad backup counts (password backups and the older automatic account backups,
+     * [com.velora.multiclone.core.backup.DriveRestore.listAll]); the old app (other package id) wrote
+     * them to the same appDataFolder.
+     */
     fun probe(activity: Activity): Int {
         val c = activity.applicationContext
         var found = 0
+        driveEmail = null
         runCatching { SafeBackupService.folderPlace(c)?.list()?.size ?: 0 }.onSuccess { found += it }
         if (found == 0) {
             val email = SafePrefs.driveAccount(c) ?: BackupPrefs.account(c)
             GoogleAuth.silentDriveTokenBlocking(c, email)?.let { (token, who) ->
-                val n = runCatching { DrivePlace(DriveClient(token)).list().size }.getOrDefault(0)
-                if (n > 0 && who != null && SafePrefs.driveAccount(c) == null) SafePrefs.setDriveAccount(c, who)
+                val n = runCatching { com.velora.multiclone.core.backup.DriveRestore.listAll(DriveClient(token).restoreApi()).size }.getOrDefault(0)
+                if (n > 0) driveEmail = who ?: email ?: SafeDrive.emailOf(token)
                 found += n
             }
         }
@@ -72,7 +82,10 @@ object SafeRestoreOffer {
                     .setMessage(R.string.safe_offer_text)
                     .setPositiveButton(R.string.restore_btn) { _, _ ->
                         SafePrefs.setOfferAnswered(c)
-                        activity.startActivity(Intent(activity, SafeBackupActivity::class.java).putExtra(SafeBackupActivity.EXTRA_RESTORE, true))
+                        // 0.2.39: found in Drive → its list straight away (newest chosen)
+                        val drive = driveEmail
+                        if (drive != null) DriveRestoreActivity.open(activity, drive)
+                        else activity.startActivity(Intent(activity, SafeBackupActivity::class.java).putExtra(SafeBackupActivity.EXTRA_RESTORE, true))
                     }
                     .setNegativeButton(R.string.safe_offer_later) { _, _ -> SafePrefs.setOfferAnswered(c) }
                     .show()

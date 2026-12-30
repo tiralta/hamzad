@@ -124,6 +124,10 @@ class SafeJobService : Service() {
 
         /** "تلگرام ۲ · ۴۵٪ · ۱٫۲ از ۳٫۴ گیگابایت · حدود ۳ دقیقه مانده" */
         fun restoreLine(c: Context, j: RestoreJob, permille: Int): String = listOfNotNull(
+            // 0.2.39: Drive download still going
+            SafeRestoreRunner.driveProgress(c)?.let { (d, t) ->
+                c.getString(R.string.job_downloading, if (t > 0) TransferText.percent((d * 1000 / t).toInt()) else TransferText.size(d))
+            },
             j.current?.name,
             TransferText.percent(permille),
             if (j.totalBytes > 0) TransferText.ofTotal(j.doneBytes, j.totalBytes) else null,

@@ -51,7 +51,8 @@ class SafeBackupActivity : AppCompatActivity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             addView(box)
         })
-        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_RESTORE, false)) box.post { startRestore() }
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_RESTORE_PHONE, false)) box.post { startRestorePhone() }
+        else if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_RESTORE, false)) box.post { startRestore() }
     }
 
     private var jobCard: TextView? = null
@@ -307,7 +308,7 @@ class SafeBackupActivity : AppCompatActivity() {
                 if (resultCode != RESULT_OK) return
                 runCatching { keepFolder(uri) }.onFailure { CrashLog.record("safe folder", it); message(getString(R.string.safe_backup_failed, it.message ?: "")) }
                 show()
-                if (requestCode == REQ_FOLDER_RESTORE) startRestore()
+                if (requestCode == REQ_FOLDER_RESTORE) startRestorePhone()
             }
             REQ_FILE -> {
                 val uri = data?.data ?: return
@@ -398,7 +399,27 @@ class SafeBackupActivity : AppCompatActivity() {
 
     // ---- restore ----
 
+    /**
+     * 0.2.39 (owner): «بازیابی از پشتیبان» asks where from: «از Google Drive» first (guest or
+     * signed in: DriveRestoreActivity), «از فایل روی گوشی» second (the phone folder / a picked file).
+     */
     private fun startRestore() {
+        SafeRestoreRunner.job(this)?.let { j ->
+            if (j.phase != com.velora.multiclone.core.backup.RestoreJob.Phase.FINISHED) {
+                startActivity(Intent(this, SafeRestoreActivity::class.java)); return
+            }
+        }
+        if (SafeRestoreRunner.busy(this)) { message(getString(R.string.job_busy)); return }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.restore_choose_title)
+            .setItems(arrayOf(getString(R.string.restore_from_drive), getString(R.string.restore_from_phone))) { _, w ->
+                if (w == 0) DriveRestoreActivity.open(this) else startRestorePhone()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show().window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
+    }
+
+    private fun startRestorePhone() {
         // 0.2.38: a restore already prepared or going on is shown, never started again
         SafeRestoreRunner.job(this)?.let { j ->
             if (j.phase != com.velora.multiclone.core.backup.RestoreJob.Phase.FINISHED) {
@@ -516,6 +537,8 @@ class SafeBackupActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_RESTORE = "safe_restore"
+        /** 0.2.39: straight to «از فایل روی گوشی» (from the Drive screen). */
+        const val EXTRA_RESTORE_PHONE = "safe_restore_phone"
         private const val REQ_FOLDER = 7101
         private const val REQ_FOLDER_RESTORE = 7102
         private const val REQ_FILE = 7103

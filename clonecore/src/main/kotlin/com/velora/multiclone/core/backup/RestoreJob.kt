@@ -55,6 +55,17 @@ class RestoreJob(
 
     var phase: Phase = phase
         private set
+
+    /**
+     * 0.2.39 «بازیابی از Google Drive»: the backup is downloaded by the job itself (resumable) from
+     * this Drive file of [driveAccount]; null = the file is already on the phone (folder / picked file).
+     */
+    var driveFileId: String? = null
+    var driveAccount: String? = null
+    var driveSize: Long = 0
+    /** How the job's kept key opens the file: [KEY_PASSWORD] (Safe Backup) or [KEY_RING] (Google-account backup). */
+    var keyKind: String = KEY_PASSWORD
+    val fromDrive get() = driveFileId != null
     val items: List<Item> = items.toList()
     /** Queue order (keys); the archive order unless the user moved one up («بازیابی بعدی»). */
     private val order: MutableList<String> = order.toMutableList()
@@ -199,6 +210,10 @@ class RestoreJob(
         "createdAt" to createdAt,
         "finishedAt" to finishedAt,
         "phase" to phase.name,
+        "driveFile" to driveFileId,
+        "driveAccount" to driveAccount,
+        "driveSize" to driveSize,
+        "keyKind" to keyKind,
         "order" to order.toList(),
         "items" to items.map {
             linkedMapOf(
@@ -210,6 +225,9 @@ class RestoreJob(
     ))
 
     companion object {
+        const val KEY_PASSWORD = "password"
+        const val KEY_RING = "ring"
+
         /** A draft for the copies of a backup: all chosen, slots from the planner. */
         fun draft(id: String, at: Long, entries: List<Entry>): RestoreJob {
             val items = entries.mapIndexed { idx, e ->
@@ -235,6 +253,10 @@ class RestoreJob(
             val job = RestoreJob(m.str("id")!!, m.long("createdAt") ?: 0, Phase.valueOf(m.str("phase") ?: "DRAFT"), items,
                 (m["order"] as? List<Any?>)?.mapNotNull { it as? String } ?: items.map { it.key })
             job.finishedAt = m.long("finishedAt") ?: 0
+            job.driveFileId = m.str("driveFile")
+            job.driveAccount = m.str("driveAccount")
+            job.driveSize = m.long("driveSize") ?: 0
+            job.keyKind = m.str("keyKind") ?: KEY_PASSWORD
             return job
         }
     }

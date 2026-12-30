@@ -91,6 +91,14 @@
             android:launchMode="singleTop"
             android:parentActivityName=".backup.SafeBackupActivity" />
 
+        <!-- 0.2.39: «بازیابی از Google Drive» (both backup kinds; the restore itself is SafeRestoreRunner). -->
+        <activity
+            android:name=".backup.DriveRestoreActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Hamzad.Bar"
+            android:label="@string/drive_restore_title"
+            android:parentActivityName=".backup.SafeBackupActivity" />
+
         <!-- «پشتیبان‌گیری و بازیابی»: Google sign-in + Drive appDataFolder backup, local file export. -->
         <activity
             android:name=".backup.BackupActivity"

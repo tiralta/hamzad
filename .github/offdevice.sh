@@ -22,6 +22,11 @@
 #                 HOME and another app is opened, and finishes by itself; each copy once  (gate)
 #   Z  0.2.38   : Hamzad killed (kill -9) mid-restore; the next start continues the job; copies
 #                 already restored are not restored again, none twice                    (gate)
+#   D  0.2.39   : «بازیابی از Google Drive» job path with a local stand-in for Drive (debug
+#                 LocalDriveApi: ranged, slow): wrong password refused after the head download;
+#                 right password -> the rest downloads INSIDE the background job, Hamzad killed
+#                 mid-way, the next start continues the download from the bytes it had (Range)
+#                 and finishes every copy once                                            (gate)
 set -u
 OUT=smoke-out; mkdir -p $OUT
 . "$(dirname "$0")/adb-retry.sh"
@@ -292,6 +297,46 @@ NL=$(kv "$LINE" live | tr -d '[]' | tr ',' '\n' | grep -c .); N0=$(echo "$LIVE0"
 [ "$NL" = $((N0 + ZT)) ] || { res "  Z: live copies $N0 -> $NL (expected +$ZT: none twice)"; OK=0; }
 [ -n "$ZD" ] && [ "$ZD" -lt "$ZT" ] 2>/dev/null || res "  Z (info): the kill came after the end ($ZD of $ZT done); resume not exercised"
 verdict Z-killed-restore-resumes-without-duplicates $OK
+sb jobdismiss
+
+# ---- D (0.2.39): the Drive download is part of the job and resumes after a kill
+echo "======== D Drive path (local stand-in): download inside the job, killed mid-way, resumes"
+stop_all
+sb driverestore --es password "$BAD"
+OK=1
+[ "$(kv "$LINE" wrong)" = true ] || { res "  D: wrong password not detected on the Drive path"; OK=0; }
+sb state; LIVE0=$(kv "$LINE" live)
+LC0=$(wc -l < $OUT/all-logcat.txt 2>/dev/null || echo 0)
+sb driverestorebg --es password "$PW" --el slow 3000 --el throttle 131072
+DT=$(kv "$LINE" total); DS=$(kv "$LINE" size); DH=$(kv "$LINE" head)
+res "  D: copies=$DT size=$DS head=$DH started=$(kv "$LINE" started) drive=$(kv "$LINE" drive)"
+[ "$(kv "$LINE" started)" = true ] && [ "$(kv "$LINE" drive)" = true ] || { res "  D: not started as a Drive job: $LINE"; OK=0; }
+sleep 5
+sb jobstate; res "  D: before kill $(kv "$LINE" phase) done=$(kv "$LINE" done)/$(kv "$LINE" total) file=$(kv "$LINE" file)"
+DF=$(kv "$LINE" file)
+P=$(timeout 20 adb shell pidof $HOST | tr -d '\r' | awk '{print $1}')
+timeout 20 adb shell "run-as $HOST kill -9 $P" >/dev/null 2>&1 || timeout 20 adb shell "kill -9 $P" >/dev/null 2>&1
+sleep 3
+res "  D: killed pid $P; now pid=$(timeout 20 adb shell pidof $HOST | tr -d '\r')"
+timeout 30 adb shell am start -n $HOST/$CLS.MainActivity >/dev/null 2>&1
+for i in $(seq 1 48); do
+  sleep 5
+  ST=$(tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep "HamzadSafeRestore" | grep -c "finished done=")
+  [ "$ST" -ge 1 ] && break
+done
+sb jobstate
+res "  D: end $(kv "$LINE" phase) done=$(kv "$LINE" done)/$(kv "$LINE" total) failed=$(kv "$LINE" failed) live=$(kv "$LINE" live)"
+[ "$(kv "$LINE" phase)" = FINISHED ] || { res "  D: not finished after the restart"; OK=0; }
+[ "$(kv "$LINE" done)" = "$DT" ] || { res "  D: restored $(kv "$LINE" done) of $DT"; OK=0; }
+NL=$(kv "$LINE" live | tr -d '[]' | tr ',' '\n' | grep -c .); N0=$(echo "$LIVE0" | tr -d '[]' | tr ',' '\n' | grep -c .)
+[ "$NL" = $((N0 + DT)) ] || { res "  D: live copies $N0 -> $NL (expected +$DT: none twice)"; OK=0; }
+OPENS=$(tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep "drive debug open from" | sed 's/.*open from \([0-9]*\) of.*/\1/' | tr '\n' ' ')
+res "  D: download requests from byte: $OPENS"
+tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep -q "drive download complete" || { res "  D: the job never completed its download"; OK=0; }
+# resumed by range: at least one request after the head started past byte 0
+echo "$OPENS" | tr ' ' '\n' | grep -q '^[1-9]' || { res "  D: no ranged (resumed) request"; OK=0; }
+[ -n "$DF" ] && [ -n "$DS" ] && [ "${DF%%/*}" -lt "$DS" ] 2>/dev/null && res "  D (info) killed mid-download (${DF%%/*} of $DS bytes)" || res "  D (info) the kill came after the download (${DF%%/*} of $DS)"
+verdict D-drive-download-in-job-resumes $OK
 sb jobdismiss
 
 final

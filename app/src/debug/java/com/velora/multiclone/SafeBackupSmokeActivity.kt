@@ -107,13 +107,42 @@ class SafeBackupSmokeActivity : Activity() {
                         SafeRestoreRunner.dismiss(app)
                         line
                     }
+                    // 0.2.39 (offdevice D): «بازیابی از Google Drive» job path with a local stand-in for Drive
+                    // (LocalDriveApi, ranged + slow): head download + password, then the download inside the job
+                    "driverestore", "driverestorebg" -> {
+                        SafeRestoreRunner.job(app)?.let { if (it.phase != RestoreJob.Phase.RUNNING) SafeRestoreRunner.dismiss(app) }
+                        val s = SafeBackupService.list(app).first.first()
+                        val file = File(SafePrefs.testDir(app)!!, s.id)
+                        val b = com.velora.multiclone.core.backup.DriveRestore.Backup(file.absolutePath, file.name, file.length(), s.createdAt,
+                            com.velora.multiclone.core.backup.DriveRestore.Kind.SAFE, null, null)
+                        SafeRestoreRunner.debugDriveRate = intent.getLongExtra("throttle", 512L * 1024)
+                        val pw = intent.getStringExtra("password")!!.toCharArray()
+                        val job = try {
+                            SafeRestoreRunner.createDriveDraft(app, com.velora.multiclone.backup.LocalDriveApi(SafeRestoreRunner.debugDriveRate),
+                                SafeRestoreRunner.DEBUG_DRIVE_ACCOUNT, b, pw, null)
+                        } catch (e: SafeBackupService.WrongPassword) {
+                            return@runCatching "wrong=true restored=0 live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)} head=${SafeRestoreRunner.backupFile(app).length()}"
+                        }
+                        val head = SafeRestoreRunner.backupFile(app).length()
+                        SafeRestoreRunner.debugSlowMs = intent.getLongExtra("slow", 0L)
+                        val started = SafeRestoreRunner.start(app)
+                        if (step == "driverestorebg") return@runCatching "wrong=false started=$started total=${job.totalCopies} size=${b.size} head=$head drive=${job.fromDrive}"
+                        for (i in 0 until 900) {
+                            if (SafeRestoreRunner.job(app)?.phase == RestoreJob.Phase.FINISHED || !started) break
+                            Thread.sleep(1000)
+                        }
+                        val j = SafeRestoreRunner.job(app)!!
+                        val line = "wrong=false restored=${j.doneCopies} failed=${j.count(RestoreJob.State.FAILED)} phase=${j.phase} size=${b.size} head=$head live=${live(pkg)}"
+                        SafeRestoreRunner.dismiss(app)
+                        line
+                    }
                     "jobstate" -> {
                         val j = SafeRestoreRunner.job(app)
                         if (j == null) "phase=NONE live=${live(pkg)}" else
                         "phase=${j.phase} done=${j.doneCopies} total=${j.totalCopies} queued=${j.count(RestoreJob.State.QUEUED)} running=${j.count(RestoreJob.State.RUNNING)}" +
                             " committing=${j.count(RestoreJob.State.COMMITTING)} failed=${j.count(RestoreJob.State.FAILED)} cancelled=${j.count(RestoreJob.State.CANCELLED)}" +
                             " permille=${j.permille} slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
-                            " worker=${SafeRestoreRunner.workerAlive()} live=${live(pkg)}"
+                            " worker=${SafeRestoreRunner.workerAlive()} live=${live(pkg)} drive=${j.fromDrive} file=${SafeRestoreRunner.backupFile(app).length()}/${j.driveSize}"
                     }
                     "openrestore" -> { startActivity(android.content.Intent(app, com.velora.multiclone.backup.SafeRestoreActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "opened=true" }
                     "jobdismiss" -> { SafeRestoreRunner.dismiss(app); "phase=${SafeRestoreRunner.job(app)?.phase ?: "NONE"}" }

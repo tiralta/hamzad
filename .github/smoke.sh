@@ -471,7 +471,7 @@ tap_id() {  # tap_id <ui.xml> <view id> : taps the centre of the first view with
   set -- $b
   timeout 20 adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
-for G in error report report_send report_sending report_queued report_sent report_failed report_off stability delete rename color missing popup backup signin_out signin_in signin_guest signin_restoring signin_restored settings_guest settings_in restore_draft restore_progress; do
+for G in error report report_send report_sending report_queued report_sent report_failed report_off stability delete rename color missing popup backup signin_out signin_in signin_guest signin_restoring signin_restored settings_guest settings_in restore_draft restore_progress restore_drive drive_list restore_choose; do
   timeout 30 adb shell am start -n $HOST/$CLS.UiGallerySmokeActivity --es show $G >/dev/null 2>&1; sleep 7
   case $G in report*) ui_dump $SHOTS/ui-$G-ui.xml
     # 0.2.21: one button only (report_send), no dialog buttons
@@ -486,6 +486,13 @@ for G in error report report_send report_sending report_queued report_sent repor
       res "$G (info) safe-backup-row=$SAFE_ROW trash-row=$TRASH_ROW"
       verdict "settings-entries-$G" $([ "$SAFE_ROW" -ge 1 ] && [ "$TRASH_ROW" -ge 1 ] && echo 1 || echo 0) ;;
     esac ;;
+  drive_list) ui_dump $SHOTS/ui-$G-ui.xml
+    # 0.2.39 (info): «بازیابی از Google Drive» list drawn with made-up backups (no Google account on the emulator)
+    res "$G (info) newest=$(grep -c 'جدیدترین' $SHOTS/ui-$G-ui.xml) continue=$(grep -c 'id/drive_restore_continue' $SHOTS/ui-$G-ui.xml) safe=$(grep -c 'text="[^"]*پشتیبان رمزدار' $SHOTS/ui-$G-ui.xml) account=$(grep -c 'پشتیبان خودکار حساب گوگل' $SHOTS/ui-$G-ui.xml) checked=$(grep -c 'checked="true"' $SHOTS/ui-$G-ui.xml)" ;;
+  restore_choose) ui_dump $SHOTS/ui-$G-ui.xml
+    # 0.2.39 (info): «بازیابی از پشتیبان» offers Google Drive first, the phone second
+    LD=$(grep -o 'text="از Google Drive"\|text="از فایل روی گوشی"' $SHOTS/ui-$G-ui.xml | head -2 | tr '\n' '|')
+    res "$G (info) order=[$LD] drive-first=$([ "$LD" = 'text="از Google Drive"|text="از فایل روی گوشی"|' ] && echo yes || echo no)" ;;
   restore_*) ui_dump $SHOTS/ui-$G-ui.xml
     # 0.2.38 (info): the restore screen draws its copy list and, half-way, the overall progress
     res "$G (info) copies=$(grep -c 'تلگرام\|واتس\|اینستاگرام\|یوتیوب' $SHOTS/ui-$G-ui.xml) percent=$(grep -c 'text="[۰-۹]*٪"' $SHOTS/ui-$G-ui.xml) start=$(grep -c 'شروع بازیابی' $SHOTS/ui-$G-ui.xml) timeleft=$(grep -c 'مانده' $SHOTS/ui-$G-ui.xml) queued=$(grep -c 'در صف' $SHOTS/ui-$G-ui.xml)" ;;

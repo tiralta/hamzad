@@ -70,7 +70,7 @@ jobs:
           AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
           for a in host host-new; do echo "$a: $($AAPT dump badging apks/$a.apk | sed -n 1p)"; done
           $AAPT dump badging apks/host.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='39'"
-          $AAPT dump badging apks/host-new.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='40'"
+          $AAPT dump badging apks/host-new.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='42'"
           # side by side: no provider authority / permission declared by both apps
           for a in host host-new; do
             $AAPT dump xmltree --file AndroidManifest.xml apks/$a.apk > $a-manifest.txt

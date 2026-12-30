@@ -9,6 +9,7 @@ import com.velora.multiclone.R
 import com.velora.multiclone.core.PersianDigits
 import com.velora.multiclone.core.backup.AutoSync
 import com.velora.multiclone.core.backup.BackupPlanner
+import com.velora.multiclone.core.backup.DriveRestore
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
@@ -31,6 +32,9 @@ object AutoRestore {
     private const val TAG = "MultiCloneBackup"
     private val exec = Executors.newSingleThreadExecutor { r -> Thread(r, "hamzad-auto-restore") }
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
+
+    /** 0.2.39: check() result "the Drive list was opened" (no copy restored here). */
+    private const val LISTED = -1
 
     @Volatile var running = false
         private set
@@ -104,6 +108,16 @@ object AutoRestore {
                 BackupPrefs.setAutoRestoreInflight(app, emptySet())
                 runCatching { BackupWorker.sync(app) }
             }
+            // 0.2.39: backups found in Drive are listed for the user (DriveRestoreActivity); the
+            // restore is the per-copy background job from there, not an automatic one any more
+            if (restored == LISTED) {
+                running = false
+                set(AutoSync.Status.LISTED)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    runCatching { DriveRestoreActivity.open(app, email) }.onFailure { CrashLog.record("drive restore list after sign-in", it) }
+                }
+                return@execute
+            }
             val st = AutoSync.statusFor(outcome, restored)
             if (st == AutoSync.Status.RESTORED) {
                 runCatching {
@@ -125,6 +139,8 @@ object AutoRestore {
         // the account's backup key is made / escrowed now, so later backups need nothing from the user
         BackupService.ensureEscrow(app, drive, email)
         val latest = BackupPlanner.latestRestorable(BackupService.remoteBackups(drive))
+        // 0.2.39: every Hamzad backup of the account (password backups too), for the list
+        val found = DriveRestore.listAll(drive.restoreApi())
         val inflight = BackupPrefs.autoRestoreInflight(app)
         val local = BackupService.listClones(app).count { AutoSync.key(it.packageName, it.slot) !in inflight }
         val decision = AutoSync.onSignIn(
@@ -134,7 +150,11 @@ object AutoRestore {
             remoteExists = latest != null,
             remoteFromThisInstall = latest != null && latest.summary.installId == BackupPrefs.installId(app),
         )
-        Log.i(TAG, "auto restore: decision=$decision local=$local remote=${latest != null} inflight=${inflight.size}")
+        Log.i(TAG, "auto restore: decision=$decision local=$local remote=${latest != null} found=${found.size} inflight=${inflight.size}")
+        if (found.isNotEmpty() && (decision == AutoSync.OnSignIn.RESTORE_ALL || decision == AutoSync.OnSignIn.MERGE_NEW_ONLY ||
+                (local == 0 && !BackupPrefs.restoreOfferDone(app, email)))) {
+            return AutoSync.Outcome.RESTORED to LISTED
+        }
         when (decision) {
             AutoSync.OnSignIn.NOTHING -> return AutoSync.Outcome.NOTHING_TO_RESTORE to 0
             AutoSync.OnSignIn.BACKUP_NOW -> {

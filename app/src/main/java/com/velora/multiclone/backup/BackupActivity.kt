@@ -215,6 +215,7 @@ class BackupActivity : AppCompatActivity() {
             AutoSync.Status.NEEDS_CODE -> getString(R.string.auto_restore_needs_code)
             AutoSync.Status.WAITING_NETWORK -> getString(R.string.auto_restore_waiting)
             AutoSync.Status.FAILED -> getString(R.string.auto_restore_failed)
+            AutoSync.Status.LISTED -> getString(R.string.auto_restore_listed)
         }
         statusBox.visibility = if (text == null) View.GONE else View.VISIBLE
         statusText.text = text.orEmpty()

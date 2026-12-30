@@ -238,6 +238,43 @@ class DriveClient(private var token: String, private val refreshToken: ((String)
         c.disconnect()
     }
 
+    /**
+     * 0.2.39: the file's bytes from [offset] on (HTTP Range), for the resumable restore download.
+     * 206 = from [offset]; 200 = Drive sent the whole file (start 0); 416 = nothing left.
+     * Not found / no access → [com.velora.multiclone.core.backup.DriveRestore.Fatal] (no retry).
+     */
+    fun openFrom(id: String, offset: Long): com.velora.multiclone.core.backup.DriveRestore.Ranged = authed {
+        val c = open("$API/$id?alt=media", "GET")
+        c.readTimeout = 60_000
+        if (offset > 0) c.setRequestProperty("Range", "bytes=$offset-")
+        when (val code = c.responseCode) {
+            200, 206 -> {
+                val start = if (code == 206) offset else 0L
+                val input = c.inputStream
+                com.velora.multiclone.core.backup.DriveRestore.Ranged(object : java.io.FilterInputStream(input) {
+                    override fun close() { try { super.close() } catch (e: java.io.IOException) { } finally { c.disconnect() } }
+                }, start)
+            }
+            416 -> { c.disconnect(); com.velora.multiclone.core.backup.DriveRestore.Ranged(java.io.ByteArrayInputStream(ByteArray(0)), offset) }
+            401 -> { val m = runCatching { c.body() }.getOrDefault("").take(200); c.disconnect(); throw HttpError(401, m) }
+            403, 404, 410 -> {
+                val m = runCatching { c.body() }.getOrDefault("").take(200); c.disconnect()
+                // 403 rate limits are worth another try; the rest is final
+                if (code == 403 && (m.contains("rateLimit") || m.contains("userRateLimit"))) throw IOException("Drive HTTP 403 rate limit")
+                throw com.velora.multiclone.core.backup.DriveRestore.Fatal("Drive HTTP $code: $m")
+            }
+            else -> { val m = runCatching { c.body() }.getOrDefault("").take(200); c.disconnect(); throw IOException("Drive HTTP $code: $m") }
+        }
+    }
+
+    /** 0.2.39: this client as [com.velora.multiclone.core.backup.DriveRestore.Api] (list + ranged download). */
+    fun restoreApi(): com.velora.multiclone.core.backup.DriveRestore.Api = object : com.velora.multiclone.core.backup.DriveRestore.Api {
+        override fun list(prefix: String) = this@DriveClient.list(prefix).map {
+            com.velora.multiclone.core.backup.DriveRestore.RemoteFile(it.id, it.name, it.size, it.appProperties)
+        }
+        override fun openFrom(id: String, offset: Long) = this@DriveClient.openFrom(id, offset)
+    }
+
     fun downloadBytes(id: String): ByteArray {
         val bos = java.io.ByteArrayOutputStream()
         download(id, bos)
