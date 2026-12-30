@@ -82,6 +82,28 @@ load() { # load <who> <name> <url> : up to ~3 min of tries until the page shows
   grep -hE "MultiCloneBind REFUSED|MultiCloneProc init .*failed|Exiting child process|onServiceDisconnected|ChildProcessConn|has died: .*$HOST|exited cleanly|ANR in" $OUT/$who-$name-logcat.txt | cut -c1-300 > $OUT/$who-$name-children.txt
 }
 
+# ---- 0.2.40 uidgc: a copy of the probe calls Binder.getCallingUid() on 6 threads while another
+# forces garbage collections (UidGcProbe), 25 s. Phone reports #65-#67: copies died in the GC's
+# stack walk (GetOatMethodQuickCode) under the engine's getCallingUid hook.
+uidgc() { # uidgc <tag>
+  local id=$RANDOM$RANDOM
+  timeout 120 adb install -r -g apks/probe.apk >/dev/null 2>&1 || true
+  adb logcat -c
+  timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg com.velora.mcsmoke --ez uidgc true --es uidgcmark $id >/dev/null 2>&1
+  for i in $(seq 1 30); do sleep 4; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "UIDGC_DONE $id" && break; done
+  sleep 3
+  timeout 90 adb logcat -d -v threadtime > $OUT/uidgc-$1-logcat.txt
+  local st dn fs
+  st=$(grep -oE "UIDGC_START $id.*" $OUT/uidgc-$1-logcat.txt | head -1)
+  dn=$(grep -oE "UIDGC_DONE $id.*" $OUT/uidgc-$1-logcat.txt | head -1)
+  fs=$(grep -cE "Fatal signal|Check failed|GetOatMethodQuickCode" $OUT/uidgc-$1-logcat.txt)
+  grep -E "Fatal signal|Abort message|GetOatMethodQuickCode|Check failed| #0[0-9] pc" $OUT/uidgc-$1-logcat.txt | head -30 > $OUT/uidgc-$1-crash.txt
+  if [ -n "$dn" ] && [ "$fs" = 0 ]; then res "uidgc $1 PASS ${dn}"; else res "uidgc $1 FAIL start=[${st:-none}] done=[${dn:-none}] crash-lines=$fs"; fi
+  timeout 30 adb shell am force-stop $HOST; sleep 2
+}
+uidgc first
+uidgc second
+
 # ---- native Chrome (baseline: the emulator's own network)
 timeout 30 adb shell am start -a android.intent.action.VIEW -d https://www.google.com -p $CH >/dev/null 2>&1
 sleep 8; fre
@@ -101,6 +123,30 @@ sleep 10; fre; sleep 20; fre; shot $OUT/copy-first.png; dump $OUT/copy-first.xml
 load copy google https://www.google.com
 load copy example https://example.com
 load copy google2 "https://www.google.com/search?q=hamzad"
+# ---- 0.2.40 stay alive: the copy's Chrome stays open ~3 min, loading pages in between; its main
+# process must keep the same pid, no native crash, and the last page must show (copy-alive.png).
+HUID=$(timeout 30 adb shell dumpsys package $HOST | grep -m1 -oE "userId=[0-9]+" | cut -d= -f2)
+chpids() { timeout 30 adb shell ps -A -o PID,UID,ARGS 2>/dev/null | tr -d '\r' | awk -v u="$HUID" '$2==u && $3=="com.android.chrome" {print $1}' | sort | tr '\n' ' '; }
+adb logcat -c
+P0=$(chpids); echo "chrome main pid(s) in the copy at start: [$P0]" | tee -a $OUT/alive.txt
+ALIVE_V=""
+for step in 1 2 3 4 5 6; do
+  case $step in
+    2) timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $CH --es url https://example.com >/dev/null 2>&1 ;;
+    4) timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $CH --es url "https://www.google.com/search?q=tiralta+hamzad" >/dev/null 2>&1 ;;
+    6) timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $CH --es url https://example.com >/dev/null 2>&1 ;;
+  esac
+  sleep 30; fre
+  echo "t=$((step*30))s pids=[$(chpids)]" | tee -a $OUT/alive.txt
+done
+dump $OUT/copy-alive.xml; shot $OUT/copy-alive.png
+ALIVE_V=$(verdict $OUT/copy-alive.xml example)
+P1=$(chpids)
+timeout 90 adb logcat -d -v threadtime > $OUT/alive-logcat.txt
+AC=$(grep -cE "Fatal signal" $OUT/alive-logcat.txt)
+SAME=no; [ -n "$P0" ] && [ "$P0" = "$P1" ] && SAME=yes
+if [ "$SAME" = yes ] && [ "$AC" = 0 ] && echo "$ALIVE_V" | grep -q LOADED; then res "copy alive PASS pid=[$P1] 180s, 3 loads, page $ALIVE_V"
+else res "copy alive FAIL start=[$P0] end=[$P1] native-crashes=$AC page=$ALIVE_V"; fi
 timeout 30 adb shell dumpsys activity processes $HOST > $OUT/host-processes.txt 2>&1
 timeout 30 adb shell ps -A -o PID,UID,NAME > $OUT/ps.txt 2>&1
 timeout 60 adb shell dumpsys activity exit-info $HOST > $OUT/exit-info.txt 2>&1

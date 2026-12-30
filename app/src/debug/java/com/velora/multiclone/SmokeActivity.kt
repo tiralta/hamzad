@@ -98,6 +98,14 @@ class SmokeActivity : Activity() {
                 java.io.File(dir, "native-crash-once").writeText(id)
                 Log.i(TAG, "NATIVE_ARMED $id")
             }
+            // 0.2.40 uidgc smoke: marker -> the probe runs UidGcProbe (getCallingUid + GC stress) once
+            if (intent.getBooleanExtra("uidgc", false)) {
+                val dir = top.niunaijun.blackbox.core.env.BEnvironment.getDataFilesDir(c.packageName, c.slot)
+                dir.mkdirs()
+                val id = intent.getStringExtra("uidgcmark") ?: "0"
+                java.io.File(dir, "uidgc-once").writeText(id)
+                Log.i(TAG, "UIDGC_ARMED $id")
+            }
             val launched = Engine.launch(applicationContext, c)
             // Google packages in the copy's slot after the launch-time sync (gms smoke).
             val after = listOf("com.google.android.gsf", "com.google.android.gms", "com.android.vending")
