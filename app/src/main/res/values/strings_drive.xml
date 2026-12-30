@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 0.2.39 «بازیابی از Google Drive» (DriveRestoreActivity) and the restore source choice. -->
 <resources>
-    <string name="drive_restore_title">بازیابی از Google Drive</string>
-    <string name="drive_restore_connecting">در حال اتصال به Google Drive…</string>
+    <string name="drive_restore_title">بازیابی از \u2068Google Drive\u2069</string>
+    <string name="drive_restore_connecting">در حال اتصال به \u2068Google Drive\u2069…</string>
     <string name="drive_restore_listing">در حال پیدا کردن پشتیبان‌های همزاد در Drive…</string>
     <string name="drive_restore_account">حساب: %1$s</string>
     <string name="drive_restore_found">%1$s پشتیبان پیدا شد؛ جدیدترین انتخاب شده است.</string>
-    <string name="drive_restore_none">در Google Drive این حساب پشتیبانی از همزاد پیدا نشد. حساب دیگری را امتحان کنید یا فایل پشتیبان روی گوشی را انتخاب کنید.</string>
+    <string name="drive_restore_none">در \u2068Google Drive\u2069 این حساب پشتیبانی از همزاد پیدا نشد. حساب دیگری را امتحان کنید یا فایل پشتیبان روی گوشی را انتخاب کنید.</string>
     <string name="drive_restore_newest">جدیدترین</string>
     <string name="drive_restore_copies">%1$s کلون</string>
     <string name="drive_kind_safe">پشتیبان رمزدار</string>
@@ -17,16 +17,16 @@
     <string name="drive_restore_retry">دوباره امتحان کنید</string>
     <string name="drive_restore_other_account">حساب دیگر</string>
     <string name="drive_restore_opening">در حال باز کردن پشتیبان از Drive…</string>
-    <string name="drive_restore_failed">اتصال به Google Drive انجام نشد: %1$s</string>
-    <string name="drive_restore_cancelled">اجازهٔ Google Drive داده نشد.</string>
+    <string name="drive_restore_failed">اتصال به \u2068Google Drive\u2069 انجام نشد: \u2068%1$s\u2069</string>
+    <string name="drive_restore_cancelled">اجازهٔ \u2068Google Drive\u2069 داده نشد.</string>
     <string name="drive_code_needed">کلید این پشتیبان خودکار هنوز در Drive نیست (پشتیبانی قدیمی‌تر از نسخهٔ ۰٫۲٫۱۰). کد بازیابی ۲۴ نویسه‌ای را که آن موقع ذخیره کرده‌اید وارد کنید.</string>
     <string name="drive_passphrase_needed">این پشتیبان قدیمی با «رمز اضافه» ساخته شده؛ همان رمز را وارد کنید.</string>
     <string name="drive_passphrase_wrong">رمز اضافه درست نبود؛ دوباره وارد کنید.</string>
     <string name="restore_from_drive">از Google Drive</string>
     <string name="restore_from_phone">از فایل روی گوشی</string>
     <string name="restore_choose_title">بازیابی از کجا؟</string>
-    <string name="job_downloading">دریافت از Google Drive: %1$s</string>
-    <string name="job_err_drive">دریافت از Google Drive قطع شد</string>
-    <string name="job_err_drive_consent">برای ادامه، Google Drive را دوباره وصل کنید</string>
+    <string name="job_downloading">دریافت از \u2068Google Drive\u2069: \u2067%1$s\u2069</string>
+    <string name="job_err_drive">دریافت از \u2068Google Drive\u2069 قطع شد</string>
+    <string name="job_err_drive_consent">برای ادامه، \u2068Google Drive\u2069 را دوباره وصل کنید</string>
     <string name="auto_restore_listed">پشتیبان همزاد در Drive پیدا شد؛ آن را از فهرست انتخاب کنید.</string>
 </resources>

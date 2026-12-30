@@ -1301,6 +1301,36 @@ if [ "$SDK" -ge 31 ] 2>/dev/null; then
   fi
 else res "nativereport SKIP: API $SDK hands no tombstone protobuf"; fi
 
+# ---- uidgc (0.2.40, gate): phone reports #65-#67, copies died in ART's GC stack walk
+# (GetOatMethodQuickCode) under the engine's Binder.getCallingUid hook, which called back into Java
+# from a @CriticalNative method. The probe copy calls getCallingUid on 6 threads (2 of them also
+# make binder calls) while another forces garbage collections, 25 s (UidGcProbe). Gate: the probe
+# logs UIDGC_DONE and no copy process has a native crash meanwhile.
+phase uidgc
+OK=1
+UG_ID=$RANDOM$RANDOM
+timeout 150 adb wait-for-device >/dev/null 2>&1 || true
+timeout 30 adb shell am force-stop $HOST
+adb logcat -c
+timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG --ez uidgc true --es uidgcmark $UG_ID >/dev/null 2>&1
+for i in $(seq 1 30); do
+  sleep 4
+  timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "UIDGC_DONE $UG_ID" && break
+done
+sleep 3
+timeout 90 adb logcat -d -v threadtime > $OUT/uidgc-logcat.txt
+UG_START=$(grep -oE "UIDGC_START $UG_ID.*" $OUT/uidgc-logcat.txt | head -1)
+UG_DONE=$(grep -oE "UIDGC_DONE $UG_ID.*" $OUT/uidgc-logcat.txt | head -1)
+UG_CRASH=$(grep -cE "Fatal signal|GetOatMethodQuickCode|Check failed: found_virtual" $OUT/uidgc-logcat.txt)
+grep -E "Fatal signal|Abort message|GetOatMethodQuickCode|Check failed" $OUT/uidgc-logcat.txt | head -12
+res "uidgc (info) start=[${UG_START:-none}] done=[${UG_DONE:-none}] crash-lines=$UG_CRASH"
+[ -n "$UG_START" ] || { echo "uidgc: the probe copy never started the stress"; OK=0; }
+[ -n "$UG_DONE" ] || { echo "uidgc: the probe copy did not finish the stress (died?)"; OK=0; }
+[ "$UG_CRASH" = 0 ] || { echo "uidgc: native crash during the stress"; OK=0; }
+timeout 30 adb shell am force-stop $HOST
+go_home; sleep 2
+verdict uidgc $OK
+
 # ---- clean install of the current host
 timeout 120 adb uninstall $HOST >/dev/null 2>&1 || true
 install_host apks/host.apk "$CUR_VER"

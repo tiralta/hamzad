@@ -183,10 +183,52 @@ void setDeviceSpoof(JNIEnv *env, jclass clazz,
     if (serial) env->ReleaseStringUTFChars(serial, c_serial);
 }
 
+// 0.2.40: Binder.getCallingUid hook state (BinderHook.cpp; the hook itself never calls JNI)
+void setUidState(JNIEnv *env, jclass clazz, jint active, jint hostUid, jint ownAppId, jint callingBUid, jint webView) {
+    BinderHook::setUidState(active, hostUid, ownAppId, callingBUid, webView);
+}
+
+void putPidAppId(JNIEnv *env, jclass clazz, jint pid, jint appId, jint ttlMs) {
+    BinderHook::putPidAppId(pid, appId, ttlMs);
+}
+
+void putPackageAppId(JNIEnv *env, jclass clazz, jstring pkg, jint appId) {
+    if (pkg == nullptr) return;
+    const char *p = env->GetStringUTFChars(pkg, nullptr);
+    if (p == nullptr) return;
+    BinderHook::putPackageAppId(p, appId);
+    env->ReleaseStringUTFChars(pkg, p);
+}
+
+jintArray awaitUidMisses(JNIEnv *env, jclass clazz, jint timeoutMs) {
+    int buf[64];
+    int n = BinderHook::takeMisses(buf, 64, timeoutMs);
+    jintArray out = env->NewIntArray(n);
+    if (out != nullptr && n > 0) env->SetIntArrayRegion(out, 0, n, buf);
+    return out;
+}
+
+jstring cmdlinePackage(JNIEnv *env, jclass clazz, jint pid) {
+    char buf[160];
+    int n = BinderHook::cmdlinePackage(pid, buf, sizeof(buf));
+    if (n <= 0) return nullptr;
+    return env->NewStringUTF(buf);
+}
+
+jint resolveCallingUidForTest(JNIEnv *env, jclass clazz, jint orig, jint pid) {
+    return BinderHook::resolveForTest(orig, pid);
+}
+
 void setNetGuard(JNIEnv *env, jclass clazz, jboolean enabled, jboolean vpnUp);
 void setNetGuardBypass(JNIEnv *env, jclass clazz, jboolean on);
 
 static JNINativeMethod gMethods[] = {
+        {"setUidState", "(IIIII)V",                            (void *) setUidState},
+        {"putPidAppId", "(III)V",                              (void *) putPidAppId},
+        {"putPackageAppId", "(Ljava/lang/String;I)V",          (void *) putPackageAppId},
+        {"awaitUidMisses", "(I)[I",                            (void *) awaitUidMisses},
+        {"cmdlinePackage", "(I)Ljava/lang/String;",            (void *) cmdlinePackage},
+        {"resolveCallingUidForTest", "(II)I",                  (void *) resolveCallingUidForTest},
         {"setNetGuard", "(ZZ)V",                               (void *) setNetGuard},
         {"setNetGuardBypass", "(Z)V",                          (void *) setNetGuardBypass},
         {"disableHiddenApi", "()Z",                               (void *) disableHiddenApi},

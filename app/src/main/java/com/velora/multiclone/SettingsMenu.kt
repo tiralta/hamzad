@@ -2,39 +2,13 @@ package com.velora.multiclone
 
 import android.app.Activity
 import android.content.Intent
-import android.view.View
-import android.widget.PopupMenu
 import android.widget.Toast
 
 /**
- * «تنظیمات» (⚙ on the main screen, the bottom bar of the copy detail): the options of 0.2.3's
- * overflow menu, unchanged — «سرویس‌های گوگل در نسخه‌ها», «گزارش خطا», «درباره»; 0.2.7 adds
- * «پشتیبان‌گیری و بازیابی»; 0.2.22 adds «کلون‌های حذف‌شده» and turns «پشتیبان‌گیری و بازیابی»
- * into the password backup screen (SafeBackupActivity) for every user.
+ * Helpers of the settings screen (AdvancedSettingsActivity). 0.2.40: the old popup menu of app-wide
+ * items (copy detail «تنظیمات») is gone; that button opens the settings screen itself.
  */
 object SettingsMenu {
-    fun show(activity: Activity, anchor: View, onChanged: () -> Unit = {}) {
-        val popup = PopupMenu(activity, anchor)
-        popup.menuInflater.inflate(R.menu.main, popup.menu)
-        popup.menu.findItem(R.id.menu_google)?.isChecked = Settings.googleServices(activity)
-        // 0.2.22: «پشتیبان‌گیری و بازیابی» for everyone (guest too): the password backup screen, which
-        // also links to the Google account screen («حساب گوگل») where this build has the sign-in
-        popup.menu.findItem(R.id.menu_backup)?.setTitle(R.string.backup_menu)
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                R.id.menu_google -> { toggleGoogle(activity); onChanged(); true }
-                R.id.menu_backup -> {
-                    activity.startActivity(Intent(activity, com.velora.multiclone.backup.SafeBackupActivity::class.java)); true
-                }
-                R.id.menu_trash -> { activity.startActivity(Intent(activity, DeletedClonesActivity::class.java)); true }
-                R.id.menu_report -> { ReportDialog.open(activity); true }
-                R.id.menu_about -> { activity.startActivity(Intent(activity, AboutActivity::class.java)); true }
-                else -> false
-            }
-        }
-        popup.show()
-    }
-
     /**
      * 0.2.21: the Google account entry of the settings. [preview] (debug builds only): «guest» or
      * «signed_in» drawn as in a build with Google sign-in, for the smoke's screenshots.

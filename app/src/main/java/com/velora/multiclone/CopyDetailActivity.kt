@@ -125,12 +125,18 @@ class CopyDetailActivity : AppCompatActivity() {
         }
         fullRestore.setOnCheckedChangeListener { _, checked -> if (!binding) onFullRestore(pkg, slot, checked) }
         findViewById<View>(R.id.detail_shortcut).setOnClickListener { clone?.let { CloneActions.addShortcut(this, it) } }
+        // 0.2.40: «فضای مصرفی» row = clear this copy's cache (per-copy action in the copy's own screen)
+        findViewById<View>(R.id.detail_storage_row).setOnClickListener { clone?.let { clearCacheOf(it) } }
         findViewById<View>(R.id.detail_delete).setOnClickListener {
             clone?.let { c -> CloneActions.confirmDelete(this, c) { deleted -> if (deleted) finish() } }
         }
         findViewById<View>(R.id.nav_home).setOnClickListener { finish() }
-        findViewById<View>(R.id.nav_settings).setOnClickListener { v -> SettingsMenu.show(this, v) { bindSwitches() } }
-        findViewById<View>(R.id.nav_help).setOnClickListener { startActivity(Intent(this, AboutActivity::class.java)) }
+        // 0.2.40 (owner: one place per setting): «تنظیمات» opens the app's settings screen (the same as
+        // the gear on the main screen), not a popup of app-wide items; «راهنما» (= «درباره») is there too
+        findViewById<View>(R.id.nav_settings).setOnClickListener { startActivity(Intent(this, AdvancedSettingsActivity::class.java)) }
+        findViewById<View>(R.id.nav_help).visibility = View.GONE
+        // «سرویس‌های گوگل» is app-wide (every copy): only in «تنظیمات», not in one copy's settings
+        findViewById<View>(R.id.detail_google_row).visibility = View.GONE
         loadCopy(pkg, slot)
     }
 
@@ -275,6 +281,21 @@ class CopyDetailActivity : AppCompatActivity() {
             }
             // A list error leaves the default name; actions still go through the engine's checks.
         }
+    }
+
+    private fun clearCacheOf(c: Clone) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setMessage(getString(R.string.cleanup_confirm, c.displayName))
+            .setPositiveButton(R.string.cleanup_clear) { _, _ ->
+                val app = applicationContext
+                Engine.run({ Engine.clearCache(c) }) { result ->
+                    result.onSuccess { b -> android.widget.Toast.makeText(app, app.getString(R.string.cleanup_cleared, StorageSize.format(b)), android.widget.Toast.LENGTH_LONG).show() }
+                        .onFailure { android.widget.Toast.makeText(app, app.getString(R.string.engine_error, it.message ?: ""), android.widget.Toast.LENGTH_LONG).show() }
+                    if (!isFinishing && !isDestroyed) loadStorage(c)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show().window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
     }
 
     private fun loadStorage(c: Clone) {

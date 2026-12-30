@@ -147,7 +147,8 @@ class CleanupActivity : HzScreen() {
                 p.addView(size)
                 val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 actions.addView(pill(getString(R.string.cleanup_clear)) { confirm(getString(R.string.cleanup_confirm, c.displayName)) { clear(listOf(c)) } })
-                actions.addView(pill(getString(R.string.delete)) { CloneActions.confirmDelete(this, c) { if (it) { content.removeAllViews(); build() } } },
+                // 0.2.40: «حذف» of a copy lives in its detail screen / long-press sheet only; the row opens the detail
+                actions.addView(pill(getString(R.string.sheet_settings)) { CloneCardAdapter.openDetail(this, c) },
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
                 p.addView(actions, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
             }
@@ -187,7 +188,18 @@ class CleanupActivity : HzScreen() {
     }
 }
 
-/** «تنظیمات پیشرفته»: «پشتیبان‌گیری و بازیابی», «کلون‌های حذف‌شده» (0.2.38), Google services in copies, «گزارش خطا», «درباره». */
+/**
+ * «تنظیمات» (gear on the main screen): every app-wide setting, in one place, grouped (0.2.40,
+ * owner: one fixed, logical place for each setting and action). Per-copy actions live in the
+ * copy's detail screen and its long-press sheet, the tools (notifications, statistics, cleanup)
+ * in «بیشتر». Sections, in this order:
+ *  1. «پشتیبان و بازیابی»: «پشتیبان‌گیری و بازیابی» (SafeBackupActivity, Google Drive first),
+ *     the Google account row when this build has the sign-in, «کلون‌های حذف‌شده».
+ *  2. «همهٔ کلون‌ها»: «سرویس‌های گوگل در کلون‌ها» (applies to every copy from its next start).
+ *  3. «امنیت و اعلان‌ها»: «امنیت و حریم خصوصی» (lock), Hamzad's notification settings in Android.
+ *  4. «پشتیبانی و درباره»: «گزارش خطا», «درباره همزاد» (with the version).
+ * smoke.sh settings-entries-* gates look for the «پشتیبان‌گیری و بازیابی» / «کلون‌های حذف‌شده» rows.
+ */
 class AdvancedSettingsActivity : HzScreen() {
     companion object {
         /** Debug builds only (smoke screenshots): guest | signed_in, how the Google account row looks. */
@@ -197,33 +209,54 @@ class AdvancedSettingsActivity : HzScreen() {
     override val titleRes = R.string.settings_title
 
     override fun build() {
-        val p = panel(12)
-        // 0.2.38 (owner, real phone): «پشتیبان‌گیری و بازیابی» could only be reached from a copy's
-        // detail screen (SettingsMenu), so a fresh install (no copies yet) had no way to restore.
-        // Both entries of that menu are now here too, first, for everyone (guest too).
-        row(p, gold(R.drawable.hz_ic_db), getString(R.string.backup_menu), getString(R.string.settings_safe_hint)) {
+        section(getString(R.string.settings_sec_backup))
+        val b = panel(8)
+        row(b, gold(R.drawable.hz_ic_db), getString(R.string.backup_menu), getString(R.string.settings_safe_hint)) {
             startActivity(Intent(this, com.velora.multiclone.backup.SafeBackupActivity::class.java))
         }
-        row(p, gold(R.drawable.hz_ic_delete), getString(R.string.trash_menu), getString(R.string.settings_trash_hint)) {
-            startActivity(Intent(this, DeletedClonesActivity::class.java))
-        }
-        val sw = goldSwitch(Settings.googleServices(this))
-        row(p, gold(R.drawable.hz_ic_google), getString(R.string.google_services), getString(R.string.settings_google_hint), sw) {
-            sw.isChecked = SettingsMenu.toggleGoogle(this)
-        }
-        // #5 (0.2.7): Google account; 0.2.21 (owner): backups are automatic and a guest sees no
-        // backup entry at all, only «ورود با حساب گوگل» (SignInScreen.entry)
+        // #5 (0.2.7): Google account; 0.2.21 (owner): a guest sees only «ورود با حساب گوگل» (SignInScreen.entry)
         when (SettingsMenu.accountEntry(this, intent.getStringExtra(EXTRA_SMOKE_PREVIEW))) {
             SignInScreen.Entry.NONE -> Unit
-            SignInScreen.Entry.SIGN_IN -> row(p, gold(R.drawable.hz_ic_google), getString(R.string.sign_in_menu), getString(R.string.sign_in_hint)) {
+            SignInScreen.Entry.SIGN_IN -> row(b, gold(R.drawable.hz_ic_google), getString(R.string.sign_in_menu), getString(R.string.sign_in_hint)) {
                 startActivity(Intent(this, com.velora.multiclone.backup.BackupActivity::class.java))
             }
-            SignInScreen.Entry.ACCOUNT -> row(p, gold(R.drawable.hz_ic_db), getString(R.string.account_menu), getString(R.string.account_hint)) {
+            SignInScreen.Entry.ACCOUNT -> row(b, gold(R.drawable.hz_ic_google), getString(R.string.account_menu), getString(R.string.account_hint)) {
                 startActivity(Intent(this, com.velora.multiclone.backup.BackupActivity::class.java))
             }
         }
-        row(p, gold(R.drawable.hz_ic_bug), getString(R.string.report), getString(R.string.settings_report_hint)) { ReportDialog.open(this) }
-        row(p, gold(R.drawable.hz_ic_info), getString(R.string.about), getString(R.string.settings_about_hint)) {
+        row(b, gold(R.drawable.hz_ic_delete), getString(R.string.trash_menu), getString(R.string.settings_trash_hint)) {
+            startActivity(Intent(this, DeletedClonesActivity::class.java))
+        }
+
+        section(getString(R.string.settings_sec_copies))
+        val c = panel(8)
+        val sw = goldSwitch(Settings.googleServices(this))
+        row(c, gold(R.drawable.hz_ic_google), getString(R.string.google_services), getString(R.string.settings_google_hint), sw) {
+            sw.isChecked = SettingsMenu.toggleGoogle(this)
+        }
+
+        section(getString(R.string.settings_sec_security))
+        val s = panel(8)
+        row(s, gold(R.drawable.hz_ic_shield), getString(R.string.security_title), getString(R.string.settings_security_hint)) {
+            startActivity(Intent(this, SecurityActivity::class.java))
+        }
+        row(s, gold(R.drawable.hz_ic_bell), getString(R.string.settings_notif), getString(R.string.settings_notif_hint)) {
+            val i = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+            runCatching { startActivity(i) }.onFailure {
+                runCatching {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", packageName, null)))
+                }
+            }
+        }
+
+        section(getString(R.string.settings_sec_support))
+        val h = panel(8)
+        row(h, gold(R.drawable.hz_ic_bug), getString(R.string.report), getString(R.string.settings_report_hint)) { ReportDialog.open(this) }
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+        row(h, gold(R.drawable.hz_ic_info), getString(R.string.about), getString(R.string.settings_about_version,
+            com.velora.multiclone.core.PersianDigits.toPersian(version.substringBefore('-')))) {
             startActivity(Intent(this, AboutActivity::class.java))
         }
     }

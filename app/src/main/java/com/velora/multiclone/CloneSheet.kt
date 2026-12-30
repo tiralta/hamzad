@@ -134,7 +134,7 @@ class CloneSheet(
     }
 
     private fun bindActions() {
-        for (id in intArrayOf(R.id.sheet_pin_box, R.id.sheet_fav_box, R.id.sheet_rename_box, R.id.sheet_shortcut_box)) {
+        for (id in intArrayOf(R.id.sheet_pin_box, R.id.sheet_fav_box, R.id.sheet_rename_box, R.id.sheet_shortcut_box, R.id.sheet_settings_box)) {
             root.findViewById<View>(id).background = HzUi.iconBox()
         }
         bindPinRow()
@@ -154,6 +154,10 @@ class CloneSheet(
         }
         root.findViewById<View>(R.id.sheet_shortcut).setOnClickListener {
             dialog.dismiss(); CloneActions.addShortcut(activity, clone)
+        }
+        // 0.2.40: the copy's own settings (notifications, VPN, advanced, storage) = its detail screen
+        root.findViewById<View>(R.id.sheet_settings).setOnClickListener {
+            dialog.dismiss(); CloneCardAdapter.openDetail(activity, clone)
         }
         root.findViewById<View>(R.id.sheet_delete).setOnClickListener {
             dialog.dismiss(); CloneActions.confirmDelete(activity, clone, started = busy) { changed() }

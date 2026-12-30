@@ -66,7 +66,7 @@
     <string name="report_items_title">در گزارش چه هست</string>
     <string name="report_items">• مدل گوشی، نسخه‌ی اندروید و نسخه‌ی همزاد\n• خطاها، هنگ‌کردن‌ها و توقف‌های ثبت‌شده‌ی همزاد و نسخه‌ها\n• بخش اخیر لاگ خود همزاد\nبدون نام حساب، ایمیل یا داده‌ی داخل نسخه‌ها.</string>
     <string name="report_send_failed">ارسال گزارش انجام نشد</string>
-    <string name="google_services">سرویس‌های گوگل در نسخه‌ها</string>
+    <string name="google_services">سرویس‌های گوگل در کلون‌ها</string>
     <string name="google_services_on">سرویس‌های گوگل در نسخه‌ها روشن شد؛ از اجرای بعدی هر نسخه اعمال می‌شود.</string>
     <string name="google_services_off">سرویس‌های گوگل در نسخه‌ها خاموش شد؛ از اجرای بعدی هر نسخه برداشته می‌شود.</string>
     <string name="about">درباره</string>
@@ -92,8 +92,8 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="status_running">در حال اجرا</string>
     <string name="status_stopped">متوقف</string>
     <string name="google_play_chip">Google Play</string>
-    <string name="detail_title">جزئیات همزاد</string>
-    <string name="detail_settings">تنظیمات نسخه</string>
+    <string name="detail_title">جزئیات کلون</string>
+    <string name="detail_settings">تنظیمات کلون</string>
     <string name="detail_google">سرویس‌های گوگل</string>
     <string name="detail_notifications">اعلان‌ها</string>
     <string name="detail_vpn_only">فقط با VPN</string>
@@ -133,10 +133,10 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="detail_shortcut">میانبر روی صفحهٔ اصلی</string>
     <string name="detail_storage">فضای مصرفی: %1$s</string>
     <string name="detail_storage_loading">فضای مصرفی: …</string>
-    <string name="detail_delete">حذف نسخه</string>
-    <string name="detail_rename">تغییر نام نسخه</string>
+    <string name="detail_delete">حذف کلون</string>
+    <string name="detail_rename">تغییر نام کلون</string>
     <!-- clone identity (clone switching, phase 1) -->
-    <string name="detail_color">رنگ نسخه</string>
+    <string name="detail_color">رنگ کلون</string>
     <string name="pin">سنجاق</string>
     <string name="unpin">برداشتن سنجاق</string>
     <string name="pinned">سنجاق‌شده</string>
@@ -214,7 +214,7 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="cleanup_confirm_all">حافظه‌ی موقت همه‌ی کلون‌ها پاک شود؟ کلون‌ها بسته می‌شوند؛ داده‌ها و حساب‌ها دست نمی‌خورند.</string>
     <string name="cleanup_note">حافظه‌ی موقت فایل‌هایی است که برنامه دوباره می‌سازد. برای آزاد کردن فضای بیشتر می‌توانید کلونی را که لازم ندارید حذف کنید.</string>
     <string name="measuring">در حال اندازه‌گیری…</string>
-    <string name="settings_title">تنظیمات پیشرفته</string>
+    <string name="settings_title">تنظیمات</string>
     <string name="settings_google_hint">نصب سرویس‌های گوگل (Google Play) در هر کلون، از اجرای بعدی آن کلون.</string>
     <string name="settings_report_hint">ساخت گزارش برای ارسال به پشتیبانی؛ این گزارش فقط با انتخاب خودتان فرستاده می‌شود.</string>
     <string name="settings_about_hint">نسخه، حریم خصوصی و مجوزها</string>
@@ -293,18 +293,18 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="sheet_pin_sub">بالای صفحه‌ی خانه</string>
     <string name="sheet_pinned_sub">الان بالای صفحه‌ی خانه است</string>
     <string name="sheet_fav_sub">همه‌ی نسخه‌های این برنامه</string>
-    <string name="sheet_rename_sub">نام دلخواه برای این نسخه</string>
-    <string name="sheet_shortcut">میانبر روی صفحه‌ی اصلی</string>
-    <string name="sheet_shortcut_sub">اجرای مستقیم از صفحه‌ی گوشی</string>
+    <string name="sheet_rename_sub">نام دلخواه برای این کلون</string>
+    <string name="sheet_shortcut">میانبر روی صفحهٔ اصلی</string>
+    <string name="sheet_shortcut_sub">اجرای مستقیم از صفحهٔ گوشی</string>
     <string name="sheet_details">مشخصات</string>
     <string name="sheet_status">وضعیت</string>
-    <string name="sheet_number">شماره‌ی نسخه</string>
+    <string name="sheet_number">شمارهٔ کلون</string>
     <string name="sheet_app_version">نسخه‌ی برنامه</string>
     <string name="sheet_data_size">حجم داده</string>
     <string name="sheet_calculating">در حال محاسبه…</string>
     <string name="sheet_unknown">نامشخص</string>
     <string name="sheet_ready">آماده</string>
-    <string name="sheet_delete">حذف کپی</string>
+    <string name="sheet_delete">حذف کلون</string>
     <string name="sheet_stopped">«%1$s» متوقف شد.</string>
     <string name="sheet_stop_failed">توقف «%1$s» انجام نشد.</string>
     <string name="sheet_star_add">افزودن به مورد علاقه</string>
@@ -394,4 +394,15 @@ https://github.com/Black00Z/Blacks-BlackBox
         <item>امارات</item>
     </string-array>
     <string name="vpn_rule_open">تنظیم «فقط با VPN»</string>
+    <!-- 0.2.40 settings screen sections (owner: one fixed place for each setting) -->
+    <string name="settings_sec_backup">پشتیبان و بازیابی</string>
+    <string name="settings_sec_copies">همهٔ کلون‌ها</string>
+    <string name="settings_sec_security">امنیت و اعلان‌ها</string>
+    <string name="settings_sec_support">پشتیبانی و درباره</string>
+    <string name="settings_security_hint">قفل همزاد با قفل صفحهٔ گوشی، و حریم خصوصی</string>
+    <string name="settings_notif">اعلان‌های همزاد</string>
+    <string name="settings_notif_hint">اجازه و صدای اعلان‌های همزاد و کلون‌ها، در تنظیمات اندروید</string>
+    <string name="settings_about_version">نسخهٔ %1$s، حریم خصوصی و مجوزها</string>
+    <string name="sheet_settings">تنظیمات کلون</string>
+    <string name="sheet_settings_sub">اعلان‌ها، VPN، فضا و موارد پیشرفتهٔ همین کلون</string>
 </resources>

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="settings_backup_hint">نسخه‌ی پشتیبان کلون‌ها در Google Drive و بازگرداندن آن</string>
+    <string name="settings_backup_hint">نسخه‌ی پشتیبان کلون‌ها در \u2068Google Drive\u2069 و بازگرداندن آن</string>
     <string name="backup_menu">پشتیبان‌گیری و بازیابی</string>
     <string name="backup_title">حساب گوگل</string>
     <string name="backup_intro">از نسخه‌ها و داده‌هایشان در گوگل درایو خودتان نسخه‌ی پشتیبان بگیرید و روی گوشی دیگر یا بعد از نصب دوباره برگردانید. فقط با حساب گوگل وارد شوید؛ بقیه خودکار است.</string>
@@ -165,7 +165,7 @@
     <string name="auto_restore_failed">بازیابی خودکار انجام نشد؛ دفعه‌ی بعد دوباره امتحان می‌شود.</string>
     <string name="auto_restore_event">اطلاعات قبلی از گوگل درایو بازیابی شد: %1$s نسخه</string>
     <string name="account_menu">حساب گوگل</string>
-    <string name="account_hint">پشتیبان‌گیری و بازیابی خودکار در Google Drive</string>
+    <string name="account_hint">پشتیبان‌گیری و بازیابی خودکار در \u2068Google Drive\u2069</string>
     <string name="sign_in_menu">ورود با حساب گوگل</string>
     <string name="sign_in_hint">اختیاری</string>
 </resources>

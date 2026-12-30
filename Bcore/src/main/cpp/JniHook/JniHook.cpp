@@ -178,6 +178,19 @@ JniHook::HookJniFun(JNIEnv *env, const char *class_name, const char *method_name
     ALOGD("register class：%s, method：%s success!", class_name, method_name);
 }
 
+void *JniHook::GetNativeFun(JNIEnv *env, const char *class_name, const char *method_name, const char *sign,
+                            bool is_static) {
+    if (HookEnv.art_method_native_offset == 0) return nullptr;
+    jclass clazz = env->FindClass(class_name);
+    if (!clazz) { env->ExceptionClear(); return nullptr; }
+    jmethodID method = is_static ? env->GetStaticMethodID(clazz, method_name, sign)
+                                 : env->GetMethodID(clazz, method_name, sign);
+    if (!method) { env->ExceptionClear(); return nullptr; }
+    auto artMethod = reinterpret_cast<uintptr_t *>(GetArtMethod(env, clazz, method));
+    if (artMethod == nullptr || !HasAccessFlag((char *) artMethod, kAccNative)) return nullptr;
+    return reinterpret_cast<void *>(artMethod[HookEnv.art_method_native_offset]);
+}
+
 __attribute__((section (".mytext")))  JNICALL void native_offset
         (JNIEnv *env, jclass obj) {
 }

@@ -210,6 +210,8 @@ public class BActivityThread extends IBActivityThread.Stub {
                         + ", this process already runs " + boundNow.appInfo.packageName);
             }
             this.mAppConfig = appConfig;
+            // 0.2.40: the getCallingUid hook answers from native memory (no Java inside the hook)
+            top.niunaijun.blackbox.core.CallingUidState.onConfig(appConfig);
             IBinder iBinder = asBinder();
             try {
                 iBinder.linkToDeath(new DeathRecipient() {
@@ -221,6 +223,7 @@ public class BActivityThread extends IBActivityThread.Stub {
                             } catch (RemoteException ignored) {
                             }
                             mAppConfig = null;
+                            top.niunaijun.blackbox.core.CallingUidState.onConfig(null);
                         }
                     }
                 }, 0);
@@ -563,6 +566,7 @@ public class BActivityThread extends IBActivityThread.Stub {
         }
 
         NativeCore.init(Build.VERSION.SDK_INT);
+        top.niunaijun.blackbox.core.CallingUidState.onConfig(getAppConfig());
         if (applicationInfo.nativeLibraryDir != null
                 && new File(applicationInfo.nativeLibraryDir, "libchrome.so").isFile()) {
             NativeCore.enableChromiumLinkerReservationCompatibility(applicationInfo.nativeLibraryDir);

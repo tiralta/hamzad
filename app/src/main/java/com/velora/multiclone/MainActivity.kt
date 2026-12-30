@@ -239,10 +239,7 @@ class MainActivity : AppCompatActivity() {
         item(R.drawable.hz_ic_bell, R.string.nav_notifications) { open(NotificationsActivity::class.java) }.also { drawerNotifications = it }
         item(R.drawable.hz_ic_chart, R.string.stats_title) { open(StatsActivity::class.java) }
         item(R.drawable.hz_ic_broom, R.string.cleanup_title) { open(CleanupActivity::class.java) }
-        item(R.drawable.hz_ic_shield, R.string.security_title) { open(SecurityActivity::class.java) }
-        item(R.drawable.hz_ic_gear, R.string.settings_title) { open(AdvancedSettingsActivity::class.java) }
-        item(R.drawable.hz_ic_bug, R.string.report) { ReportDialog.open(this) }
-        item(R.drawable.hz_ic_info, R.string.about) { open(AboutActivity::class.java) }
+        // 0.2.40 (owner: one place per action): security, report and about live in «تنظیمات» (gear) only
     }
 
     private fun open(cls: Class<*>) = startActivity(Intent(this, cls))

@@ -102,6 +102,18 @@ public class ProbeActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(sb.toString());
         setContentView(tv);
+        // 0.2.40 uidgc smoke: Binder.getCallingUid() + GC stress (UidGcProbe), once per marker
+        File uidgcMark = new File(getFilesDir(), "uidgc-once");
+        if (uidgcMark.exists()) {
+            String id = "0";
+            try {
+                id = new String(Files.readAllBytes(uidgcMark.toPath()), StandardCharsets.UTF_8).trim();
+            } catch (Throwable t) {
+                Log.w(TAG, "uidgc marker unreadable", t);
+            }
+            uidgcMark.delete();
+            UidGcProbe.start(this, id, 25);
+        }
         // 0.2.36 nativereport smoke: a native crash of the copy (SIGABRT) once, after a marker
         // line that the tombstone's log section should carry
         File nativeMark = new File(getFilesDir(), "native-crash-once");

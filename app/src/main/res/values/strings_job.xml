@@ -3,7 +3,7 @@
 <resources>
     <string name="job_channel">پشتیبان‌گیری و بازیابی</string>
     <string name="job_restoring">در حال بازیابی… %1$s</string>
-    <string name="job_backup_saving">در حال ذخیره در پوشه یا Google Drive…</string>
+    <string name="job_backup_saving">در حال ذخیره در پوشه یا \u2068Google Drive\u2069…</string>
     <string name="job_restore_done">بازیابی تمام شد</string>
     <string name="job_restore_done_errors">بازیابی با خطا تمام شد</string>
     <string name="job_restore_done_text">%1$s نسخه برگشت؛ %2$s خطا</string>

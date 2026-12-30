@@ -38,6 +38,23 @@ public class NativeCore {
 
     public static native void addIORule(String targetPath, String relocatePath);
 
+    // 0.2.40: state of the Binder.getCallingUid hook, which answers from native memory only (it is a
+    // @CriticalNative method: calling Java from it crashed copies in the GC, reports #65-#67).
+    public static native void setUidState(int active, int hostUid, int ownAppId, int callingBUid, int webView);
+
+    public static native void putPidAppId(int pid, int appId, int ttlMs);
+
+    public static native void putPackageAppId(String pkg, int appId);
+
+    /** Blocks up to [timeoutMs]; the pids the hook could not place (empty array when none). */
+    public static native int[] awaitUidMisses(int timeoutMs);
+
+    /** The package part of /proc/<pid>/cmdline, or null. */
+    public static native String cmdlinePackage(int pid);
+
+    /** The hook's rules for [orig] with a given calling pid (self-test, debug smokes). */
+    public static native int resolveCallingUidForTest(int orig, int pid);
+
     public static native void hideXposed();
 
     public static native boolean disableHiddenApi();

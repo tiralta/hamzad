@@ -36,7 +36,8 @@ class UiGallerySmokeActivity : AppCompatActivity() {
             "report" -> ReportDialog.open(this)
             // 0.2.20: «ارسال گزارش» drawn as in a build with the reports token (nothing is sent)
             "report_send" -> ReportDialog.open(this, previewSend = true)
-            "popup" -> SettingsMenu.show(this, anchor)
+            // 0.2.40: the copy detail «تنظیمات» popup is gone; it opens the settings screen
+            "popup" -> { startActivity(Intent(this, AdvancedSettingsActivity::class.java)); finish() }
             "backup" -> { startActivity(Intent(this, com.velora.multiclone.backup.BackupActivity::class.java)); finish() }
             // 0.2.20 sign-in screen redesign, drawn as signed out / signed in / guest (nothing is saved)
             "signin_out", "signin_in", "signin_guest", "signin_restoring", "signin_restored" -> {
