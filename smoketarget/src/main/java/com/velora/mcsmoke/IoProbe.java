@@ -40,7 +40,7 @@ import java.nio.charset.StandardCharsets;
 final class IoProbe {
     private static final String TAG = "MCSMOKE";
     static final String URL_SMALL = "https://www.google.com/robots.txt";
-    static final ComponentName SINK = new ComponentName("com.velora.multiclone", "com.velora.multiclone.ShareSinkActivity");
+    static final ComponentName SINK = new ComponentName("com.tiralta.hamzad", "com.velora.multiclone.ShareSinkActivity");
 
     static void start(Activity a) {
         start(a, null);

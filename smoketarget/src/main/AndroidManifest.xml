@@ -4,6 +4,8 @@
         <package android:name="com.google.android.gms" />
         <package android:name="com.android.vending" />
         <package android:name="com.google.android.gsf" />
+        <package android:name="com.tiralta.hamzad" />
+        <!-- old Hamzad applicationId (before 0.2.37), for the appid-migration workflow -->
         <package android:name="com.velora.multiclone" />
         <provider android:authorities="com.google.android.gsf.gservices" />
     </queries>

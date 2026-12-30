@@ -1,8 +1,10 @@
 # همزاد (Velora Hamzad)
 
-Formerly «چندتایی» (MultiClone). Display name since 0.2.4: «همزاد» / "Velora Hamzad"; the
-applicationId stays `com.velora.multiclone` (same signing key, same data), so it installs over
-every earlier version.
+Formerly «چندتایی» (MultiClone). Display name since 0.2.4: «همزاد» / "Velora Hamzad".
+**0.2.37: applicationId is `com.tiralta.hamzad`** (Tiralta brand; before: `com.velora.multiclone`).
+Kotlin/Java namespace and class names stay `com.velora.multiclone`. To Android it is a NEW app: it
+installs beside the old one and does not see its copies; copies move with a «پشتیبان امن» file
+(see `docs/appid-migration.md`). Same signing key as every earlier release.
 
 Android app (Persian, RTL) that runs several independent copies of an installed app or game —
 like Parallel Space / App Cloner — mainly to play one game with several accounts.

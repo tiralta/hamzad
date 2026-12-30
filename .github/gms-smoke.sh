@@ -39,7 +39,8 @@ OUT=smoke-out; mkdir -p $OUT
 export ADB_RETRY_LOG=$OUT/adb-retries.txt; : > $ADB_RETRY_LOG
 adb_retry_install "${RUNNER_TEMP:-/tmp}/adb-retry-bin"
 PKG=com.velora.mcsmoke
-HOST=com.velora.multiclone
+HOST=com.tiralta.hamzad      # applicationId since 0.2.37
+CLS=com.velora.multiclone    # namespace: activity/service classes keep this name
 RESULT=0
 adb wait-for-device
 SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); echo "$SDK" > $OUT/sdk.txt
@@ -119,7 +120,7 @@ launch_copy() {
   local name=$1; shift
   echo "======== phase $name"
   adb logcat -c
-  timeout 60 adb shell am start -W -n $HOST/.MainActivity > $OUT/$name-main.txt 2>&1 || true
+  timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity > $OUT/$name-main.txt 2>&1 || true
   sleep 8
   shot $OUT/$name-main.png
   # Google Play images sometimes drop adb for a moment while Play Store updates Google Play
@@ -128,10 +129,10 @@ launch_copy() {
   # again; a launch that ran is never retried.
   local st
   adb wait-for-device
-  if ! st=$(timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG "$@" 2>&1) || echo "$st" | grep -qiE "device offline|no devices|error: closed"; then
+  if ! st=$(timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG "$@" 2>&1) || echo "$st" | grep -qiE "device offline|no devices|error: closed"; then
     echo "$name: am start did not reach the device ($st), once more"
     sleep 10; adb wait-for-device
-    timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG "$@"
+    timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG "$@"
   else
     echo "$st"
   fi
@@ -177,7 +178,7 @@ check_gms() {
 list_check() {
   local name=$1
   adb logcat -c
-  timeout 30 adb shell am start -n $HOST/.SmokeActivity --ez listonly true >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --ez listonly true >/dev/null 2>&1
   for i in $(seq 1 24); do
     sleep 5
     timeout 30 adb logcat -d -s MCSMOKE:I | grep -qE "LIST n=|LIST_ERROR" && break
@@ -348,7 +349,7 @@ soak() {
     [ -n "$b" ] && [ "$b" = "$blackpid" ] || { [ -n "$blackpid" ] && { echo "$name t=${t}s: engine :black pid $blackpid -> ${b:-none}"; deaths=$((deaths+1)); }; blackpid=$b; }
     [ -n "$m" ] && [ "$m" = "$mainpid" ] || { [ -n "$mainpid" ] && { echo "$name t=${t}s: host main pid $mainpid -> ${m:-none}"; deaths=$((deaths+1)); }; mainpid=$m; }
     local before; before=$(grep -c "MCSMOKE.*LIST n=" $f)
-    timeout 30 adb shell am start -n $HOST/.SmokeActivity --ez listonly true >/dev/null 2>&1
+    timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --ez listonly true >/dev/null 2>&1
     lists=$((lists+1))
     for i in $(seq 1 12); do sleep 5; [ "$(grep -c 'MCSMOKE.*LIST n=' $f)" -gt "$before" ] && break; done
     local line; line=$(grep -oE "MCSMOKE.*(LIST n=|LIST_ERROR).*" $f | tail -1 | sed 's/^.*MCSMOKE *: //')
@@ -359,7 +360,7 @@ soak() {
   # (the probe activity may still be on top, then it gets no new onCreate: the engine's
   # LAUNCH result=true counts as well as a new TARGET_STARTED)
   local before; before=$(grep -cE "TARGET_STARTED|LAUNCH result=true" $f)
-  timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG >/dev/null 2>&1
   local relaunched=0
   for i in $(seq 1 36); do sleep 5; [ "$(grep -cE 'TARGET_STARTED|LAUNCH result=true' $f)" -gt "$before" ] && { relaunched=1; break; }; done
   sleep 5

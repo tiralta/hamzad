@@ -124,6 +124,10 @@ jobs:
           cp app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host.apk
           cp smoketarget/build/outputs/apk/debug/smoketarget-debug.apk apks/probe.apk
           unzip -l apks/host.apk | grep '\.so$'
+          # 0.2.37: applicationId com.tiralta.hamzad (namespace/classes stay com.velora.multiclone).
+          AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
+          HB=$($AAPT dump badging apks/host.apk | sed -n 1p); echo "$HB"
+          echo "$HB" | grep -q "^package: name='com.tiralta.hamzad'" || { echo "host.apk is not com.tiralta.hamzad"; exit 1; }
       - name: Build previous hosts v0.1.1, v0.2.0, v0.2.1, v0.2.2, 0.2.3 (x86_64) for the upgrade tests
         run: |
           # Same engine/app code as those releases, built for x86_64 with this job's debug key so
@@ -143,6 +147,10 @@ jobs:
               sed -i "s/abiFilters 'arm64-v8a', *'armeabi-v7a'/abiFilters 'x86_64'/" app/build.gradle
               sed -i "s/abiFilters 'arm64-v8a' *, *'armeabi-v7a'/abiFilters 'x86_64'/" Bcore/build.gradle
               grep -n "abiFilters" app/build.gradle Bcore/build.gradle || true
+              # 0.2.37: the upgrade smokes install the current build over these hosts, so they get the
+              # current applicationId (their engine code and data layout stay as released).
+              sed -i 's/applicationId "com.velora.multiclone"/applicationId "com.tiralta.hamzad"/' app/build.gradle
+              grep -q 'applicationId "com.tiralta.hamzad"' app/build.gradle || { echo "old host $NAME: applicationId not switched"; exit 1; }
               mkdir -p Bcore/src/main/cpp/Dobby/x86_64 app/src/debug
               cp "$GITHUB_WORKSPACE/Bcore/src/main/cpp/Dobby/x86_64/libdobby.a" Bcore/src/main/cpp/Dobby/x86_64/
               rm -rf app/src/debug && cp -r "$GITHUB_WORKSPACE/app/src/debug" app/src/debug
@@ -425,7 +433,7 @@ jobs:
           MC_KEY_PASSWORD: ${{ secrets.MC_KEY_PASSWORD }}
           # Optional override of the OAuth Web client ID (default: hamzadWebClientId in gradle.properties).
           HAMZAD_WEB_CLIENT_ID: ${{ secrets.HAMZAD_WEB_CLIENT_ID }}
-          # 0.2.18 automatic crash reports (Issues read/write on veloratrade/hamzad-reports only).
+          # 0.2.18 automatic crash reports (Issues read/write on tiralta/hamzad-reports only).
           # Only the release build of a push to main gets it; PR / other builds build with an empty
           # token, which turns sending off (app/build.gradle -> BuildConfig.HAMZAD_REPORTS_TOKEN).
           # Owner 2026-12-27: phone-test build of 0.2.23 (manual dispatch on feat/clone-organize) sends reports too.
@@ -449,6 +457,11 @@ jobs:
           echo "signer SHA-256: $GOT"
           test "$GOT" = "$WANT" || { echo "signing certificate mismatch (want $WANT)"; exit 1; }
           "$ANDROID_HOME/build-tools/$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|native-code" || true
+          # 0.2.37: release package must be the new applicationId with this build.gradle's versionCode.
+          VC=$(sed -n 's/^ *versionCode \([0-9]*\).*/\1/p' app/build.gradle | head -1)
+          RB=$("$ANDROID_HOME/build-tools/$BT/aapt2" dump badging "$APK" | sed -n 1p); echo "$RB"
+          echo "$RB" | grep -q "^package: name='com.tiralta.hamzad' versionCode='$VC'" \
+            || { echo "release APK package/versionCode mismatch (want com.tiralta.hamzad vc$VC)"; exit 1; }
           ls -l "$APK"; sha256sum "$APK"
           echo "path=$APK" >> "$GITHUB_OUTPUT"
 
@@ -460,7 +473,7 @@ jobs:
           retention-days: 30
 
       # 0.2.19: end-to-end check of the crash-report path with the token the APK carries (create a
-      # "[ci-selftest] <versionName> <sha>" issue in veloratrade/hamzad-reports with the app's
+      # "[ci-selftest] <versionName> <sha>" issue in tiralta/hamzad-reports with the app's
       # labels, find it, comment, close; .github/reports-selftest.sh). Runs AFTER the APK is
       # uploaded and never holds it back (continue-on-error): a failure shows as an error
       # annotation and in the job summary; the owner decides later whether to gate on it. Without

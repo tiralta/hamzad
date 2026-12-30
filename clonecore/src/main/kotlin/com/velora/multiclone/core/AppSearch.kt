@@ -17,8 +17,15 @@ object AppSearch {
         return normalize(label).contains(q) || packageName.lowercase().contains(q)
     }
 
-    /** Apps that may be cloned: not this app and not engine-internal packages. */
+    /**
+     * Hamzad's own applicationIds, old and new (0.2.37 moved com.velora.multiclone -> com.tiralta.hamzad).
+     * During the move both apps are installed side by side; neither may be offered as a copy.
+     */
+    val HAMZAD_IDS = setOf("com.velora.multiclone", "com.tiralta.hamzad")
+
+    /** Apps that may be cloned: not this app (nor Hamzad under its other id) and not engine-internal packages. */
     fun isCloneable(packageName: String, hostPackage: String): Boolean =
         packageName != hostPackage && !packageName.startsWith("$hostPackage.") &&
+            HAMZAD_IDS.none { packageName == it || packageName.startsWith("$it.") } &&
             PackageNames.isValid(packageName)
 }

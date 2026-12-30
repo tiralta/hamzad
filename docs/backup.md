@@ -188,7 +188,8 @@ Documents) و «اتصال Google Drive» (پوشه‌ی پنهان همزاد �
 
 **Owner setup for Drive (Google Cloud project hamzad-518420):** enable *Google Drive API*;
 OAuth consent screen → add scopes `.../auth/drive.appdata`, `email`, `openid`; add test users while
-in Testing; Android OAuth client for `com.velora.multiclone` with the **release signer SHA-1**
+in Testing; Android OAuth client for `com.tiralta.hamzad` (0.2.37+; `com.velora.multiclone` for
+older builds) with the **release signer SHA-1**
 (the debug SHA-1 too for debug builds). Without it «اتصال Google Drive» fails; the phone folder
 works without any setup.
 

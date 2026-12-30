@@ -148,6 +148,9 @@ class AppSearchTest {
     @Test fun hostNotCloneable() = assertFalse(AppSearch.isCloneable("com.velora.multiclone", "com.velora.multiclone"))
     @Test fun hostSubPackageNotCloneable() = assertFalse(AppSearch.isCloneable("com.velora.multiclone.p0", "com.velora.multiclone"))
     @Test fun gameCloneable() = assertTrue(AppSearch.isCloneable("com.supercell.clashroyale", "com.velora.multiclone"))
+    @Test fun oldHamzadNotCloneableInNew() = assertFalse(AppSearch.isCloneable("com.velora.multiclone", "com.tiralta.hamzad"))
+    @Test fun newHamzadNotCloneableInOld() = assertFalse(AppSearch.isCloneable("com.tiralta.hamzad", "com.velora.multiclone"))
+    @Test fun gameCloneableInNew() = assertTrue(AppSearch.isCloneable("com.supercell.clashroyale", "com.tiralta.hamzad"))
 }
 
 class AddReportTest {

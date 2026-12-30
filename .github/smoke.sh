@@ -70,7 +70,8 @@ OUT=smoke-out; mkdir -p $OUT
 export ADB_RETRY_LOG=$OUT/adb-retries.txt; : > $ADB_RETRY_LOG
 adb_retry_install "${RUNNER_TEMP:-/tmp}/adb-retry-bin"
 PKG=com.velora.mcsmoke
-HOST=com.velora.multiclone
+HOST=com.tiralta.hamzad      # applicationId since 0.2.37
+CLS=com.velora.multiclone    # namespace: activity/service classes keep this name
 RESULT=0
 adb wait-for-device
 adb shell getprop ro.build.version.sdk | tee $OUT/sdk.txt
@@ -195,10 +196,10 @@ density_reset() { timeout 20 adb shell wm density reset >/dev/null 2>&1; sleep 3
 capture_main() {
   go_home; sleep 3
   density_mockup
-  timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 10
+  timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 10
   ui_dump $SHOTS/$1-main-ui.xml
   if ! grep -q "id/main_root\|id/list\"" $SHOTS/$1-main-ui.xml; then
-    timeout 60 adb shell am start -W --activity-clear-top -n $HOST/.MainActivity >/dev/null 2>&1; sleep 10
+    timeout 60 adb shell am start -W --activity-clear-top -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 10
     ui_dump $SHOTS/$1-main-ui.xml
   fi
   shot $SHOTS/$1-main.png
@@ -261,7 +262,7 @@ freeze_test() {
 # list_only <name> : asks the engine for the list (SmokeActivity listonly); writes $name-logcat.txt
 list_only() {
   local name=$1
-  timeout 30 adb shell am start -n $HOST/.SmokeActivity --ez listonly true >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --ez listonly true >/dev/null 2>&1
   for i in $(seq 1 30); do
     sleep 2
     if timeout 30 adb logcat -d -s MCSMOKE:I | grep -qE "LIST n=|LIST_ERROR"; then break; fi
@@ -278,10 +279,10 @@ run_phase() {
   phase $name
   adb logcat -c
   # Bound every adb call so a hang fails the phase instead of the whole job.
-  timeout 60 adb shell am start -W -n $HOST/.MainActivity > $OUT/$name-main.txt 2>&1 || echo "(am start -W timed out or failed)" >> $OUT/$name-main.txt
+  timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity > $OUT/$name-main.txt 2>&1 || echo "(am start -W timed out or failed)" >> $OUT/$name-main.txt
   sleep 12
   ui_dump $OUT/$name-ui.xml
-  timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG "$@"
+  timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG "$@"
   local looped=0
   for i in $(seq 1 36); do
     sleep 5
@@ -441,7 +442,7 @@ fi
 phase screens
 capture_main after
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.ScreenSmokeActivity --es pkg $PKG --ei slot "${OLD_SLOT:-0}" >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.ScreenSmokeActivity --es pkg $PKG --ei slot "${OLD_SLOT:-0}" >/dev/null 2>&1
 sleep 8
 shot $SHOTS/after-detail.png
 ui_dump $SHOTS/after-detail-ui.xml
@@ -452,7 +453,7 @@ grep -q "id/detail_run" $SHOTS/after-back-ui.xml && { timeout 20 adb shell input
 # 0.2.8: every screen reachable from the new home (debug hook opens the non-exported ones)
 NSHOT=0
 for S in drawer copies stats cleanup settings security notifications about pick vpn; do
-  timeout 30 adb shell am start -n $HOST/.ScreenSmokeActivity --es screen $S >/dev/null 2>&1; sleep 7
+  timeout 30 adb shell am start -n $HOST/$CLS.ScreenSmokeActivity --es screen $S >/dev/null 2>&1; sleep 7
   shot $SHOTS/after-$S.png; ui_dump $SHOTS/after-$S-ui.xml
   [ -s $SHOTS/after-$S.png ] && NSHOT=$((NSHOT+1))
   timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
@@ -471,7 +472,7 @@ tap_id() {  # tap_id <ui.xml> <view id> : taps the centre of the first view with
   timeout 20 adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
 for G in error report report_send report_sending report_queued report_sent report_failed report_off stability delete rename color missing popup backup signin_out signin_in signin_guest signin_restoring signin_restored settings_guest settings_in; do
-  timeout 30 adb shell am start -n $HOST/.UiGallerySmokeActivity --es show $G >/dev/null 2>&1; sleep 7
+  timeout 30 adb shell am start -n $HOST/$CLS.UiGallerySmokeActivity --es show $G >/dev/null 2>&1; sleep 7
   case $G in report*) ui_dump $SHOTS/ui-$G-ui.xml
     # 0.2.21: one button only (report_send), no dialog buttons
     res "$G (info) send-button=$(grep -q 'id/report_send"' $SHOTS/ui-$G-ui.xml && echo yes || echo no) enabled=$(grep -oE 'resource-id="[^"]*:id/report_send"[^>]*enabled="(true|false)"' $SHOTS/ui-$G-ui.xml | grep -oE 'enabled="[a-z]+"' | head -1) other-buttons=$(grep -cE 'android:id/button[123]' $SHOTS/ui-$G-ui.xml) label=[$(grep -oE 'text="[^"]*"[^>]*resource-id="[^"]*:id/report_send_label"' $SHOTS/ui-$G-ui.xml | sed -E 's/^text="([^"]*)".*/\1/')]" ;;
@@ -484,7 +485,7 @@ for G in error report report_send report_sending report_queued report_sent repor
   if [ $G = signin_out ] && tap_id $SHOTS/ui-$G-ui.xml b_guest; then
     sleep 6; ui_dump $SHOTS/guest-home-ui.xml; shot $SHOTS/guest-home.png
     res "guest-home (info) main=$(grep -q 'id/main_root\|id/list"' $SHOTS/guest-home-ui.xml && echo yes || echo no) backup-text=$(grep -c 'پشتیبان' $SHOTS/guest-home-ui.xml)"
-    timeout 20 adb shell am start -n $HOST/.MainActivity --ez hz_open_drawer true >/dev/null 2>&1; sleep 5
+    timeout 20 adb shell am start -n $HOST/$CLS.MainActivity --ez hz_open_drawer true >/dev/null 2>&1; sleep 5
     ui_dump $SHOTS/guest-drawer-ui.xml; shot $SHOTS/guest-drawer.png
     res "guest-drawer (info) backup-text=$(grep -c 'پشتیبان' $SHOTS/guest-drawer-ui.xml)"
     go_home; sleep 2
@@ -494,12 +495,12 @@ for G in error report report_send report_sending report_queued report_sent repor
   timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
 done
 # 0.2.20 (info): the picker's loading state, held by the debug extra (what shows while the engine restarts)
-timeout 30 adb shell am start -n $HOST/.ScreenSmokeActivity --es screen pickloading >/dev/null 2>&1; sleep 7
+timeout 30 adb shell am start -n $HOST/$CLS.ScreenSmokeActivity --es screen pickloading >/dev/null 2>&1; sleep 7
 ui_dump $SHOTS/pick-loading-ui.xml; shot $SHOTS/pick-loading.png
 res "pick-loading (info) text=$(grep -q 'در حال بارگذاری برنامه‌ها' $SHOTS/pick-loading-ui.xml && echo yes || echo no) empty-state=$(grep -q 'id/empty_title' $SHOTS/pick-loading-ui.xml && grep -q 'برنامه‌ای پیدا نشد' $SHOTS/pick-loading-ui.xml && echo yes || echo no)"
 timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
 # 0.2.13 (info): the app picker scrolls — first visible app labels before / after a swipe
-timeout 30 adb shell am start -n $HOST/.ScreenSmokeActivity --es screen pick >/dev/null 2>&1; sleep 9
+timeout 30 adb shell am start -n $HOST/$CLS.ScreenSmokeActivity --es screen pick >/dev/null 2>&1; sleep 9
 ui_dump $SHOTS/pick-top-ui.xml; shot $SHOTS/pick-top.png
 no_swipe || { timeout 20 adb shell input swipe 160 560 160 120 600; sleep 3; }
 ui_dump $SHOTS/pick-scrolled-ui.xml; shot $SHOTS/pick-scrolled.png
@@ -509,7 +510,7 @@ res "pick-scroll (info) rows=$(grep -oE 'resource-id="[^"]*:id/title"' $SHOTS/pi
 timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
 # 0.2.14 (info): picker in list and grid mode, and the home card's ⋮ bottom sheet (normal and
 # large text). Taps go through the view tree (tap_id), like a finger.
-timeout 30 adb shell am start -n $HOST/.ScreenSmokeActivity --es screen pick >/dev/null 2>&1; sleep 9
+timeout 30 adb shell am start -n $HOST/$CLS.ScreenSmokeActivity --es screen pick >/dev/null 2>&1; sleep 9
 ui_dump $SHOTS/pick-list-ui.xml; shot $SHOTS/pick-list.png
 tap_id $SHOTS/pick-list-ui.xml layout_toggle; sleep 4
 ui_dump $SHOTS/pick-grid-ui.xml; shot $SHOTS/pick-grid.png
@@ -521,7 +522,7 @@ tap_id $SHOTS/pick-grid-ui.xml layout_toggle; sleep 3
 res "pick-layout (info) list rows=$L_ROWS grid tiles=$G_TILES package-name texts=$PKG_TXT"
 timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
 sheet_shot() {  # sheet_shot <tag> : home screen, ⋮ of the first card, screenshot, scroll, screenshot
-  timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 5
+  timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 5
   ui_dump $SHOTS/$1-main-ui.xml
   if tap_id $SHOTS/$1-main-ui.xml more; then
     sleep 3; ui_dump $SHOTS/$1-ui.xml; shot $SHOTS/$1.png
@@ -536,19 +537,19 @@ sheet_shot() {  # sheet_shot <tag> : home screen, ⋮ of the first card, screens
 sheet_shot sheet
 timeout 20 adb shell settings put system font_scale 1.3 >/dev/null 2>&1; sleep 2
 sheet_shot sheet-largefont
-timeout 30 adb shell am start -n $HOST/.ScreenSmokeActivity --es screen pick >/dev/null 2>&1; sleep 8
+timeout 30 adb shell am start -n $HOST/$CLS.ScreenSmokeActivity --es screen pick >/dev/null 2>&1; sleep 8
 shot $SHOTS/pick-largefont.png
 timeout 20 adb shell input keyevent KEYCODE_BACK; sleep 2
 timeout 20 adb shell settings put system font_scale 1.0 >/dev/null 2>&1; sleep 2
 # the home screen scrolled to the bottom (tools row + bottom bar under the grid)
-timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 4
+timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 4
 no_swipe || { timeout 20 adb shell input swipe 160 560 160 80 700; sleep 3; }
 shot $SHOTS/after-main-bottom.png
 go_home; sleep 2
 res "screens (info) 0.2.8 screens captured: $NSHOT/10"
 # 0.2.33 (info): the home with six demo tiles (debug extra hz_demo_home) for the overlay on the
 # owner's mockup, at density 130 (≈394 dp) on every API.
-timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 9
+timeout 60 adb shell am start -W --activity-clear-task -n $HOST/$CLS.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 9
 shot $SHOTS/home-demo-394dp.png
 go_home; sleep 2
 # wm_restore : display size and density back to the panel's own, then wait until adb and the
@@ -569,12 +570,12 @@ wm_restore() {
 WM540="skipped (API $SDK)"
 if [ "$SDK" = 37 ]; then
   timeout 20 adb shell wm size 540x1170 >/dev/null 2>&1; timeout 20 adb shell wm density 220 >/dev/null 2>&1; sleep 5
-  timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
+  timeout 60 adb shell am start -W --activity-clear-task -n $HOST/$CLS.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
   shot $SHOTS/home-demo-540.png
   WM540="$(timeout 20 adb shell wm size 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
   go_home; sleep 2
   timeout 20 adb shell wm size 295x640 >/dev/null 2>&1; timeout 20 adb shell wm density 120 >/dev/null 2>&1; sleep 5
-  timeout 60 adb shell am start -W --activity-clear-task -n $HOST/.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
+  timeout 60 adb shell am start -W --activity-clear-task -n $HOST/$CLS.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 8
   shot $SHOTS/home-demo-295.png
   go_home; sleep 2
   wm_restore
@@ -588,7 +589,7 @@ phase bgwait
 go_home; sleep 45
 adb logcat -c
 freeze_info bgwait
-timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 10
+timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 10
 ui_dump $OUT/bgwait-ui.xml
 list_only bgwait
 OK=1
@@ -626,11 +627,11 @@ timeout 20 adb shell pm grant $HOST android.permission.POST_NOTIFICATIONS >/dev/
 ER_USER=$(timeout 30 adb shell ps -A -o USER,NAME 2>/dev/null | tr -d '\r' | awk -v h=$HOST '$2==h {print $1; exit}')
 copy_pids() { timeout 30 adb shell ps -A -o USER,PID,NAME 2>/dev/null | tr -d '\r' | awk -v u="$ER_USER" -v p=$PKG '$1==u && $3==p {print $2}' | sort -n | tr '\n' ' ' | sed 's/ $//'; }
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG >/dev/null 2>&1
 for i in $(seq 1 36); do sleep 5; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "TARGET_STARTED" && break; done
 sleep 4; go_home; sleep 6
 ER_BEFORE=$(copy_pids)
-timeout 60 adb shell dumpsys activity services $HOST/.EngineKeepService 2>/dev/null | tr -d '\r' > $OUT/enginerestore-fgs.txt
+timeout 60 adb shell dumpsys activity services $HOST/$CLS.EngineKeepService 2>/dev/null | tr -d '\r' > $OUT/enginerestore-fgs.txt
 ER_FGS=0; grep -q "isForeground=true" $OUT/enginerestore-fgs.txt && ER_FGS=1
 grep -E "ServiceRecord|isForeground|foregroundId|types=" $OUT/enginerestore-fgs.txt | head -6
 timeout 20 adb shell cmd statusbar expand-notifications >/dev/null 2>&1; sleep 3
@@ -658,7 +659,7 @@ grep -qE "MultiCloneRestore RESTORED pkg=$PKG" $OUT/enginerestore-logcat.txt || 
 for p in $ER_BEFORE; do echo " $ER_AFTER " | grep -q " $p " && { echo "old copy pid $p still alive (did not end with its server)"; OK=0; }; done
 [ $ER_FGS = 1 ] || { echo "«اجرای نسخه‌ها» was not a foreground service while the copy ran"; OK=0; }
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.ReportSmokeActivity >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.ReportSmokeActivity >/dev/null 2>&1
 for i in $(seq 1 20); do sleep 2; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "REPORT chars=" && break; done
 sleep 3
 shot $OUT/0215-report.png
@@ -684,7 +685,7 @@ verdict enginerestore $OK
 phase screentoggle
 adb logcat -c; timeout 20 adb logcat -b events -c >/dev/null 2>&1 || true
 timeout 20 adb shell setprop debug.mcsmoke.slowrcv 12000
-timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG >/dev/null 2>&1
 for i in $(seq 1 36); do sleep 5; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "TARGET_STARTED" && break; done
 ST_PID=$(timeout 30 adb logcat -d -s MCSMOKE:I | grep "TARGET_STARTED" | tail -1 | grep -oE " pid=[0-9]+" | cut -d= -f2)
 sleep 20; go_home; sleep 10
@@ -727,13 +728,13 @@ verdict screentoggle $OK
 
 # ---- killfg: kill the engine server while the main screen is in front, list right away
 phase killfg
-timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 8
+timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 8
 adb logcat -c
 KF=$(kill_black killfg); echo "$KF" | tee -a $OUT/result.txt
 OK=1; echo "$KF" | grep -q "killed :black" || OK=0
 list_only killfg
 listed_old killfg || { echo "list after the kill misses the old copy"; OK=0; }
-sleep 3; timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 6
+sleep 3; timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 6
 ui_dump $OUT/killfg-ui.xml
 ui_lists_copy $OUT/killfg-ui.xml && echo "main screen lists the copy" || { echo "main screen does not list the copy"; OK=0; }
 verdict killfg $OK
@@ -788,7 +789,7 @@ fr_step() { # fr_step <tag> <am args...> : FullRestoreSmokeActivity, waits for t
   # CI flake (API 35, after the GMS copy phases): adbd can drop for a while; wait for it first.
   timeout 150 adb wait-for-device >/dev/null 2>&1 || true
   adb logcat -c
-  timeout 30 adb shell am start -n $HOST/.FullRestoreSmokeActivity --es pkg $PKG "$@" >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.FullRestoreSmokeActivity --es pkg $PKG "$@" >/dev/null 2>&1
   for i in $(seq 1 48); do
     sleep 5
     timeout 30 adb logcat -d -s MCSMOKE:I | grep -qE "TARGET_STARTED|FRSMOKE DONE|FRSMOKE LAUNCH .*ok=(false|null)" && break
@@ -855,7 +856,7 @@ go_home; sleep 2
 phase vpnscope
 timeout 150 adb wait-for-device >/dev/null 2>&1 || true
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.VpnScopeSmokeActivity --es pkg $PKG >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.VpnScopeSmokeActivity --es pkg $PKG >/dev/null 2>&1
 for i in $(seq 1 24); do
   sleep 5
   timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "VPNSCOPE DONE" && break
@@ -871,7 +872,7 @@ go_home; sleep 2
 # ---- undorestore (info): «برگرداندن» of the data a REPLACE restore moved to restore-safety.
 phase "undorestore (info)"
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.UndoRestoreSmokeActivity --es pkg $PKG >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.UndoRestoreSmokeActivity --es pkg $PKG >/dev/null 2>&1
 for i in $(seq 1 48); do sleep 5; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "URSMOKE DONE" && break; done
 timeout 90 adb logcat -d -v threadtime > $OUT/undorestore-logcat.txt
 grep -E "MCSMOKE|MultiCloneBackup" $OUT/undorestore-logcat.txt | sed 's/^.*\(MCSMOKE\|MultiCloneBackup\) *: //' | cut -c1-600 | head -40 || true
@@ -889,7 +890,7 @@ go_home; sleep 2
 names() { # names <tag> [am args...] : RenameSmokeActivity, waits for its NAMES line
   local tag=$1; shift
   adb logcat -c
-  timeout 30 adb shell am start -n $HOST/.RenameSmokeActivity --es pkg $PKG "$@" >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.RenameSmokeActivity --es pkg $PKG "$@" >/dev/null 2>&1
   for i in $(seq 1 30); do sleep 2; timeout 30 adb logcat -d -s MCSMOKE:I | grep -qE "NAMES" && break; done
   timeout 90 adb logcat -d -v threadtime > $OUT/$tag-logcat.txt
   grep MCSMOKE $OUT/$tag-logcat.txt | sed 's/^.*MCSMOKE *: //'
@@ -907,12 +908,12 @@ timeout 30 adb shell am force-stop $HOST
 install_host apks/host.apk "$CUR_VER"
 names renamekept
 grep -qE "MCSMOKE.*NAMES .*$PKG@[0-9]+=\[$RN\]" $OUT/renamekept-logcat.txt || { echo "rename: name lost after restart/reinstall"; OK=0; }
-timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 8
+timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 8
 ui_dump $OUT/renamekept-ui.xml
 grep -q "text=\"$RN\"" $OUT/renamekept-ui.xml || { echo "rename: main screen does not show $RN"; OK=0; }
 # recents label of the renamed copy (info)
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG >/dev/null 2>&1
 for i in $(seq 1 24); do sleep 5; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q TARGET_STARTED && break; done
 sleep 2
 timeout 60 adb shell dumpsys activity recents 2>/dev/null | tr -d '\r' > $OUT/rename-recents.txt
@@ -941,7 +942,7 @@ echo "io source: $IO_URL ($IO_BYTES bytes) host check: $(curl -s -o /dev/null -w
 # a fresh copy process, so the probe starts IoProbe from onCreate (as in gms-smoke io_check)
 timeout 30 adb shell am force-stop $HOST
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG --ez io true --es iourl "$IO_URL" >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG --ez io true --es iourl "$IO_URL" >/dev/null 2>&1
 for i in $(seq 1 40); do
   sleep 5
   timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "IO dm=" && break
@@ -1008,9 +1009,9 @@ phase copiesgrid
 go_home; sleep 2
 adb logcat -c
 if no_swipe; then
-  timeout 30 adb shell am start -n $HOST/.CopiesSmokeActivity --es pkg $PKG --ei ensure 14 --ez scrollthrough true >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.CopiesSmokeActivity --es pkg $PKG --ei ensure 14 --ez scrollthrough true >/dev/null 2>&1
 else
-  timeout 30 adb shell am start -n $HOST/.CopiesSmokeActivity --es pkg $PKG --ei ensure 14 >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.CopiesSmokeActivity --es pkg $PKG --ei ensure 14 >/dev/null 2>&1
 fi
 for i in $(seq 1 72); do sleep 5; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "COPIES_GRID" && break; done
 sleep 2
@@ -1113,7 +1114,7 @@ for LF in 1 2; do
   emu_settle "launchfg $LF" || { OK=0; continue; }
   go_home; sleep 3
   [ $LF = 1 ] && { timeout 20 adb shell am force-stop $HOST >/dev/null 2>&1; sleep 3; }
-  timeout 60 adb shell am start -W -n $HOST/.MainActivity --ez hz_scroll_copies true >/dev/null 2>&1; sleep 12
+  timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity --ez hz_scroll_copies true >/dev/null 2>&1; sleep 12
   ui_dump $SHOTS/launchfg-$LF-main-ui.xml
   # the screen may still be settling after a cold start: look once more before giving up
   if ! grep -q 'id/run"' $SHOTS/launchfg-$LF-main-ui.xml; then sleep 8; ui_dump $SHOTS/launchfg-$LF-main-ui.xml; fi
@@ -1154,7 +1155,7 @@ verdict launchfg $OK
 
 # 0.2.20 (info): automatic problem reports waiting on the phone (debug builds save them but never
 # send: no token). The host was restarted many times above, so its exit history was read.
-timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1; sleep 8; go_home; sleep 2
+timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 8; go_home; sleep 2
 : > $OUT/problem-reports.txt
 for F in $(timeout 20 adb shell run-as $HOST ls files/crash-reports 2>/dev/null | tr -d '\r' | grep -E '^[0-9a-f]{12}[.]txt$'); do
   timeout 20 adb exec-out run-as $HOST cat files/crash-reports/$F 2>/dev/null | sed -n 's/^kind=//p;s/^subject=//p;s/^count=//p' | tr '\n' '|' >> $OUT/problem-reports.txt
@@ -1166,7 +1167,7 @@ head -20 $OUT/problem-reports.txt | sed 's/^/  report: /'
 # ---- deletereclone (0.2.22, gate): delete one copy -> others remain listed -> clone same app again
 phase deletereclone
 adb logcat -c >/dev/null 2>&1 || true
-timeout 30 adb shell am start -n $HOST/.CopiesSmokeActivity --es pkg $PKG --ez deletereclone true >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.CopiesSmokeActivity --es pkg $PKG --ez deletereclone true >/dev/null 2>&1
 for i in $(seq 1 36); do
   timeout 90 adb logcat -d -v threadtime > $OUT/deletereclone-logcat.txt 2>/dev/null || true
   grep -q "DELETE_RECLONE" $OUT/deletereclone-logcat.txt && break
@@ -1188,7 +1189,7 @@ org_step() {  # org_step <step> <marker> : runs one step, waits for its MCSMOKE 
   # A unique data uri per start: after `am force-stop` the first step's OrganizeSmokeActivity is the
   # ROOT of the new task, and a later NEW_TASK start of the same component with an equal intent
   # filter only brings that task to front (result code 3, no onCreate, no step ran).
-  timeout 30 adb shell am start -n $HOST/.OrganizeSmokeActivity -d "hzorganize://step/$1/$(date +%s%N)" --es step $1 >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.OrganizeSmokeActivity -d "hzorganize://step/$1/$(date +%s%N)" --es step $1 >/dev/null 2>&1
   for i in $(seq 1 40); do
     sleep 3
     timeout 60 adb logcat -d -v threadtime > $OUT/organize-$1-logcat.txt 2>/dev/null || true
@@ -1241,7 +1242,7 @@ if [ "$SDK" -ge 31 ] 2>/dev/null; then
   timeout 150 adb wait-for-device >/dev/null 2>&1 || true
   timeout 30 adb shell am force-stop $HOST
   adb logcat -c
-  timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG --ez nativecrash true --es nativemark $NR_ID >/dev/null 2>&1
+  timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG --ez nativecrash true --es nativemark $NR_ID >/dev/null 2>&1
   for i in $(seq 1 36); do
     sleep 5
     timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "NATIVE_MARK $NR_ID" && break
@@ -1253,7 +1254,7 @@ if [ "$SDK" -ge 31 ] 2>/dev/null; then
   # Hamzad's next start reads the exit history (MultiCloneApp -> ExitReports.scan)
   timeout 30 adb shell am force-stop $HOST
   adb logcat -c
-  timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1
+  timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1
   for i in $(seq 1 24); do
     sleep 5
     timeout 30 adb logcat -d -s MultiCloneTomb:I | grep -q "NATIVE_MARK $NR_ID\|Crashing thread" && break

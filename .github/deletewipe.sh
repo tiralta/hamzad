@@ -34,7 +34,8 @@ OUT=smoke-out; mkdir -p $OUT
 export ADB_RETRY_LOG=$OUT/adb-retries.txt; : > $ADB_RETRY_LOG
 adb_retry_install "${RUNNER_TEMP:-/tmp}/adb-retry-bin"
 PKG=com.velora.mcsmoke
-HOST=com.velora.multiclone
+HOST=com.tiralta.hamzad      # applicationId since 0.2.37
+CLS=com.velora.multiclone    # namespace: activity/service classes keep this name
 RESULT=0
 adb wait-for-device
 SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); echo "API $SDK" | tee $OUT/result.txt
@@ -51,7 +52,7 @@ LINE=""
 dw() {
   local step=$1; shift
   adb logcat -c >/dev/null 2>&1 || true
-  timeout 30 adb shell am start -f 0x18000000 -n $HOST/.DeleteWipeSmokeActivity --es pkg $PKG --es step $step "$@" >/dev/null 2>&1
+  timeout 30 adb shell am start -f 0x18000000 -n $HOST/$CLS.DeleteWipeSmokeActivity --es pkg $PKG --es step $step "$@" >/dev/null 2>&1
   LINE=""
   for i in $(seq 1 40); do
     LINE=$(timeout 30 adb logcat -d -s MCSMOKE:I 2>/dev/null | grep "DWSMOKE step=$step" | tail -1 | sed 's/^.*DWSMOKE /DWSMOKE /')
@@ -64,7 +65,7 @@ dw() {
 dwkill() {
   local step=$1 at=$2; shift 2
   adb logcat -c >/dev/null 2>&1 || true
-  timeout 30 adb shell am start -f 0x18000000 -n $HOST/.DeleteWipeSmokeActivity --es pkg $PKG --es step $step --es killAt $at --es run "kill-$(date +%s%N)" "$@" >/dev/null 2>&1
+  timeout 30 adb shell am start -f 0x18000000 -n $HOST/$CLS.DeleteWipeSmokeActivity --es pkg $PKG --es step $step --es killAt $at --es run "kill-$(date +%s%N)" "$@" >/dev/null 2>&1
   local dead=0
   for i in $(seq 1 40); do
     sleep 2
@@ -308,7 +309,7 @@ adb logcat -c >/dev/null 2>&1 || true
 timeout 200 adb shell "run-as $HOST sh -c 'i=0; while [ \$i -lt 400000 ]; do if ls blackbox/system/uninstall-transactions/*.committed.journal >/dev/null 2>&1; then for p in \$(pidof $HOST:black) \$(pidof $HOST); do kill -9 \$p; done; echo SEEN_COMMIT; exit 0; fi; i=\$((i+1)); done; echo NO_COMMIT'; am force-stop $HOST" > $OUT/killdel-watch.txt 2>&1 &
 WP=$!
 sleep 1
-timeout 30 adb shell am start -f 0x18000000 -n $HOST/.DeleteWipeSmokeActivity --es pkg $PKG --es step delete --ei slot 1 >/dev/null 2>&1
+timeout 30 adb shell am start -f 0x18000000 -n $HOST/$CLS.DeleteWipeSmokeActivity --es pkg $PKG --es step delete --ei slot 1 >/dev/null 2>&1
 wait $WP
 res "  watcher: $(tr -d '\r' < $OUT/killdel-watch.txt | tr '\n' ' ')"
 timeout 60 adb logcat -d -s MCSMOKE:I | grep "DWSMOKE step=delete" | tail -1 | sed 's/^.*DWSMOKE/  delete finished before kill? DWSMOKE/' | tee -a $OUT/result.txt

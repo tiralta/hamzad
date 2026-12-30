@@ -30,13 +30,16 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId "com.velora.multiclone"
+        // 0.2.37 (owner 2026-12-30): new applicationId for the Tiralta brand. Kotlin/Java namespace and
+        // class names stay com.velora.multiclone (namespace above). Copies of the old app move over with a
+        // «پشتیبان امن» file (docs/appid-migration.md); Drive needs an Android OAuth client for this id.
+        applicationId "com.tiralta.hamzad"
         minSdk rootProject.ext.minSdk
         //noinspection ExpiredTargetSdkVersion: required by the virtualization engine (see root build.gradle)
         // -PmcTarget=NN overrides it for the emulator smoke test matrix.
         targetSdk(project.findProperty("mcTarget")?.toString()?.toInteger() ?: rootProject.ext.targetSdkVersion)
-        versionCode 39
-        versionName "0.2.36"
+        versionCode 40
+        versionName "0.2.37"
         buildConfigField "String", "HAMZAD_WEB_CLIENT_ID", "\"${hamzadWebClientId}\""
         buildConfigField "boolean", "HAMZAD_PRIVATE_TEST", "${hamzadPrivateTest}"
         buildConfigField "String", "HAMZAD_REPORTS_RELAY_URL", "\"${hamzadRelayUrl}\""

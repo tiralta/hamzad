@@ -10,7 +10,7 @@
 #   S  backup   : password set, «پشتیبان‌گیری الان» -> one .hmzb file with 2 copies + accounts (gate)
 #   X  secret   : the backup file does not contain the login tokens, the account name or the
 #                 password in readable form, and is not a plain zip                        (gate)
-#   U  uninstall: `adb uninstall com.velora.multiclone` -> the backup file is still there  (gate)
+#   U  uninstall: `adb uninstall $HOST` -> the backup file is still there  (gate)
 #   R  reinstall: Hamzad installed again: no copies, no password; the backup is found     (gate)
 #   W  wrong pw : restore with a wrong password -> nothing restored, no password kept     (gate)
 #   K  right pw : restore -> both copies back in slots 0/1 with login token, account and
@@ -24,7 +24,8 @@ OUT=smoke-out; mkdir -p $OUT
 export ADB_RETRY_LOG=$OUT/adb-retries.txt; : > $ADB_RETRY_LOG
 adb_retry_install "${RUNNER_TEMP:-/tmp}/adb-retry-bin"
 PKG=com.velora.mcsmoke
-HOST=com.velora.multiclone
+HOST=com.tiralta.hamzad      # applicationId since 0.2.37
+CLS=com.velora.multiclone    # namespace: activity/service classes keep this name
 DIR=/sdcard/Documents/HamzadSmoke
 PW='Gold-Hamzad-1405'
 BAD='wrong-password-99'
@@ -51,7 +52,7 @@ LINE=""
 step() {
   local act=$1 tag=$2 st=$3; shift 3
   adb logcat -c >/dev/null 2>&1 || true
-  timeout 30 adb shell am start -f 0x18000000 -n $HOST/.$act --es pkg $PKG --es step $st "$@" >/dev/null 2>&1
+  timeout 30 adb shell am start -f 0x18000000 -n $HOST/$CLS.$act --es pkg $PKG --es step $st "$@" >/dev/null 2>&1
   LINE=""
   for i in $(seq 1 60); do
     LINE=$(timeout 30 adb logcat -d -s MCSMOKE:I 2>/dev/null | grep "$tag step=$st" | tail -1 | sed "s/^.*$tag /$tag /")

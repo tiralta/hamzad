@@ -6,7 +6,8 @@
 #   result.txt : native/copy x google/example -> LOADED / ERROR(<net error>) / UNKNOWN
 set -u
 OUT=chrome-out; mkdir -p $OUT
-HOST=com.velora.multiclone
+HOST=com.tiralta.hamzad      # applicationId since 0.2.37
+CLS=com.velora.multiclone    # namespace: activity/service classes keep this name
 CH=com.android.chrome
 res() { echo "$*" | tee -a $OUT/result.txt; }
 shot() { timeout 30 adb shell screencap -p /sdcard/shot.png >/dev/null 2>&1 && timeout 30 adb pull /sdcard/shot.png "$1" >/dev/null 2>&1 || true; }
@@ -46,7 +47,7 @@ fre() {
 urlbar() { grep -oE 'resource-id="com.android.chrome:id/url_bar"' "$1" >/dev/null && grep -oE 'text="[^"]*" resource-id="com.android.chrome:id/url_bar"' "$1" | head -1 | sed -E 's/^text="([^"]*)".*/\1/'; }
 verdict() { # verdict <ui.xml> <name>
   local u; u=$(urlbar "$1")
-  if grep -q 'package="com.google.android.apps.nexuslauncher"' "$1" && ! grep -qE 'package="com.android.chrome"|package="com.velora.multiclone"' "$1"; then echo "NOT_SHOWN(launcher in front)"
+  if grep -q 'package="com.google.android.apps.nexuslauncher"' "$1" && ! grep -qE 'package="com.android.chrome"|package="com.tiralta.hamzad"' "$1"; then echo "NOT_SHOWN(launcher in front)"
   elif [ ! -s "$1" ]; then echo "NO_UI_DUMP"
   elif grep -q "isn't responding" "$1"; then echo "ANR_DIALOG"
   elif grep -q 'signin_fre\|fre_pager' "$1"; then echo "FIRST_RUN_SCREEN"
@@ -66,7 +67,7 @@ load() { # load <who> <name> <url> : up to ~3 min of tries until the page shows
     if [ "$who" = native ]; then
       timeout 30 adb shell am start -a android.intent.action.VIEW -d "$url" -p $CH >/dev/null 2>&1
     else
-      timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $CH --es url "$url" >/dev/null 2>&1
+      timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $CH --es url "$url" >/dev/null 2>&1
     fi
     sleep 8; fre; sleep 15
     dump $OUT/$who-$name.xml; shot $OUT/$who-$name.png
@@ -78,7 +79,7 @@ load() { # load <who> <name> <url> : up to ~3 min of tries until the page shows
   grep "MCSMOKE" $OUT/$who-$name-logcat.txt | sed 's/^.*MCSMOKE *: //' >> $OUT/mcsmoke.txt
   res "$who $name $v"
   grep -hoE "net::ERR_[A-Z_]+|ERR_[A-Z_]+" $OUT/$who-$name-logcat.txt | sort | uniq -c > $OUT/$who-$name-neterrors.txt
-  grep -hE "MultiCloneBind REFUSED|MultiCloneProc init .*failed|Exiting child process|onServiceDisconnected|ChildProcessConn|has died: .*multiclone|exited cleanly|ANR in" $OUT/$who-$name-logcat.txt | cut -c1-300 > $OUT/$who-$name-children.txt
+  grep -hE "MultiCloneBind REFUSED|MultiCloneProc init .*failed|Exiting child process|onServiceDisconnected|ChildProcessConn|has died: .*$HOST|exited cleanly|ANR in" $OUT/$who-$name-logcat.txt | cut -c1-300 > $OUT/$who-$name-children.txt
 }
 
 # ---- native Chrome (baseline: the emulator's own network)
@@ -91,7 +92,7 @@ timeout 30 adb shell am force-stop $CH
 
 # ---- Chrome in a copy
 adb logcat -c
-timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $CH >/dev/null 2>&1
+timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $CH >/dev/null 2>&1
 for i in $(seq 1 30); do sleep 5; timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "LAUNCH result" && break; done
 timeout 90 adb logcat -d -v threadtime > $OUT/copy-launch-logcat.txt
 grep "MCSMOKE" $OUT/copy-launch-logcat.txt | sed 's/^.*MCSMOKE *: //' | tee -a $OUT/mcsmoke.txt
