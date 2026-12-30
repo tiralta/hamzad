@@ -131,6 +131,12 @@ class TombstoneTest {
         assertEquals(2, t.threads.size)
     }
 
+    @Test fun readableTextFallback() {
+        assertEquals("Cmd line: a\nsignal 6", NativeCrash.readableText("Cmd line: a\nsignal 6\n".toByteArray()))
+        assertNull(NativeCrash.readableText(sample()))
+        assertNull(NativeCrash.readableText(null))
+    }
+
     @Test fun notATombstone() {
         assertNull(Tombstone.parse(null))
         assertNull(Tombstone.parse(ByteArray(0)))

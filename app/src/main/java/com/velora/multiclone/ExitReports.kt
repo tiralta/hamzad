@@ -69,7 +69,11 @@ object ExitReports {
                                 trace = Tombstone.text(tomb)
                             } else {
                                 digest = bytes?.let { NativeCrash.digest(it) }.orEmpty()
-                                trace = digest.joinToString("\n").ifEmpty { null }
+                                // 0.2.36: no tombstone protobuf (the system wrote none, Android 11
+                                // text): readable text as it is, else the string digest
+                                val text = NativeCrash.readableText(bytes)
+                                trace = text ?: digest.joinToString("\n").ifEmpty { null }
+                                Log.i(TAG, "native trace not a tombstone: head=" + bytes?.take(16)?.joinToString("") { "%02x".format(it) })
                             }
                             Log.i(TAG, "native tombstone ${e.processName} pid=${e.pid}: parsed=${tomb != null} bytes=${bytes?.size ?: 0}" +
                                 (tomb?.let { " signal=${it.signalName} thread=\"${it.crashing?.name}\" frames=${it.crashing?.frames?.size ?: 0} threads=${it.threads.size} logs=${it.logs.size}" } ?: ""))

@@ -313,10 +313,18 @@ public class PackageManagerCompat {
         if (!checkUseInstalledOrHidden(flags, state, p.applicationInfo)) {
             return null;
         }
-        ApplicationInfo baseApplication;
-        try {
-            baseApplication = BlackBoxCore.getPackageManager().getApplicationInfo(BlackBoxCore.getHostPkg(), flags);
-        } catch (Exception e) {
+        // 0.2.36: Hamzad's own ApplicationInfo (only its scan dirs are read below) from the 30 s
+        // cache too: BinderWatch (run 52707635213, API 31) still saw :black make 3517 binder calls
+        // in 62 s, most of them this call, once the per-package lookups were cached.
+        final int hostFlags = flags;
+        ApplicationInfo baseApplication = cachedHostInfo("host:" + flags, () -> {
+            try {
+                return BlackBoxCore.getPackageManager().getApplicationInfo(BlackBoxCore.getHostPkg(), hostFlags);
+            } catch (Exception e) {
+                return null;
+            }
+        });
+        if (baseApplication == null) {
             return null;
         }
         String sourceDir = p.baseCodePath;

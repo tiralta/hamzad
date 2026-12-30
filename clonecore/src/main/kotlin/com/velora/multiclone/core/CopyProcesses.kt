@@ -101,6 +101,14 @@ object NativeCrash {
         return seen.toList()
     }
 
+    /** 0.2.36: [bytes] as text when at least 90 % is printable (a text trace), at most [max] chars; else null. */
+    fun readableText(bytes: ByteArray?, max: Int = 12_000): String? {
+        if (bytes == null || bytes.isEmpty()) return null
+        val printable = bytes.count { val c = it.toInt() and 0xff; c in 0x20..0x7e || c == 0x0a || c == 0x09 || c >= 0x80 }
+        if (printable * 10 < bytes.size * 9) return null
+        return CrashReports.clip(String(bytes, Charsets.UTF_8).trimEnd(), max).ifEmpty { null }
+    }
+
     /** native-<time>-<pid>.txt files to delete so only the newest [keep] stay. */
     fun filesToDelete(names: List<String>, keep: Int = 3): List<String> =
         names.filter { it.startsWith("native-") && it.endsWith(".txt") }.sorted().dropLast(keep)
