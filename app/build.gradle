@@ -67,6 +67,8 @@ android {
     buildTypes {
         debug {
             buildConfigField "String", "HAMZAD_REPORTS_TOKEN", "\"\""
+            // probe branch only: not debuggable, so ART runs nterp / direct @CriticalNative calls as on a phone
+            debuggable false
         }
         release {
             // Non-empty ONLY in the owner's private test build (see above); the public
