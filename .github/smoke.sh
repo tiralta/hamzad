@@ -1228,6 +1228,51 @@ res "organize (info) drag=[$(cut -c1-300 $OUT/organize-drag.txt)] merge=[$(cut -
 go_home; sleep 2
 verdict organize $OK
 
+# ---- nativereport (0.2.36, gate on API 31+): a native crash of a copy is read from its
+# tombstone protobuf (Tombstone): the probe copy logs NATIVE_MARK <id> and ends itself with
+# SIGABRT; on Hamzad's next start ExitReports reads Android's exit history. Gate: the tombstone
+# parsed (signal SIGABRT, the crashing thread's frames) and the report text has the crashing
+# thread; info: the tombstone's log section carries the marker line (it may be left out on
+# user builds).
+phase nativereport
+if [ "$SDK" -ge 31 ] 2>/dev/null; then
+  OK=1
+  NR_ID=$RANDOM$RANDOM
+  timeout 150 adb wait-for-device >/dev/null 2>&1 || true
+  timeout 30 adb shell am force-stop $HOST
+  adb logcat -c
+  timeout 30 adb shell am start -n $HOST/.SmokeActivity --es pkg $PKG --ez nativecrash true --es nativemark $NR_ID >/dev/null 2>&1
+  for i in $(seq 1 36); do
+    sleep 5
+    timeout 30 adb logcat -d -s MCSMOKE:I | grep -q "NATIVE_MARK $NR_ID" && break
+  done
+  sleep 15
+  timeout 90 adb logcat -d -v threadtime > $OUT/nativereport-crash-logcat.txt
+  grep -q "NATIVE_MARK $NR_ID" $OUT/nativereport-crash-logcat.txt || { echo "nativereport: the probe copy never logged NATIVE_MARK $NR_ID"; OK=0; }
+  grep -E "Fatal signal|tombstone|DEBUG +:" $OUT/nativereport-crash-logcat.txt | head -8 || true
+  # Hamzad's next start reads the exit history (MultiCloneApp -> ExitReports.scan)
+  timeout 30 adb shell am force-stop $HOST
+  adb logcat -c
+  timeout 60 adb shell am start -W -n $HOST/.MainActivity >/dev/null 2>&1
+  for i in $(seq 1 24); do
+    sleep 5
+    timeout 30 adb logcat -d -s MultiCloneTomb:I | grep -q "NATIVE_MARK $NR_ID\|Crashing thread" && break
+  done
+  sleep 5
+  timeout 90 adb logcat -d -v threadtime > $OUT/nativereport-logcat.txt
+  grep -E "MultiCloneTomb" $OUT/nativereport-logcat.txt | sed 's/^.*MultiCloneTomb *: //' > $OUT/nativereport-text.txt || true
+  NR_LINE=$(grep -oE "native tombstone .*" $OUT/nativereport-logcat.txt | tail -1)
+  res "nativereport (info) ${NR_LINE:-no 'native tombstone' line}"
+  echo "---- report text"; head -60 $OUT/nativereport-text.txt
+  echo "$NR_LINE" | grep -q "parsed=true" || { echo "nativereport: tombstone not parsed"; OK=0; }
+  echo "$NR_LINE" | grep -q "signal=SIGABRT" || { echo "nativereport: signal is not SIGABRT"; OK=0; }
+  echo "$NR_LINE" | grep -qE "frames=[1-9]" || { echo "nativereport: no frames of the crashing thread"; OK=0; }
+  grep -q "^Crashing thread: " $OUT/nativereport-text.txt || { echo "nativereport: report text has no crashing thread"; OK=0; }
+  if grep -q "NATIVE_MARK $NR_ID" $OUT/nativereport-text.txt; then res "nativereport (info) tombstone log section has the marker"; else res "nativereport (info) tombstone log section without the marker"; fi
+  go_home; sleep 2
+  verdict nativereport $OK
+else res "nativereport SKIP: API $SDK hands no tombstone protobuf"; fi
+
 # ---- clean install of the current host
 timeout 120 adb uninstall $HOST >/dev/null 2>&1 || true
 install_host apks/host.apk "$CUR_VER"

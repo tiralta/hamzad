@@ -89,6 +89,15 @@ class SmokeActivity : Activity() {
                 if (!url.isNullOrBlank()) mark.writeText(url)
                 Log.i(TAG, "IO_MARK $created url=${url ?: "default"}")
             }
+            // 0.2.36 nativereport smoke: marker -> the probe logs NATIVE_MARK <id> and ends itself
+            // with SIGABRT (a real tombstone for ExitReports / Tombstone to read)
+            if (intent.getBooleanExtra("nativecrash", false)) {
+                val dir = top.niunaijun.blackbox.core.env.BEnvironment.getDataFilesDir(c.packageName, c.slot)
+                dir.mkdirs()
+                val id = intent.getStringExtra("nativemark") ?: "0"
+                java.io.File(dir, "native-crash-once").writeText(id)
+                Log.i(TAG, "NATIVE_ARMED $id")
+            }
             val launched = Engine.launch(applicationContext, c)
             // Google packages in the copy's slot after the launch-time sync (gms smoke).
             val after = listOf("com.google.android.gsf", "com.google.android.gms", "com.android.vending")

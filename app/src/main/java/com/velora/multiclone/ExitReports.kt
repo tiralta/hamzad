@@ -8,6 +8,7 @@ import android.util.Log
 import com.velora.multiclone.core.CopyProcesses
 import com.velora.multiclone.core.NativeCrash
 import com.velora.multiclone.core.ProblemReports
+import com.velora.multiclone.core.Tombstone
 import java.io.InputStream
 
 /**
@@ -25,6 +26,9 @@ object ExitReports {
     private const val PREFS = "problem_reports"
     private const val KEY_LAST = "exits_last_seen"
     private const val MAX_TRACE_BYTES = 512 * 1024
+    /** 0.2.36: a tombstone keeps the process's log after its memory map; read far enough for it. */
+    private const val MAX_NATIVE_BYTES = 4 * 1024 * 1024
+    private const val TOMB_TAG = "MultiCloneTomb"
 
     @Synchronized
     fun scan(context: Context) {
@@ -55,8 +59,22 @@ object ExitReports {
                         ProblemReports.Kind.ANR -> trace = read { info?.traceInputStream }
                             ?.let { ProblemReports.anrExcerpt(String(it, Charsets.UTF_8)) }
                         ProblemReports.Kind.NATIVE -> {
-                            digest = read { info?.traceInputStream }?.let { NativeCrash.digest(it) }.orEmpty()
-                            trace = digest.joinToString("\n").ifEmpty { null }
+                            // 0.2.36: the tombstone read as its protobuf (signal, abort message,
+                            // the crashing thread's frames, the process's last log lines); the old
+                            // string digest only when it is not one (Android 11 text tombstones)
+                            val bytes = read(MAX_NATIVE_BYTES) { info?.traceInputStream }
+                            val tomb = Tombstone.parse(bytes)
+                            if (tomb != null) {
+                                digest = Tombstone.signatureLines(tomb)
+                                trace = Tombstone.text(tomb)
+                            } else {
+                                digest = bytes?.let { NativeCrash.digest(it) }.orEmpty()
+                                trace = digest.joinToString("\n").ifEmpty { null }
+                            }
+                            Log.i(TAG, "native tombstone ${e.processName} pid=${e.pid}: parsed=${tomb != null} bytes=${bytes?.size ?: 0}" +
+                                (tomb?.let { " signal=${it.signalName} thread=\"${it.crashing?.name}\" frames=${it.crashing?.frames?.size ?: 0} threads=${it.threads.size} logs=${it.logs.size}" } ?: ""))
+                            // debug builds (CI smoke): the whole text, so the smoke can check it
+                            if (BuildConfig.DEBUG) trace?.lineSequence()?.forEach { Log.i(TOMB_TAG, it) }
                         }
                         else -> Unit
                     }
@@ -71,12 +89,12 @@ object ExitReports {
     }
 
     /** At most [MAX_TRACE_BYTES] of a trace (an ANR trace can be megabytes). */
-    private fun read(open: () -> InputStream?): ByteArray? = runCatching {
+    private fun read(max: Int = MAX_TRACE_BYTES, open: () -> InputStream?): ByteArray? = runCatching {
         open()?.use { input ->
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(16 * 1024)
-            while (out.size() < MAX_TRACE_BYTES) {
-                val n = input.read(buf, 0, minOf(buf.size, MAX_TRACE_BYTES - out.size()))
+            while (out.size() < max) {
+                val n = input.read(buf, 0, minOf(buf.size, max - out.size()))
                 if (n < 0) break
                 out.write(buf, 0, n)
             }

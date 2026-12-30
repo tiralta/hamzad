@@ -52,6 +52,22 @@ class MultiCloneApp : Application() {
         if (EngineLink.kind == EngineLink.Kind.SERVER && initError == null) {
             step("engineRestore") { EngineRestore.onServerCreate(this) }
         }
+        // 0.2.36: the engine server answers every copy over binder; Android gives an app process
+        // 15 binder threads, and with many copies (and Google Play services copies binding each
+        // other through it) they ran out (copies stuck in bindApplication, CI soak ANRs). 31 like
+        // system_server; the kernel only starts them when they are needed.
+        if (EngineLink.kind == EngineLink.Kind.SERVER) {
+            step("binderThreads") {
+                Class.forName("com.android.internal.os.BinderInternal")
+                    .getMethod("setMaxThreads", Int::class.javaPrimitiveType).invoke(null, SERVER_BINDER_THREADS)
+                Log.i(TAG, "engine server binder threads: $SERVER_BINDER_THREADS")
+            }
+        }
+        // 0.2.36: what copies (and the engine) do over binder, for the "excessive binder traffic
+        // during cached" kills of copies (BinderWatch notes in the local log)
+        if (EngineLink.kind == EngineLink.Kind.COPY || EngineLink.kind == EngineLink.Kind.SERVER) {
+            step("binderWatch") { BinderWatch.install(CrashLog.processName().removePrefix(packageName).ifEmpty { "main" }) }
+        }
         // «قفل همزاد» (0.2.8): knows when Hamzad's own screens went to the background.
         // Main process only (copies run in other processes of this app).
         if (android.os.Build.VERSION.SDK_INT < 28 || getProcessName() == packageName) {
@@ -88,6 +104,7 @@ class MultiCloneApp : Application() {
 
     companion object {
         private const val TAG = "MultiCloneApp"
+        private const val SERVER_BINDER_THREADS = 31
         lateinit var appContext: Context
             private set
 

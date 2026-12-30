@@ -249,7 +249,9 @@ object ExitHistory {
             if (out.exists()) continue
             val bytes = runCatching { it.traceInputStream?.use { s -> s.readBytes() } }.getOrNull() ?: continue
             val app = CopyProcesses.appFor(it.pid, procs)?.label ?: "?"
-            val lines = NativeCrash.digest(bytes)
+            // 0.2.36: the parsed tombstone when it is one (Tombstone), else the string digest
+            val lines = com.velora.multiclone.core.Tombstone.parse(bytes)?.let { t -> com.velora.multiclone.core.Tombstone.text(t).trimEnd().lines() }
+                ?: NativeCrash.digest(bytes)
             out.writeText("${shown.format(java.util.Date(it.timestamp))}  ${it.processName}  pid=${it.pid}  app=$app  tombstone=${bytes.size} B\n" +
                 lines.joinToString("\n") + "\n")
             Log.w("MultiCloneRestore", "native crash digest saved: $name (${lines.size} lines)")

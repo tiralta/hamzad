@@ -102,6 +102,23 @@ public class ProbeActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setText(sb.toString());
         setContentView(tv);
+        // 0.2.36 nativereport smoke: a native crash of the copy (SIGABRT) once, after a marker
+        // line that the tombstone's log section should carry
+        File nativeMark = new File(getFilesDir(), "native-crash-once");
+        if (nativeMark.exists()) {
+            String id = "0";
+            try {
+                id = new String(Files.readAllBytes(nativeMark.toPath()), StandardCharsets.UTF_8).trim();
+            } catch (Throwable t) {
+                Log.w(TAG, "native marker unreadable", t);
+            }
+            nativeMark.delete();
+            final String mark = id;
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                Log.i(TAG, "NATIVE_MARK " + mark);
+                android.os.Process.sendSignal(android.os.Process.myPid(), 6);
+            }, 3000);
+        }
     }
 
     /**

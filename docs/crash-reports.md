@@ -60,7 +60,7 @@ Besides uncaught Java crashes, with no user action:
   | exit reason | reported as (label) |
   |---|---|
   | ANR | `anr`, with the ANR trace (head + "main" thread, ≤ 12 000 chars) |
-  | CRASH_NATIVE | `native`, with the tombstone digest (signal, abort message, library frames) |
+  | CRASH_NATIVE | `native`, with the tombstone (0.2.36: read as its protobuf: signal + code + fault address, abort message, causes, the crashing thread's frames, the other threads' names + top frame, the last 30 log lines of that process; Android 11 text tombstones: the old string digest) |
   | CRASH, INITIALIZATION_FAILURE | `crash` (a CRASH whose Java stack the crash handler already saved, same pid, is skipped) |
   | EXCESSIVE_RESOURCE_USAGE | `killed` |
   | LOW_MEMORY, OTHER | `killed`, only for the engine `:black` or a copy process with importance ≤ 200 (foreground / visible) |
@@ -68,7 +68,11 @@ Besides uncaught Java crashes, with no user action:
   empty / cached-process kills ("empty #", "too many empty/cached"), SIGNALED, EXIT_SELF, the rest.
   Each report has the exit description, process (role main/engine/copy, the copy's app package),
   importance, exit time. Signatures: ANR = role + top 5 frames of "main"; native = top 5
-  library!function frames; others = role + app + reason + description without numbers.
+  library!function frames (0.2.36: of the crashing thread); others = role + app + reason + description without numbers.
+- **Binder watch notes** (0.2.36, `BinderWatch`, copies and `:black`, Android 11+): a note in the
+  local log (so in the next report's log tail), at most every 10 minutes per process, when a minute
+  had ≥ 3000 outgoing binder calls (with sampled call keys: AIDL method < two callers) or a call took
+  ≥ 3 s. Method and class names only, no arguments.
 - **Non-fatal problems** (label `nonfatal`, `NonFatal.report`): engine restore failed for a copy,
   engine restore gave up (back-off exhausted), a copy that does not launch, the app picker empty
   after the engine answered. Signature = event + first line without numbers.
