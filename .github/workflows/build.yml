@@ -419,7 +419,7 @@ jobs:
           MC_KEY_PASSWORD: ${{ secrets.MC_KEY_PASSWORD }}
           # Optional override of the OAuth Web client ID (default: hamzadWebClientId in gradle.properties).
           HAMZAD_WEB_CLIENT_ID: ${{ secrets.HAMZAD_WEB_CLIENT_ID }}
-          # 0.2.18 automatic crash reports (Issues read/write on veloratrade/hamzad-reports only).
+          # 0.2.18 automatic crash reports (Issues read/write on tiralta/hamzad-reports only).
           # Only the release build of a push to main gets it; PR / other builds build with an empty
           # token, which turns sending off (app/build.gradle -> BuildConfig.HAMZAD_REPORTS_TOKEN).
           HAMZAD_REPORTS_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.HAMZAD_REPORTS_TOKEN || '' }}
@@ -450,7 +450,7 @@ jobs:
           retention-days: 30
 
       # 0.2.19: end-to-end check of the crash-report path with the token the APK carries (create a
-      # "[ci-selftest] <versionName> <sha>" issue in veloratrade/hamzad-reports with the app's
+      # "[ci-selftest] <versionName> <sha>" issue in tiralta/hamzad-reports with the app's
       # labels, find it, comment, close; .github/reports-selftest.sh). Runs AFTER the APK is
       # uploaded and never holds it back (continue-on-error): a failure shows as an error
       # annotation and in the job summary; the owner decides later whether to gate on it. Without

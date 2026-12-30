@@ -20,7 +20,7 @@ Refinement (keep the design, no redesign) — scripts in `tools/`:
 - `sheet.py` → `launcher-sheet-light.png` / `-dark.png`: adaptive icon under circle / squircle /
   rounded masks at 48/72/96/192 px, legacy + round, and the tile from 16 to 192 px.
 
-logo-design skill (veloratrade/dastyar `skills/design/logo-design`):
+logo-design skill (tiralta/dastyar `skills/design/logo-design`):
 - `svg_audit.py`: mono symbol 91/100 (only near-miss-angle warnings from the curve polylines on a
   rotated design — expected); the framed tile is a raster (owner's photo-real art), so the audit
   reports `raster-image` by design.
@@ -28,6 +28,6 @@ logo-design skill (veloratrade/dastyar `skills/design/logo-design`):
   favicon, app-icon SVG + 192/512 PNG).
 - `preview_sheet.py` → `preview-sheet.html` (both marks: size ladder, backgrounds, one-colour,
   squint, contexts). CI renders it to PNG (artifact `logo-preview-sheet`).
-- `skills/tools/orb_normalize` is Velora's orb centring tool; not applicable to this tile.
+- `skills/tools/orb_normalize` is Tiralta's orb centring tool; not applicable to this tile.
 
 The 0.2.4 kit (`../hamzad-*`, `../android`, `../svg`, `../small`) is kept, not deleted.

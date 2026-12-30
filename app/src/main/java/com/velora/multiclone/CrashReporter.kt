@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
  * - Every process (Hamzad's screens, the engine ":black", each copy's process) saves an uncaught
  *   crash as one small file per signature in Hamzad's own files dir ([save], called from CrashLog).
  * - Hamzad's main process schedules [SendWorker] at start ([schedule]); WorkManager runs it when a
- *   network is there. It files each report as an issue in veloratrade/hamzad-reports, or comments
+ *   network is there. It files each report as an issue in tiralta/hamzad-reports, or comments
  *   on the open issue with the same signature (0.2.20: at most once an hour per signature; the
  *   remembered signature → issue map avoids GitHub's list/search lag), within the per-phone abuse
  *   cap ([CrashReports.MAX_NEW_PER_DAY] new issues, [CrashReports.MAX_COMMENTS_PER_DAY] comments a

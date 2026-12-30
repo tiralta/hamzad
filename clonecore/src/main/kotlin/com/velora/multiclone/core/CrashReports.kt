@@ -5,7 +5,7 @@ import java.security.MessageDigest
 /**
  * 0.2.18: automatic crash reports (owner decision: sent without asking each time). A crash of
  * Hamzad or of a copy is saved on the phone; on a later launch, when there is a network, it is
- * filed as an issue in the private repository veloratrade/hamzad-reports.
+ * filed as an issue in the private repository tiralta/hamzad-reports.
  *
  * A report holds ONLY: device manufacturer and model, Android version, the OS skin's version
  * (HyperOS/MIUI, One UI, ...), Hamzad's version, the stack trace and the local crash log, all
@@ -16,7 +16,7 @@ import java.security.MessageDigest
  * CrashReportsTest.
  */
 object CrashReports {
-    const val REPO = "veloratrade/hamzad-reports"
+    const val REPO = "tiralta/hamzad-reports"
     const val ISSUES_URL = "https://api.github.com/repos/$REPO/issues"
 
     /**

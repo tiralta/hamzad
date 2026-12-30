@@ -5,7 +5,7 @@ Not merged, not tagged, no GitHub release: publishing is the owner's decision. A
 comes from CI's `release` job after the emulator smoke passed on API 33–37 on the same commit.
 
 ## What changed
-- **Name:** «همزاد» / "Velora Hamzad" (launcher label, strings, About, error report). Unchanged:
+- **Name:** «همزاد» / "Tiralta Hamzad" (launcher label, strings, About, error report). Unchanged:
   applicationId `com.velora.multiclone`, signing config / keystore, data paths, namespace, APK
   file name `MultiClone-<version>.apk`.
 - **Launcher icon** (from `branding/android/res`): adaptive icon on a black background with no
@@ -17,7 +17,7 @@ comes from CI's `release` job after the emulator smoke passed on API 33–37 on 
   at 4× brightness). PNG rather than the SVG line version, because the mockup's logo is the glossy
   rendered symbol.
 - **Main screen** per `design/mockups/hamzad-ui.png`: navy backdrop with gold/violet glows, header
-  «همزاد» + logo + "Velora" (right) and ⚙ (left), glass cards (icon with blue number badge, status
+  «همزاد» + logo + "Tiralta" (right) and ⚙ (left), glass cards (icon with blue number badge, status
   «در حال اجرا» / «متوقف», ⋮ menu «تغییر نام» / «میانبر» / «حذف», name, Google Play chip), gold
   «+ افزودن نسخه». List error keeps «تلاش دوباره» + «گزارش خطا» (never "no copies").
 - **Copy detail** («جزئیات همزاد», new, per `design/mockups/ui-detail-dark.png`): icon with

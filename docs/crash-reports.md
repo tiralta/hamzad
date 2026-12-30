@@ -2,7 +2,7 @@
 
 Owner decision: crashes are sent without asking each time. Only the signed release build from a
 push to `main` carries the token (`HAMZAD_REPORTS_TOKEN`, a fine-grained token with Issues
-read/write on `veloratrade/hamzad-reports` only); debug and PR builds send nothing.
+read/write on `tiralta/hamzad-reports` only); debug and PR builds send nothing.
 
 ## What a report holds
 Device manufacturer and model, Android version and API level, OS skin and version (HyperOS/MIUI,
