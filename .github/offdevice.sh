@@ -305,13 +305,18 @@ stop_all
 sb driverestore --es password "$BAD"
 OK=1
 [ "$(kv "$LINE" wrong)" = true ] || { res "  D: wrong password not detected on the Drive path"; OK=0; }
+# a backup big enough (8 MB of random data in copy slot 0) to be downloaded over several seconds and in
+# more than one 1 MiB encryption chunk (the head download stops after the list of copies)
+timeout 60 adb shell "run-as $HOST sh -c 'mkdir -p blackbox/data/user/0/$PKG/files && head -c 8000000 /dev/urandom > blackbox/data/user/0/$PKG/files/d-big.bin; ls -l blackbox/data/user/0/$PKG/files/d-big.bin'" 2>&1 | tr -d '\r' | sed 's/^/  D: /' | tee -a $OUT/result.txt
+sb backup
+res "  D: new backup copies=$(kv "$LINE" copies) newest=$(timeout 30 adb shell "ls -l $DIR" | tr -d '\r' | grep 'hamzad-safe-' | sort -k6,7 | tail -1 | awk '{print $5, $NF}')"
 sb state; LIVE0=$(kv "$LINE" live)
 LC0=$(wc -l < $OUT/all-logcat.txt 2>/dev/null || echo 0)
-sb driverestorebg --es password "$PW" --el slow 3000 --el throttle 131072
+sb driverestorebg --es password "$PW" --el throttle 1048576
 DT=$(kv "$LINE" total); DS=$(kv "$LINE" size); DH=$(kv "$LINE" head)
 res "  D: copies=$DT size=$DS head=$DH started=$(kv "$LINE" started) drive=$(kv "$LINE" drive)"
 [ "$(kv "$LINE" started)" = true ] && [ "$(kv "$LINE" drive)" = true ] || { res "  D: not started as a Drive job: $LINE"; OK=0; }
-sleep 5
+sleep 3
 sb jobstate; res "  D: before kill $(kv "$LINE" phase) done=$(kv "$LINE" done)/$(kv "$LINE" total) file=$(kv "$LINE" file)"
 DF=$(kv "$LINE" file)
 P=$(timeout 20 adb shell pidof $HOST | tr -d '\r' | awk '{print $1}')
@@ -332,7 +337,7 @@ NL=$(kv "$LINE" live | tr -d '[]' | tr ',' '\n' | grep -c .); N0=$(echo "$LIVE0"
 [ "$NL" = $((N0 + DT)) ] || { res "  D: live copies $N0 -> $NL (expected +$DT: none twice)"; OK=0; }
 OPENS=$(tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep "drive debug open from" | sed 's/.*open from \([0-9]*\) of.*/\1/' | tr '\n' ' ')
 res "  D: download requests from byte: $OPENS"
-tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep -q "drive download complete" || { res "  D: the job never completed its download"; OK=0; }
+tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep -q "drive download complete" || { res "  D: the job never completed its download (head=$DH of $DS)"; OK=0; }
 # resumed by range: at least one request after the head started past byte 0
 echo "$OPENS" | tr ' ' '\n' | grep -q '^[1-9]' || { res "  D: no ranged (resumed) request"; OK=0; }
 [ -n "$DF" ] && [ -n "$DS" ] && [ "${DF%%/*}" -lt "$DS" ] 2>/dev/null && res "  D (info) killed mid-download (${DF%%/*} of $DS bytes)" || res "  D (info) the kill came after the download (${DF%%/*} of $DS)"
