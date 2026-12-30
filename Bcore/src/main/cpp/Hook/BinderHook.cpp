@@ -21,9 +21,11 @@
 #include "BinderHook.h"
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <semaphore.h>
 #include <unistd.h>
 #include <BoxCore.h>
@@ -170,6 +172,82 @@ void queueMiss(int pid) {
     }
 }
 
+// 0.2.40 (GMS smoke soak, "Calling uid: 10001 doesn't match source uid: 10005"): the first call
+// from a copy process this process had not seen yet got the per-process fallback, while 0.2.39
+// asked the engine synchronously. Every copy process now writes its own pid -> appId (with its
+// start time, so a reused pid is never trusted) into one table shared by all copy processes
+// (a file under the engine's proc dir, mapped MAP_SHARED); the hook reads it without any call.
+struct SharedEntry {
+    int pid;            // 0 free, -1 being written
+    int appId;
+    long long start;    // /proc/<pid>/stat field 22 (starttime)
+};
+constexpr int SH_SLOTS = 4096;
+constexpr size_t SH_BYTES = sizeof(SharedEntry) * SH_SLOTS;
+SharedEntry *gShared = nullptr;
+
+long long procStart(int pid) {
+    char path[32];
+    snprintf(path, sizeof(path), "/proc/%d/stat", pid);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    char buf[512];
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return -1;
+    buf[n] = 0;
+    char *p = strrchr(buf, ')');
+    if (p == nullptr) return -1;
+    // after ") " comes field 3 (state); starttime is field 22
+    int field = 2;
+    for (char *c = p + 1; *c; c++) {
+        if (*c == ' ') {
+            field++;
+            if (field == 22) return strtoll(c + 1, nullptr, 10);
+        }
+    }
+    return -1;
+}
+
+void sharedRegister(int pid, int appId) {
+    if (gShared == nullptr || pid <= 0) return;
+    long long st = procStart(pid);
+    for (int k = 0; k < 64; k++) {
+        SharedEntry &e = gShared[(unsigned) (pid + k) & (SH_SLOTS - 1)];
+        int cur = __atomic_load_n(&e.pid, __ATOMIC_ACQUIRE);
+        if (cur == -1) continue;
+        bool take = cur == pid || cur == 0;
+        if (!take && cur > 0) {
+            long long s = __atomic_load_n(&e.start, __ATOMIC_RELAXED);
+            take = procStart(cur) != s;   // that process is gone (or its pid was reused)
+        }
+        if (!take) continue;
+        if (!__atomic_compare_exchange_n(&e.pid, &cur, -1, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) continue;
+        __atomic_store_n(&e.appId, appId, __ATOMIC_RELAXED);
+        __atomic_store_n(&e.start, st, __ATOMIC_RELAXED);
+        __atomic_store_n(&e.pid, pid, __ATOMIC_RELEASE);
+        return;
+    }
+}
+
+// 1 = found and still the same process
+int sharedLookup(int pid, int *appId) {
+    if (gShared == nullptr || pid <= 0) return 0;
+    for (int k = 0; k < 64; k++) {
+        SharedEntry &e = gShared[(unsigned) (pid + k) & (SH_SLOTS - 1)];
+        int cur = __atomic_load_n(&e.pid, __ATOMIC_ACQUIRE);
+        if (cur == 0) return 0;
+        if (cur != pid) continue;
+        int a = __atomic_load_n(&e.appId, __ATOMIC_RELAXED);
+        long long s = __atomic_load_n(&e.start, __ATOMIC_RELAXED);
+        if (__atomic_load_n(&e.pid, __ATOMIC_ACQUIRE) != pid) return 0;
+        if (procStart(pid) != s) return 0;
+        *appId = a;
+        return 1;
+    }
+    return 0;
+}
+
 inline int fallbackUid(int host) {
     int c = gCallingBUid.load(std::memory_order_relaxed);
     return (c > 0 && c < LAST_APPLICATION_UID) ? c : host;
@@ -192,6 +270,10 @@ jint resolve(int orig) {
     if (pid <= 0) return fallbackUid(host);                       // oneway: no pid from the kernel
     int a = -1;
     if (pidLookup(pid, &a)) return isAppUid(a) ? a : fallbackUid(host);
+    if (sharedLookup(pid, &a) && isAppUid(a)) {
+        pidStore(pid, a, 60000);
+        return a;
+    }
     unsigned long long h;
     if (cmdlinePackageHash(pid, &h)) {
         int p = pkgLookup(h);
@@ -244,6 +326,19 @@ void BinderHook::putPidAppId(int pid, int appId, int ttlMs) {
 void BinderHook::putPackageAppId(const char *pkg, int appId) {
     if (pkg == nullptr || *pkg == 0) return;
     pkgStore(fnv(pkg, strlen(pkg)), appId);
+}
+
+int BinderHook::attachSharedTable(int fd, int ownAppId) {
+    if (fd < 0) return 0;
+    if (gShared == nullptr) {
+        off_t size = lseek(fd, 0, SEEK_END);
+        if (size < (off_t) SH_BYTES && ftruncate(fd, (off_t) SH_BYTES) != 0) return 0;
+        void *m = mmap(nullptr, SH_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (m == MAP_FAILED) return 0;
+        gShared = (SharedEntry *) m;
+    }
+    if (isAppUid(ownAppId)) sharedRegister(getpid(), ownAppId);
+    return 1;
 }
 
 int BinderHook::takeMisses(int *out, int max, int timeoutMs) {

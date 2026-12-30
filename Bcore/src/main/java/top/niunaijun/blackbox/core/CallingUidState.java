@@ -46,9 +46,33 @@ public final class CallingUidState {
             if (config.packageName != null && HostIdentity.isAppUid(own)) {
                 NativeCore.putPackageAppId(config.packageName, own);
             }
+            attachTable(own);
             startResolver(config);
         } catch (Throwable t) {
             Slog.w(TAG, "calling uid state not set: " + t);
+        }
+    }
+
+    private static volatile boolean sTableTried;
+
+    /** The pid -> appId table every copy process shares (engine proc dir), with this process in it. */
+    private static synchronized void attachTable(int ownAppId) {
+        if (sTableTried) return;
+        sTableTried = true;
+        try {
+            java.io.File dir = top.niunaijun.blackbox.core.env.BEnvironment.getProcDir();
+            if (!dir.isDirectory()) dir.mkdirs();
+            java.io.File f = new java.io.File(dir, "calling-pids.tbl");
+            android.os.ParcelFileDescriptor pfd = android.os.ParcelFileDescriptor.open(f,
+                    android.os.ParcelFileDescriptor.MODE_READ_WRITE | android.os.ParcelFileDescriptor.MODE_CREATE);
+            try {
+                boolean ok = NativeCore.attachPidTable(pfd.getFd(), ownAppId);
+                if (!ok) Slog.w(TAG, "pid table not mapped");
+            } finally {
+                pfd.close();
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "pid table unavailable: " + t);
         }
     }
 

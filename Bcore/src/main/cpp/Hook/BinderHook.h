@@ -16,6 +16,7 @@ public:
     static void putPidAppId(int pid, int appId, int ttlMs);
     static void putPackageAppId(const char *pkg, int appId);
     static int takeMisses(int *out, int max, int timeoutMs);
+    static int attachSharedTable(int fd, int ownAppId);
     static int cmdlinePackage(int pid, char *out, int max);
     static int resolveForTest(int orig, int callingPid);
 };

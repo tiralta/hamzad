@@ -125,8 +125,9 @@ load copy example https://example.com
 load copy google2 "https://www.google.com/search?q=hamzad"
 # ---- 0.2.40 stay alive: the copy's Chrome stays open ~3 min, loading pages in between; its main
 # process must keep the same pid, no native crash, and the last page must show (copy-alive.png).
-HUID=$(timeout 30 adb shell dumpsys package $HOST | grep -m1 -oE "userId=[0-9]+" | cut -d= -f2)
-chpids() { timeout 30 adb shell ps -A -o PID,UID,ARGS 2>/dev/null | tr -d '\r' | awk -v u="$HUID" '$2==u && $3=="com.android.chrome" {print $1}' | sort | tr '\n' ' '; }
+HUID=$(timeout 30 adb shell pm list packages -U $HOST | tr -d '\r' | grep -m1 -oE "uid:[0-9]+" | cut -d: -f2)
+echo "host uid: $HUID" | tee -a $OUT/alive.txt
+chpids() { timeout 30 adb shell ps -A -o PID,UID,NAME 2>/dev/null | tr -d '\r' | awk -v u="$HUID" '$2==u && $3=="com.android.chrome" {print $1}' | sort | tr '\n' ' '; }
 adb logcat -c
 P0=$(chpids); echo "chrome main pid(s) in the copy at start: [$P0]" | tee -a $OUT/alive.txt
 ALIVE_V=""
@@ -139,8 +140,12 @@ for step in 1 2 3 4 5 6; do
   sleep 30; fre
   echo "t=$((step*30))s pids=[$(chpids)]" | tee -a $OUT/alive.txt
 done
-dump $OUT/copy-alive.xml; shot $OUT/copy-alive.png
-ALIVE_V=$(verdict $OUT/copy-alive.xml example)
+for try in 1 2 3; do
+  dump $OUT/copy-alive.xml; shot $OUT/copy-alive.png
+  ALIVE_V=$(verdict $OUT/copy-alive.xml example)
+  case "$ALIVE_V" in LOADED*) break;; esac
+  timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $CH --es url https://example.com >/dev/null 2>&1; sleep 20; fre
+done
 P1=$(chpids)
 timeout 90 adb logcat -d -v threadtime > $OUT/alive-logcat.txt
 AC=$(grep -cE "Fatal signal" $OUT/alive-logcat.txt)

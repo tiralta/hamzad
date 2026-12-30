@@ -200,6 +200,10 @@ void putPackageAppId(JNIEnv *env, jclass clazz, jstring pkg, jint appId) {
     env->ReleaseStringUTFChars(pkg, p);
 }
 
+jboolean attachPidTable(JNIEnv *env, jclass clazz, jint fd, jint ownAppId) {
+    return BinderHook::attachSharedTable(fd, ownAppId) ? JNI_TRUE : JNI_FALSE;
+}
+
 jintArray awaitUidMisses(JNIEnv *env, jclass clazz, jint timeoutMs) {
     int buf[64];
     int n = BinderHook::takeMisses(buf, 64, timeoutMs);
@@ -226,6 +230,7 @@ static JNINativeMethod gMethods[] = {
         {"setUidState", "(IIIII)V",                            (void *) setUidState},
         {"putPidAppId", "(III)V",                              (void *) putPidAppId},
         {"putPackageAppId", "(Ljava/lang/String;I)V",          (void *) putPackageAppId},
+        {"attachPidTable", "(II)Z",                            (void *) attachPidTable},
         {"awaitUidMisses", "(I)[I",                            (void *) awaitUidMisses},
         {"cmdlinePackage", "(I)Ljava/lang/String;",            (void *) cmdlinePackage},
         {"resolveCallingUidForTest", "(II)I",                  (void *) resolveCallingUidForTest},

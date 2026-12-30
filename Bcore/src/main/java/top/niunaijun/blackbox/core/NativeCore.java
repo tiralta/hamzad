@@ -46,6 +46,9 @@ public class NativeCore {
 
     public static native void putPackageAppId(String pkg, int appId);
 
+    /** Maps the copy processes' shared pid -> appId table (fd of a file) and writes this process into it. */
+    public static native boolean attachPidTable(int fd, int ownAppId);
+
     /** Blocks up to [timeoutMs]; the pids the hook could not place (empty array when none). */
     public static native int[] awaitUidMisses(int timeoutMs);
 
