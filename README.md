@@ -1,6 +1,6 @@
-# همزاد (Velora Hamzad)
+# همزاد (Tiralta Hamzad)
 
-Formerly «چندتایی» (MultiClone). Display name since 0.2.4: «همزاد» / "Velora Hamzad".
+Formerly «چندتایی» (MultiClone). Display name since 0.2.4: «همزاد» / "Tiralta Hamzad".
 **0.2.37: applicationId is `com.tiralta.hamzad`** (Tiralta brand; before: `com.velora.multiclone`).
 Kotlin/Java namespace and class names stay `com.velora.multiclone`. To Android it is a NEW app: it
 installs beside the old one and does not see its copies; copies move with a «پشتیبان امن» file

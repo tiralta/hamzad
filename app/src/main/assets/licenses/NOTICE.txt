@@ -1,5 +1,5 @@
-Velora Hamzad («همزاد», formerly MultiClone «چندتایی»)
-Copyright 2026 Velora
+Tiralta Hamzad («همزاد», formerly MultiClone «چندتایی»)
+Copyright 2026 Tiralta
 
 The app module (app/) and clonecore/ are original code.
 

@@ -2,7 +2,7 @@ package com.velora.multiclone.core
 
 /**
  * 0.2.20 «ارسال گزارش» (owner approved): the user sends the current «گزارش خطا» from the report
- * screen as an issue in veloratrade/hamzad-reports (label [LABEL]), with the device model, Android
+ * screen as an issue in tiralta/hamzad-reports (label [LABEL]), with the device model, Android
  * version, OS skin and Hamzad's version.
  *
  * Pure logic only (no Android types), table tests in ManualReportsTest:

@@ -20,7 +20,7 @@ Refinement (keep the design, no redesign) — scripts in `tools/`:
 - `sheet.py` → `launcher-sheet-light.png` / `-dark.png`: adaptive icon under circle / squircle /
   rounded masks at 48/72/96/192 px, legacy + round, and the tile from 16 to 192 px.
 
-logo-design skill (veloratrade/dastyar `skills/design/logo-design`):
+logo-design skill (tiralta/dastyar `skills/design/logo-design`):
 - `svg_audit.py`: mono symbol 91/100 (only near-miss-angle warnings from the curve polylines on a
   rotated design — expected); the framed tile is a raster (owner's photo-real art), so the audit
   reports `raster-image` by design.
