@@ -110,6 +110,8 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if ("android.intent.action.PACKAGE_ADDED".equals(action)
                         || "android.intent.action.PACKAGE_REMOVED".equals(action)
                         || "android.intent.action.PACKAGE_REPLACED".equals(action)) {
+                    // 0.2.36: the phone's ApplicationInfo answers kept by PackageManagerCompat
+                    PackageManagerCompat.clearHostInfoCache();
                     synchronized (mInstallLock) {
                         // 0.2.22: recovery failure must never abort the scan (that hid every clone).
                         try { recoverUninstallTransactions(); } catch (RuntimeException e) {

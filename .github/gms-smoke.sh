@@ -464,6 +464,10 @@ gms_procs clean gate
 G1=$(gver com.google.android.gms); V1=$(gver com.android.vending)
 if [ "$G0" = "$G1" ] && [ "$V0" = "$V1" ]; then res "(info) no Google update during the run: gms=$G1 vending=$V1 (Play Store blocked: $PS_BLOCK)"
 else res "(info) Google packages UPDATED during the run: gms $G0 -> $G1, vending $V0 -> $V1 (Play Store blocked: $PS_BLOCK)"; fi
+# 0.2.36 (info): BinderWatch notes (busy / slow binder calls of copies and :black) in this run
+BW=$(cat $OUT/*-logcat.txt 2>/dev/null | grep -E "MultiCloneCrash: (binder watch:|binder storm:|slow binder calls)" | sed 's/^.*MultiCloneCrash: //' | sort -u | cut -c1-400 | head -12)
+res "(info) binder watch notes: $(echo "$BW" | grep -c "binder watch:")"
+[ -n "$BW" ] && echo "$BW" | sed 's/^/binderwatch (info) /' | tee -a $OUT/result.txt
 echo "======== results (GMS, API $SDK)"; cat $OUT/result.txt
 # Surface failing phases as annotations so the cause is visible without log access.
 # GitHub keeps at most 10 annotations per step, so emit ONLY the gate-relevant lines,

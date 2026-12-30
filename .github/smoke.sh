@@ -1283,6 +1283,10 @@ grep -qE "MCSMOKE.*ADD created=\[[0-9]" $OUT/clean-logcat.txt || { echo "no copy
 gms_seen clean; [ $GMS_OK = 1 ] || { echo "clean copy does not see Google Play services"; OK=0; }
 verdict clean $OK
 
+# 0.2.36 (info): BinderWatch notes (busy / slow binder calls of copies and :black) in this run
+BW=$(cat $OUT/*-logcat.txt 2>/dev/null | grep -E "MultiCloneCrash: (binder watch:|binder storm:|slow binder calls)" | sed 's/^.*MultiCloneCrash: //' | sort -u | cut -c1-400 | head -12)
+res "(info) binder watch notes: $(echo "$BW" | grep -c "binder watch:")"
+[ -n "$BW" ] && echo "$BW" | sed 's/^/binderwatch (info) /' | tee -a $OUT/result.txt
 res "(info) adb commands run again after the emulator was unreachable: $(grep -c . $ADB_RETRY_LOG)"
 [ "$LOOP_GUARD" = 1 ] && loop_summary | tee -a $OUT/result.txt
 echo "======== results (API $SDK)"; cat $OUT/result.txt

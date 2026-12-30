@@ -421,6 +421,43 @@ public class PackageManagerCompat {
         return applicationMatches && componentMatches;
     }
 
+    // 0.2.36: every ApplicationInfo the engine builds for a copy asked the phone's package manager
+    // twice (split paths, shared library files): BinderWatch in CI (run 52703004638, GMS API 37
+    // soak) saw :black make 3923 binder calls in 66 s, 95 % of the samples
+    // IPackageManager.getApplicationInfo from here. The phone's answers are kept 30 s per package
+    // (also "not installed"), and dropped earlier when the cached APK path is gone (app updated).
+    private static final long HOST_INFO_TTL_MS = 30_000L;
+    private static final Object HOST_INFO_NONE = new Object();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object[]> sHostInfo =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    interface HostInfoLoader {
+        ApplicationInfo load();
+    }
+
+    static ApplicationInfo cachedHostInfo(String key, HostInfoLoader loader) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        Object[] e = sHostInfo.get(key);
+        if (e != null && now - (Long) e[0] < HOST_INFO_TTL_MS) {
+            if (e[1] == HOST_INFO_NONE) return null;
+            ApplicationInfo cached = (ApplicationInfo) e[1];
+            if (cached.sourceDir == null || BzFileUtils.isExist(cached.sourceDir)) return cached;
+        }
+        ApplicationInfo fresh = null;
+        try {
+            fresh = loader.load();
+        } catch (Throwable ignored) {
+        }
+        if (sHostInfo.size() > 1024) sHostInfo.clear();
+        sHostInfo.put(key, new Object[]{now, fresh == null ? HOST_INFO_NONE : fresh});
+        return fresh;
+    }
+
+    /** Forget the phone's answers (a package was installed, updated or removed). */
+    public static void clearHostInfoCache() {
+        sHostInfo.clear();
+    }
+
     private static void hydrateSplitApkPathsFromHost(ApplicationInfo ai) {
         if (ai == null) {
             return;
@@ -430,7 +467,8 @@ public class PackageManagerCompat {
         }
 
         try {
-            ApplicationInfo hostAi = resolveHostInstalledApplicationInfo(ai.packageName);
+            final String splitPkg = ai.packageName;
+            ApplicationInfo hostAi = cachedHostInfo("split:" + splitPkg, () -> resolveHostInstalledApplicationInfo(splitPkg));
             if (hostAi == null || hostAi.splitSourceDirs == null || hostAi.splitSourceDirs.length == 0) {
                 return;
             }
@@ -525,7 +563,8 @@ public class PackageManagerCompat {
         // libraries the phone itself gives the installed app come first, as on the real system.
         java.util.LinkedHashSet<String> libs = new java.util.LinkedHashSet<>();
         try {
-            ApplicationInfo hostAi = hostSharedLibraryInfo(info.packageName);
+            final String libPkg = info.packageName;
+            ApplicationInfo hostAi = cachedHostInfo("libs:" + libPkg, () -> hostSharedLibraryInfo(libPkg));
             if (hostAi != null && hostAi.sharedLibraryFiles != null) {
                 for (String lib : hostAi.sharedLibraryFiles) {
                     if (lib != null && !lib.isEmpty() && BzFileUtils.isExist(lib)) libs.add(lib);

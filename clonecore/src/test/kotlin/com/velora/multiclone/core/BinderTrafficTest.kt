@@ -24,6 +24,21 @@ class BinderTrafficTest {
             "java.lang.Thread.run",
         )
         assertEquals("IPackageManager.getPackageInfo < ApplicationPackageManager.getPackageInfoAsUser < Foo.bar", BinderTraffic.keyOf(frames))
+        // the engine's own call through the PackageManager cache (run 52703004638 :black storm)
+        val engine = listOf(
+            "android.os.BinderProxy.transact",
+            "android.content.pm.IPackageManager\$Stub\$Proxy.getApplicationInfo",
+            "android.content.pm.PackageManager.getApplicationInfoAsUserUncached",
+            "android.content.pm.PackageManager.-\$\$Nest\$smgetApplicationInfoAsUserUncached",
+            "android.content.pm.PackageManager\$2.recompute",
+            "android.app.PropertyInvalidatedCache.query",
+            "android.app.ApplicationPackageManager.getApplicationInfoAsUser",
+            "top.niunaijun.blackbox.core.system.pm.PackageManagerCompat.hostSharedLibraryInfo",
+            "top.niunaijun.blackbox.core.system.pm.PackageManagerCompat.fixJar",
+            "top.niunaijun.blackbox.core.system.pm.PackageManagerCompat.generateApplicationInfo",
+        )
+        assertEquals("IPackageManager.getApplicationInfo < PackageManager.getApplicationInfoAsUserUncached < PackageManagerCompat.hostSharedLibraryInfo < PackageManagerCompat.fixJar",
+            BinderTraffic.keyOf(engine))
         assertEquals("", BinderTraffic.keyOf(emptyList()))
         assertEquals("IBActivityManagerService.startService", BinderTraffic.shortCall("top.niunaijun.blackbox.core.system.am.IBActivityManagerService\$Stub\$Proxy.startService"))
     }

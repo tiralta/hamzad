@@ -112,9 +112,17 @@ class BinderTraffic(
             val rest = (if (start >= 0) frames.drop(start + 1) else frames).filter { f -> SKIP_PREFIX.none { f.startsWith(it) } }
             if (rest.isEmpty()) return ""
             val call = shortCall(rest[0])
-            val callers = rest.drop(1).filter { !it.contains("\$Stub\$Proxy.") }.take(2).map(::shortCall)
-            return (listOf(call) + callers).joinToString(" < ")
+            val after = rest.drop(1).filter { !it.contains("\$Stub\$Proxy.") && !it.contains("\$\$Nest\$") }
+            // the framework API it went through (first framework frame), then who called that:
+            // the first two frames outside the framework (the copy's app or the engine)
+            val api = after.firstOrNull()?.takeIf { isFramework(it) }
+            val callers = after.filter { !isFramework(it) }.take(2)
+            return (listOf(call) + (listOfNotNull(api) + callers).map(::shortCall)).joinToString(" < ")
         }
+
+        private val FRAMEWORK = listOf("android.", "com.android.internal.", "java.", "javax.", "kotlin.", "kotlinx.", "dalvik.", "libcore.", "sun.", "jdk.")
+
+        fun isFramework(frame: String) = FRAMEWORK.any { frame.startsWith(it) }
 
         /** "android.content.pm.IPackageManager$Stub$Proxy.getPackageInfo" -> "IPackageManager.getPackageInfo". */
         fun shortCall(frame: String): String {
