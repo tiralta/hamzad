@@ -1,6 +1,6 @@
-# همزاد (Velora Hamzad)
+# همزاد (Tiralta Hamzad)
 
-Formerly «چندتایی» (MultiClone). Display name since 0.2.4: «همزاد» / "Velora Hamzad"; the
+Formerly «چندتایی» (MultiClone). Display name since 0.2.4: «همزاد» / "Tiralta Hamzad"; the
 applicationId stays `com.velora.multiclone` (same signing key, same data), so it installs over
 every earlier version.
 

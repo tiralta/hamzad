@@ -2,7 +2,7 @@
 # 0.2.19: end-to-end check of the automatic crash-report path, run by the release job of a push to
 # main AFTER the signed APK is built and uploaded (it never holds the APK back; the owner decides
 # later whether to gate on it). With the same token the APK carries (HAMZAD_REPORTS_TOKEN, Issues
-# read/write on veloratrade/hamzad-reports only) it does what the app does:
+# read/write on tiralta/hamzad-reports only) it does what the app does:
 #   1. creates "[ci-selftest] <versionName> <sha> (sig 000000000000)" with the app's labels
 #      (crash, sig-000000000000; a 422 is retried without labels, like the app),
 #   2. checks the labels were applied (if not: the app's dedupe falls back to the "(sig …)" mark in
@@ -16,7 +16,7 @@
 set -u
 VER=${1:?versionName}; SHA=${2:?sha}
 API=${REPORTS_API:-https://api.github.com}
-REPO=${REPORTS_REPO:-veloratrade/hamzad-reports}
+REPO=${REPORTS_REPO:-tiralta/hamzad-reports}
 SIG=000000000000
 TITLE="[ci-selftest] $VER $SHA (sig $SIG)"
 SUMMARY=${GITHUB_STEP_SUMMARY:-/dev/null}

@@ -12,7 +12,7 @@ def releaseSigningConfigured = releaseStoreFile != null && !releaseStoreFile.isE
 // it. Empty = the Google part of backup is hidden (local file export/import still works).
 def hamzadWebClientId = (env["HAMZAD_WEB_CLIENT_ID"]?.trim() ?: "") ?: (project.findProperty("hamzadWebClientId")?.toString()?.trim() ?: "")
 // 0.2.18 automatic crash reports: fine-grained token (Issues read/write on
-// veloratrade/hamzad-reports only), from the Actions secret HAMZAD_REPORTS_TOKEN, which build.yml
+// tiralta/hamzad-reports only), from the Actions secret HAMZAD_REPORTS_TOKEN, which build.yml
 // passes only to the release build of a push to main. Release builds only; anything that is not a
 // plain token is ignored. Empty = no report is sent (debug, PR and local builds).
 def hamzadReportsToken = (env["HAMZAD_REPORTS_TOKEN"]?.trim() ?: "")

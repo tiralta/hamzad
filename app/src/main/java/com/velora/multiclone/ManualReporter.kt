@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 0.2.20 «ارسال گزارش» on the report screen (owner approved). The user's tap files the current
- * diagnostic report as one issue in veloratrade/hamzad-reports, label `manual`, with the device
+ * diagnostic report as one issue in tiralta/hamzad-reports, label `manual`, with the device
  * model, Android version, OS skin and Hamzad's version ([ManualReports.body]: logcat limited to
  * Hamzad's and the system's own lines, then the crash-report redaction, size-capped).
  *
