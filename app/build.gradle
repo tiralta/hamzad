@@ -30,7 +30,9 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId "com.velora.multiclone"
+        // diag/appid-migration ONLY (never merged): -PmcAppId=com.tiralta.hamzad builds the same app under
+        // another applicationId (same namespace/classes, same debug key) for the migration test.
+        applicationId(project.findProperty("mcAppId")?.toString() ?: "com.velora.multiclone")
         minSdk rootProject.ext.minSdk
         //noinspection ExpiredTargetSdkVersion: required by the virtualization engine (see root build.gradle)
         // -PmcTarget=NN overrides it for the emulator smoke test matrix.
