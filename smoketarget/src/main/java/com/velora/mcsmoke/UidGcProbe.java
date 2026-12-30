@@ -31,6 +31,18 @@ final class UidGcProbe {
     private UidGcProbe() {
     }
 
+    /** Recursion (not inlined) that ends in calls into the runtime. */
+    static Object deep(int n, int i) {
+        if (n > 0) {
+            Object o = deep(n - 1, i + 1);
+            return (i & 1) == 0 ? o : new Object[]{o};
+        }
+        String s = ("uidgc-" + (i & 1023)).intern();
+        Object big = (i & 15) == 0 ? new long[40_000] : null;
+        Runtime.getRuntime().freeMemory();
+        return big != null ? big : s;
+    }
+
     static void start(Context context, String id, int seconds) {
         final Context app = context.getApplicationContext();
         new Thread(() -> run(app, id, seconds), "uidgc-main").start();
@@ -45,13 +57,18 @@ final class UidGcProbe {
         Log.i(TAG, "UIDGC_START " + id + " seconds=" + seconds + " pid=" + android.os.Process.myPid());
         List<Thread> threads = new ArrayList<>();
         for (int t = 0; t < 4; t++) {
+            final int depth = 3 + t;
             threads.add(new Thread(() -> {
                 Object[] keep = new Object[64];
                 int i = 0;
                 while (!stop.get()) {
+                    // A deeper call that enters the runtime (native String.intern, a large array)
+                    // and returns first, so the thread's last recorded managed frame is one that
+                    // is gone when getCallingUid runs: the shape of the Play Store binder thread
+                    // in #67 (app code -> runtime -> back -> getCallingUid).
+                    keep[i++ & 63] = deep(depth, i);
                     int u = Binder.getCallingUid();
                     lastUid[0] = u;
-                    keep[i++ & 63] = new int[16 + (u & 7)];
                     calls.incrementAndGet();
                 }
             }, "uidgc-caller-" + t));
