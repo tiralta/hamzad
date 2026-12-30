@@ -146,6 +146,9 @@ object BackupPrefs {
         }
     }
 
+    /** 0.2.38: removes a secret kept with [cacheBlob]. */
+    fun dropBlob(c: Context, slot: String) = p(c).edit().remove(slot).apply()
+
     fun forgetAccount(c: Context) {
         val e = account(c)
         val ed = p(c).edit().remove("account").remove("account_name")

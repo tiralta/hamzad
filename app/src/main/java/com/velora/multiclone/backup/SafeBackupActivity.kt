@@ -23,7 +23,6 @@ import com.velora.multiclone.R
 import com.velora.multiclone.SettingsMenu
 import com.velora.multiclone.core.PersianDigits
 import com.velora.multiclone.core.SignInScreen
-import com.velora.multiclone.core.backup.BackupManifest
 import com.velora.multiclone.core.backup.PasswordKey
 import com.velora.multiclone.core.backup.SafeBackup
 import com.velora.multiclone.forceRtl
@@ -55,9 +54,99 @@ class SafeBackupActivity : AppCompatActivity() {
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_RESTORE, false)) box.post { startRestore() }
     }
 
+    private var jobCard: TextView? = null
+    private var jobBar: android.widget.ProgressBar? = null
+    private var shownState: String? = null
+    private val listener: () -> Unit = { if (!isFinishing && !isDestroyed) jobChanged() }
+
     override fun onResume() {
         super.onResume()
+        SafeRestoreRunner.addListener(listener)
+        SafeRestoreRunner.resumeIfNeeded(this)
         show()
+        backupResult()
+    }
+
+    override fun onPause() {
+        SafeRestoreRunner.removeListener(listener)
+        super.onPause()
+    }
+
+    /** 0.2.38: what the background job is doing, as one word, to rebuild the screen when it changes. */
+    private fun jobState(): String {
+        val j = SafeRestoreRunner.job(this)
+        val b = SafeRestoreRunner.backup
+        return "${j?.phase}|${b != null && !b.finished}"
+    }
+
+    private fun jobChanged() {
+        if (jobState() != shownState) { show(); backupResult(); return }
+        updateJobCard()
+    }
+
+    /** The live card at the top: a restore or a backup going on in the background. */
+    private fun addJobCard() {
+        jobCard = null; jobBar = null
+        val j = SafeRestoreRunner.job(this)
+        val b = SafeRestoreRunner.backup
+        val restoreCard = j != null
+        val backupCard = b != null && !b.finished
+        if (!restoreCard && !backupCard) return
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GoldEdgeDrawable(radiusDp = 16f)
+            isClickable = true; isFocusable = true
+            if (restoreCard) setOnClickListener { startActivity(Intent(this@SafeBackupActivity, SafeRestoreActivity::class.java)) }
+        }
+        jobCard = text("", 14.5f, Color.WHITE, bold = true).also { card.addView(it) }
+        if (backupCard || j?.phase == com.velora.multiclone.core.backup.RestoreJob.Phase.RUNNING) {
+            jobBar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 1000
+                progressTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.hz_gold))
+            }
+            card.addView(jobBar, LinearLayout.LayoutParams(-1, dp(6)).apply { topMargin = dp(8) })
+        }
+        box.addView(card, lp(12))
+        updateJobCard()
+    }
+
+    private fun updateJobCard() {
+        val card = jobCard ?: return
+        val j = SafeRestoreRunner.job(this)
+        val b = SafeRestoreRunner.backup
+        if (b != null && !b.finished) {
+            val p = b.rate.permille(b.done, b.total)
+            card.text = getString(R.string.job_card_backup, SafeJobService.backupLine(this, b, p))
+            jobBar?.isIndeterminate = b.total <= 0 || b.stage == BackupService.Stage.UPLOADING
+            jobBar?.progress = p
+            return
+        }
+        if (j == null) return
+        when (j.phase) {
+            com.velora.multiclone.core.backup.RestoreJob.Phase.DRAFT -> card.text = getString(R.string.job_card_draft)
+            com.velora.multiclone.core.backup.RestoreJob.Phase.FINISHED -> card.text = getString(R.string.job_card_restore_done)
+            com.velora.multiclone.core.backup.RestoreJob.Phase.RUNNING -> {
+                val p = SafeRestoreRunner.rate.permille(j.doneBytes, j.totalBytes)
+                card.text = getString(R.string.job_card_restore, SafeJobService.restoreLine(this, j, p))
+                jobBar?.progress = p
+            }
+        }
+    }
+
+    /** A manual backup that finished (maybe while this screen was closed): its result once. */
+    private fun backupResult() {
+        val run = SafeRestoreRunner.backup ?: return
+        if (!run.finished || run.seen) return
+        SafeRestoreRunner.backupSeen()
+        runCatching { (getSystemService(android.app.NotificationManager::class.java)).cancel(SafeJobService.DONE_ID) }
+        run.outcome?.let { o ->
+            val where = o.sync.written.joinToString("، ") { whereName(it) }
+            var msg = getString(R.string.safe_backup_done, PersianDigits.toPersian(o.manifest.clones.size), where)
+            for ((w, t) in o.placeErrors) msg += "\n" + getString(R.string.safe_backup_partial, whereName(w), reason(t))
+            message(msg)
+        }
+        run.error?.let { message(reason(it).let { m -> if (it is SafeBackupService.NotReady) m else getString(R.string.safe_backup_failed, m) }) }
     }
 
     override fun onDestroy() {
@@ -78,6 +167,8 @@ class SafeBackupActivity : AppCompatActivity() {
         HzGold.goldText(title)
         box.addView(text(getString(R.string.safe_note), 13f, getColor(R.color.hz_text_dim)), lp(6))
         box.addView(text(status(), 13f, getColor(R.color.hz_gold_light)), lp(10))
+        shownState = jobState()
+        addJobCard()
 
         val folder = SafePrefs.folder(this)
         val folderHeld = folder != null && contentResolver.persistedUriPermissions.any { it.uri == folder && it.isWritePermission }
@@ -286,17 +377,9 @@ class SafeBackupActivity : AppCompatActivity() {
 
     private fun backupNow() {
         if (!SafePrefs.hasPassword(this)) { message(getString(R.string.safe_need_password)); return }
-        work(getString(R.string.safe_backing_up), {
-            SafeBackupService.backupNow(applicationContext, BackupManifest.KIND_MANUAL)
-        }) { r ->
-            r.onSuccess { o ->
-                val where = o.sync.written.joinToString("، ") { whereName(it) }
-                var msg = getString(R.string.safe_backup_done, PersianDigits.toPersian(o.manifest.clones.size), where)
-                for ((w, t) in o.placeErrors) msg += "\n" + getString(R.string.safe_backup_partial, whereName(w), reason(t))
-                message(msg)
-            }.onFailure { message(reason(it).let { m -> if (it is SafeBackupService.NotReady) m else getString(R.string.safe_backup_failed, m) }) }
-            show()
-        }
+        // 0.2.38: in the background (SafeRestoreRunner + SafeJobService); this screen only shows it
+        if (!SafeRestoreRunner.startBackup(this)) { message(getString(R.string.job_busy)); return }
+        show()
     }
 
     private fun whereName(w: SafeBackup.Where) = getString(if (w == SafeBackup.Where.PHONE) R.string.safe_where_phone else R.string.safe_where_drive)
@@ -316,6 +399,14 @@ class SafeBackupActivity : AppCompatActivity() {
     // ---- restore ----
 
     private fun startRestore() {
+        // 0.2.38: a restore already prepared or going on is shown, never started again
+        SafeRestoreRunner.job(this)?.let { j ->
+            if (j.phase != com.velora.multiclone.core.backup.RestoreJob.Phase.FINISHED) {
+                startActivity(Intent(this, SafeRestoreActivity::class.java)); return
+            }
+            SafeRestoreRunner.dismiss(this)
+        }
+        if (SafeRestoreRunner.busy(this)) { message(getString(R.string.job_busy)); return }
         work(getString(R.string.safe_loading), { SafeBackupService.list(applicationContext) }) { r ->
             val (all, _) = r.getOrElse { emptyList<SafeBackup.Stored>() to emptyMap() }
             if (all.isEmpty()) {
@@ -362,8 +453,12 @@ class SafeBackupActivity : AppCompatActivity() {
             .setPositiveButton(R.string.ok) { _, _ ->
                 val pw = f.text.toString().toCharArray()
                 f.text.clear()
-                work(getString(R.string.safe_opening), { SafeBackupService.open(file, pw) }) { r ->
-                    r.onSuccess { opened -> chooseCopies(opened, pw) }
+                work(getString(R.string.safe_opening), {
+                    val (opened, derived) = SafeBackupService.openForJob(file, pw)
+                    pw.fill('\u0000')
+                    SafeRestoreRunner.createDraft(applicationContext, file, opened.manifest, derived)
+                }) { r ->
+                    r.onSuccess { startActivity(Intent(this, SafeRestoreActivity::class.java)); show() }
                         .onFailure {
                             pw.fill('\u0000')
                             if (it is SafeBackupService.WrongPassword) askPassword(file, hint, wrong = true)
@@ -373,44 +468,6 @@ class SafeBackupActivity : AppCompatActivity() {
             }
             .setNegativeButton(R.string.cancel) { _, _ -> file.delete() }
             .show()
-    }
-
-    private fun copyName(e: BackupManifest.Entry): String {
-        val base = e.customName?.takeIf { it.isNotBlank() } ?: (e.appLabel + " " + PersianDigits.toPersian(e.slot + 1))
-        return if (e.accounts) base + " " + getString(R.string.safe_copy_accounts) else base
-    }
-
-    private fun chooseCopies(opened: BackupService.Opened, pw: CharArray) {
-        val entries = opened.manifest.clones
-        val names = entries.map { copyName(it) }.toTypedArray()
-        val checked = BooleanArray(entries.size) { true }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.safe_choose_copies)
-            .setMultiChoiceItems(names, checked) { _, i, on -> checked[i] = on }
-            .setCancelable(false)
-            .setPositiveButton(R.string.restore_btn) { _, _ ->
-                val chosen = entries.filterIndexed { i, _ -> checked[i] }.map { it.key }.toSet()
-                if (chosen.isEmpty()) { opened.discard(); pw.fill('\u0000'); toast(getString(R.string.safe_restore_nothing)); return@setPositiveButton }
-                work(getString(R.string.safe_restoring), { SafeBackupService.restore(applicationContext, opened, chosen, pw) }) { r ->
-                    opened.discard(); pw.fill('\u0000')
-                    r.onSuccess { o -> message(restoreSummary(o)) }
-                        .onFailure { message(getString(R.string.safe_restore_error, reason(it))) }
-                    show()
-                }
-            }
-            .setNegativeButton(R.string.cancel) { _, _ -> opened.discard(); pw.fill('\u0000') }
-            .show()
-        toast(getString(R.string.safe_choose_note))
-    }
-
-    private fun restoreSummary(o: SafeBackupService.RestoreOutcome): String {
-        val lines = ArrayList<String>()
-        if (o.restored.isNotEmpty()) lines += getString(R.string.safe_restore_done, o.restored.joinToString("، "))
-        if (o.missingApps.isNotEmpty()) lines += getString(R.string.safe_restore_missing, o.missingApps.joinToString("، "))
-        if (o.noSlot.isNotEmpty()) lines += getString(R.string.safe_restore_noslot, o.noSlot.joinToString("، "))
-        if (o.failed.isNotEmpty()) lines += getString(R.string.safe_restore_failed_list, o.failed.keys.joinToString("، "))
-        if (o.restored.isNotEmpty()) lines += getString(R.string.safe_hw_note)
-        return lines.joinToString("\n\n").ifEmpty { getString(R.string.safe_restore_nothing) }
     }
 
     // ---- helpers ----

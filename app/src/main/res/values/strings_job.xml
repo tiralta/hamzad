@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.38 (owner): restore and backup go on in the background, copy by copy, with real progress. -->
+<resources>
+    <string name="job_channel">پشتیبان‌گیری و بازیابی</string>
+    <string name="job_restoring">در حال بازیابی… %1$s</string>
+    <string name="job_backup_saving">در حال ذخیره در پوشه یا Google Drive…</string>
+    <string name="job_restore_done">بازیابی تمام شد</string>
+    <string name="job_restore_done_errors">بازیابی با خطا تمام شد</string>
+    <string name="job_restore_done_text">%1$s نسخه برگشت؛ %2$s خطا</string>
+    <string name="job_backup_done">پشتیبان گرفته شد</string>
+    <string name="job_backup_failed">پشتیبان‌گیری کامل نشد</string>
+    <string name="job_backup_done_text">%1$s نسخه، %2$s</string>
+    <string name="job_start">شروع بازیابی</string>
+    <string name="job_busy">یک پشتیبان‌گیری یا بازیابی در حال انجام است؛ بعد از پایانش دوباره بزنید.</string>
+    <string name="job_chosen">%1$s نسخه انتخاب شده · %2$s</string>
+    <string name="job_now">الان: %1$s</string>
+    <string name="job_background_note">می‌توانید از این صفحه بیرون بروید یا نسخه‌های دیگر را باز کنید؛ بازیابی در پس‌زمینه ادامه دارد و هر نسخه همین که تمام شود در صفحهٔ اصلی می‌آید.</string>
+    <string name="job_result_done">%1$s نسخه برگشت.</string>
+    <string name="job_result_cancelled">%1$s نسخه لغو شد.</string>
+    <string name="job_result_failed">%1$s نسخه برنگشت (خطا).</string>
+    <string name="job_state_queued">در صف</string>
+    <string name="job_state_running">در حال بازیابی %1$s</string>
+    <string name="job_state_committing">در حال آماده‌سازی…</string>
+    <string name="job_state_done">انجام شد</string>
+    <string name="job_state_cancelled">لغو شد</string>
+    <string name="job_state_failed">خطا</string>
+    <string name="job_state_skipped">انتخاب نشده</string>
+    <string name="job_state_app_missing">برنامهٔ اصلی روی گوشی نیست</string>
+    <string name="job_state_no_slot">جای خالی برای این برنامه نیست</string>
+    <string name="job_err_open">فایل پشتیبان باز نشد</string>
+    <string name="job_restore_next">بازیابی بعدی</string>
+    <string name="job_cancel_copy">لغو این نسخه</string>
+    <string name="job_cancel_running_text">بازیابی این نسخه متوقف می‌شود و داده‌های نیمه‌کاره‌اش پاک می‌شود. نسخه‌های تمام‌شده دست نمی‌خورند.</string>
+    <string name="job_card_restore">بازیابی در حال انجام · %1$s</string>
+    <string name="job_card_restore_done">نتیجهٔ بازیابی</string>
+    <string name="job_card_draft">بازیابی آمادهٔ شروع است</string>
+    <string name="job_card_backup">در حال پشتیبان‌گیری · %1$s</string>
+    <string name="job_home_title">بازیابی از پشتیبان · %1$s</string>
+    <string name="job_home_queued">در صف بازیابی</string>
+    <string name="job_home_running">در حال بازیابی %1$s</string>
+    <string name="job_home_wait">این نسخه بعد از پایان بازیابی‌اش باز می‌شود.</string>
+</resources>

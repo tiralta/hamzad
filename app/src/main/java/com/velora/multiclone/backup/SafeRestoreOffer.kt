@@ -57,6 +57,7 @@ object SafeRestoreOffer {
         val c = activity.applicationContext
         val p = c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
         if (SafePrefs.offerAnswered(c) || SafePrefs.setUpHere(c) || p.getBoolean("offer_probed", false)) return
+        if (SafeRestoreRunner.job(c) != null) return // 0.2.38: a restore is prepared or going on
         // debug (emulator smoke) builds: not on top of the screens other smokes read, unless asked
         if (BuildConfig.DEBUG && !activity.intent.getBooleanExtra("safe_offer", false)) return
         p.edit().putBoolean("offer_probed", true).apply()

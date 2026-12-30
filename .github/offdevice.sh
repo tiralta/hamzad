@@ -18,6 +18,10 @@
 #   F  again    : restoring slot 0 again lands in the free slot 2; slot 0 is untouched    (gate)
 #   A  auto     : the automatic backup (SafeBackupWorker) writes a new file with 3 copies using
 #                 the remembered key, without asking for the password                    (gate)
+#   H  0.2.38   : a restore started in the background (debug: each copy held 12 s) goes on after
+#                 HOME and another app is opened, and finishes by itself; each copy once  (gate)
+#   Z  0.2.38   : Hamzad killed (kill -9) mid-restore; the next start continues the job; copies
+#                 already restored are not restored again, none twice                    (gate)
 set -u
 OUT=smoke-out; mkdir -p $OUT
 . "$(dirname "$0")/adb-retry.sh"
@@ -218,5 +222,76 @@ NA=$(nfiles); res "  A: files $NB -> $NA"
 sb inspect --es password "$PW"
 for s in 0 1 2; do echo "$LINE" | grep -q "$PKG@$s:acct=true" || { res "  A: newest backup lacks $PKG@$s"; OK=0; }; done
 verdict A-auto-backup-remembered-key $OK
+
+# ---- H (0.2.38, owner: leaving the restore screen started the restore over)
+echo "======== H restore goes on in the background (HOME, another app) and finishes by itself"
+stop_all
+sb jobdismiss
+sb state; LIVE0=$(kv "$LINE" live)
+LC0=$(wc -l < $OUT/all-logcat.txt 2>/dev/null || echo 0)
+sb restorebg --es password "$PW" --el slow 12000
+OK=1
+[ "$(kv "$LINE" started)" = true ] || { res "  H: not started: $LINE"; OK=0; }
+HT=$(kv "$LINE" total); res "  H: copies in the job: $HT, live before: $LIVE0"
+sleep 3
+sb openrestore; sleep 4
+timeout 30 adb exec-out screencap -p > $OUT/h-restore-screen.png 2>/dev/null || true
+timeout 40 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; timeout 30 adb pull /sdcard/ui.xml $OUT/h-restore-ui.xml >/dev/null 2>&1 || true
+res "  H: screen percent=$(grep -c '٪' $OUT/h-restore-ui.xml 2>/dev/null) queued=$(grep -c 'در صف' $OUT/h-restore-ui.xml 2>/dev/null) running=$(grep -c 'در حال بازیابی' $OUT/h-restore-ui.xml 2>/dev/null)"
+timeout 20 adb shell input keyevent KEYCODE_HOME; sleep 2
+timeout 30 adb shell am start -a android.settings.SETTINGS >/dev/null 2>&1; sleep 3
+timeout 30 adb exec-out screencap -p > $OUT/h-notification-shade.png 2>/dev/null || true
+timeout 20 adb shell dumpsys notification --noredact 2>/dev/null | tr -d '\r' | grep -E "android.title=|android.text=|progress" | grep -i "بازیابی\|progress=" | head -6 | sed 's/^/  H notif: /' | tee -a $OUT/result.txt
+sb jobstate; res "  H: mid-run $(kv "$LINE" phase) done=$(kv "$LINE" done)/$(kv "$LINE" total) worker=$(kv "$LINE" worker)"
+FIRST_DONE=$(kv "$LINE" done)
+timeout 20 adb shell input keyevent KEYCODE_HOME
+for i in $(seq 1 40); do
+  sleep 5
+  ST=$(tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep "HamzadSafeRestore" | grep -c "finished done=")
+  [ "$ST" -ge 1 ] && break
+done
+sb jobstate
+res "  H: end $(kv "$LINE" phase) done=$(kv "$LINE" done)/$(kv "$LINE" total) failed=$(kv "$LINE" failed) slots=$(kv "$LINE" slots) live=$(kv "$LINE" live)"
+[ "$(kv "$LINE" phase)" = FINISHED ] || { res "  H: restore did not finish in the background"; OK=0; }
+[ "$(kv "$LINE" done)" = "$HT" ] || { res "  H: restored $(kv "$LINE" done) of $HT"; OK=0; }
+[ "$(kv "$LINE" failed)" = 0 ] || OK=0
+NL=$(kv "$LINE" live | tr -d '[]' | tr ',' '\n' | grep -c .); N0=$(echo "$LIVE0" | tr -d '[]' | tr ',' '\n' | grep -c .)
+[ "$NL" = $((N0 + HT)) ] || { res "  H: live copies $N0 -> $NL (expected +$HT, never twice)"; OK=0; }
+# the restore was not started over: one 'restored <key>' line per copy in the log
+NR=$(tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep "HamzadSafeRestore" | grep -c " restored ")
+[ "$NR" = "$HT" ] || { res "  H: $NR 'restored' lines for $HT copies"; OK=0; }
+verdict H-restore-continues-in-background $OK
+sb jobdismiss
+
+# ---- Z (0.2.38): Hamzad killed mid-restore -> continues on the next start, no copy twice
+echo "======== Z killed mid-restore, resumes, no duplicate"
+stop_all
+sb state; LIVE0=$(kv "$LINE" live)
+LC0=$(wc -l < $OUT/all-logcat.txt 2>/dev/null || echo 0)
+sb restorebg --es password "$PW" --el slow 8000
+ZT=$(kv "$LINE" total)
+sleep 12   # first copy done (8 s + commit), the second one waiting in its slow phase
+sb jobstate; res "  Z: before kill $(kv "$LINE" phase) done=$(kv "$LINE" done)/$(kv "$LINE" total)"
+ZD=$(kv "$LINE" done)
+P=$(timeout 20 adb shell pidof $HOST | tr -d '\r' | awk '{print $1}')
+timeout 20 adb shell "run-as $HOST kill -9 $P" >/dev/null 2>&1 || timeout 20 adb shell "kill -9 $P" >/dev/null 2>&1
+sleep 3
+res "  Z: killed pid $P; now pid=$(timeout 20 adb shell pidof $HOST | tr -d '\r')"
+OK=1
+timeout 30 adb shell am start -n $HOST/$CLS.MainActivity >/dev/null 2>&1
+for i in $(seq 1 40); do
+  sleep 5
+  ST=$(tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep "HamzadSafeRestore" | grep -c "finished done=")
+  [ "$ST" -ge 1 ] && break
+done
+sb jobstate
+res "  Z: end $(kv "$LINE" phase) done=$(kv "$LINE" done)/$(kv "$LINE" total) failed=$(kv "$LINE" failed) slots=$(kv "$LINE" slots) live=$(kv "$LINE" live)"
+[ "$(kv "$LINE" phase)" = FINISHED ] || { res "  Z: not finished after the restart"; OK=0; }
+[ "$(kv "$LINE" done)" = "$ZT" ] || { res "  Z: restored $(kv "$LINE" done) of $ZT"; OK=0; }
+NL=$(kv "$LINE" live | tr -d '[]' | tr ',' '\n' | grep -c .); N0=$(echo "$LIVE0" | tr -d '[]' | tr ',' '\n' | grep -c .)
+[ "$NL" = $((N0 + ZT)) ] || { res "  Z: live copies $N0 -> $NL (expected +$ZT: none twice)"; OK=0; }
+[ -n "$ZD" ] && [ "$ZD" -lt "$ZT" ] 2>/dev/null || res "  Z (info): the kill came after the end ($ZD of $ZT done); resume not exercised"
+verdict Z-killed-restore-resumes-without-duplicates $OK
+sb jobdismiss
 
 final

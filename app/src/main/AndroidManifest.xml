@@ -8,6 +8,9 @@
     <!-- 0.2.15 «اجرای نسخه‌ها»: foreground service while copies run (EngineKeepService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 0.2.38: «بازیابی از پشتیبان» / «پشتیبان‌گیری الان» go on in the background (SafeJobService) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -79,6 +82,15 @@
             android:label="@string/safe_title"
             android:parentActivityName=".MainActivity" />
 
+        <!-- 0.2.38: restore copy by copy, live progress (SafeRestoreRunner). -->
+        <activity
+            android:name=".backup.SafeRestoreActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Hamzad.Bar"
+            android:label="@string/safe_restore"
+            android:launchMode="singleTop"
+            android:parentActivityName=".backup.SafeBackupActivity" />
+
         <!-- «پشتیبان‌گیری و بازیابی»: Google sign-in + Drive appDataFolder backup, local file export. -->
         <activity
             android:name=".backup.BackupActivity"
@@ -122,6 +134,12 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the user's app copies (virtualized apps the user started) running in the background until none runs." />
         </service>
+
+        <!-- 0.2.38: keeps a restore / manual backup running when the user leaves the screen. -->
+        <service
+            android:name=".backup.SafeJobService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name=".KeepAliveService"

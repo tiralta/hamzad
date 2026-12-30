@@ -52,6 +52,13 @@ class UiGallerySmokeActivity : AppCompatActivity() {
                     .putExtra(AdvancedSettingsActivity.EXTRA_SMOKE_PREVIEW, if (show == "settings_guest") "guest" else "signed_in"))
                 finish()
             }
+            // 0.2.38: the restore screen, a made-up restore half-way / the copy list before starting
+            "restore_progress", "restore_draft" -> {
+                startActivity(Intent(this, com.velora.multiclone.backup.SafeRestoreActivity::class.java)
+                    .putExtra(com.velora.multiclone.backup.SafeRestoreActivity.EXTRA_DEMO, true)
+                    .putExtra(com.velora.multiclone.backup.SafeRestoreActivity.EXTRA_DEMO_PHASE, if (show == "restore_draft") "draft" else "running"))
+                finish()
+            }
             // 0.2.21: the report screen's one button in each state (nothing is sent)
             "report_sending", "report_queued", "report_sent", "report_failed", "report_off" -> {
                 ReportActivity.open(this, show.removePrefix("report_"))

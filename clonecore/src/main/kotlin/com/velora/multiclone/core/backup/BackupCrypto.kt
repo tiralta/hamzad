@@ -220,6 +220,20 @@ object BackupCrypto {
         return DecryptingStream(din, SecretKeySpec(key, "AES"), header.bytes, header.chunkSize)
     }
 
+    /**
+     * 0.2.38: the key of a password backup derived once from [password] with this file's own salt,
+     * so the file can be read again later (a restore that goes on in the background or after a
+     * restart) without the password: decrypt with KeySpec.PasswordKey(it). [WrongKey] for a wrong
+     * password, [CorruptBackup] for a file that is not a password backup.
+     */
+    fun passwordKeyFor(input: InputStream, password: CharArray): PasswordKey.Derived {
+        val header = readHeader(DataInputStream(input))
+        val info = header.info as? HeaderInfo.Password ?: throw CorruptBackup("not a password backup")
+        val d = PasswordKey.derive(password, header.salt!!, info.params)
+        if (!MessageDigest.isEqual(PasswordKey.checkOf(d.key), header.check)) throw WrongKey("wrong password")
+        return d
+    }
+
     private class Header(val info: HeaderInfo, val salt: ByteArray?, val chunkSize: Int, val bytes: ByteArray, val check: ByteArray? = null)
 
     private fun readHeader(din: DataInputStream): Header {

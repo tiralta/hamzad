@@ -39,7 +39,6 @@
     <string name="backup_stage_uploading">در حال ارسال به درایو… %1$s از %2$s</string>
     <string name="backup_stage_downloading">در حال دریافت از درایو… %1$s</string>
     <string name="backup_stage_restoring">در حال بازیابی… %1$s</string>
-    <string name="backup_keep_open">تا پایان کار، این صفحه را باز نگه دارید.</string>
     <string name="backup_busy">کار قبلی هنوز تمام نشده.</string>
 
     <string name="backup_now_confirm_title">پشتیبان‌گیری از %1$s نسخه؟</string>

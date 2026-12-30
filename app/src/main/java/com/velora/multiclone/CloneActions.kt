@@ -22,6 +22,15 @@ import com.velora.multiclone.core.ErrorReport
  */
 object CloneActions {
     fun launch(activity: Activity, clone: Clone) {
+        // 0.2.38: a copy whose restore is still being finished (data moving in) does not open yet
+        val restoring = runCatching {
+            com.velora.multiclone.backup.SafeRestoreRunner.job(activity)?.items?.any {
+                it.packageName == clone.packageName && it.targetSlot == clone.slot && it.state == com.velora.multiclone.core.backup.RestoreJob.State.COMMITTING
+            }
+        }.getOrNull() == true
+        if (restoring) {
+            Toast.makeText(activity, R.string.job_home_wait, Toast.LENGTH_SHORT).show(); return
+        }
         // 0.2.15: one-time «اجرای بدون توقف» question on the user's first «اجرا» (StabilityPrompt).
         StabilityPrompt.beforeLaunch(activity, clone) { launchNow(activity, clone) }
     }

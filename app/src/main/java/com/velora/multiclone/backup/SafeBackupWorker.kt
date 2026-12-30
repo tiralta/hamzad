@@ -26,6 +26,8 @@ class SafeBackupWorker(context: Context, params: WorkerParameters) : Worker(cont
     override fun doWork(): Result {
         val c = applicationContext
         if (!ready(c)) return Result.success()
+        // 0.2.38: not while a restore or a manual backup runs in the background; later
+        if (SafeRestoreRunner.busy(c)) return Result.retry()
         return try {
             SafeBackupService.backupNow(c, BackupManifest.KIND_AUTO)
             Result.success()

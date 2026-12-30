@@ -310,9 +310,109 @@ class MainActivity : AppCompatActivity() {
         if (navCurrent != NAV_HOME && !drawer.isDrawerOpen(Gravity.LEFT)) navTo(NAV_HOME, delay = 0L) {}
         refresh()
         bindBadge()
+        // 0.2.38: a «بازیابی از پشتیبان» the system ended goes on; its copies appear here one by one
+        runCatching {
+            com.velora.multiclone.backup.SafeRestoreRunner.addListener(restoreListener)
+            com.velora.multiclone.backup.SafeRestoreRunner.resumeIfNeeded(this)
+            bindRestoreStrip()
+        }.onFailure { CrashLog.record("safe restore home", it) }
         // 0.2.21: an automatic restore after sign-in that did not finish (no network, app closed) goes on
         runCatching { com.velora.multiclone.backup.AutoRestore.resumeIfPending(this) }
             .onFailure { CrashLog.record("auto restore resume", it) }
+    }
+
+    override fun onPause() {
+        com.velora.multiclone.backup.SafeRestoreRunner.removeListener(restoreListener)
+        super.onPause()
+    }
+
+    // ---- 0.2.38: a restore going on in the background ----
+
+    private var restoreDone = -1
+    private var restoreStripKeys: List<String> = emptyList()
+    private val restoreListener: () -> Unit = {
+        if (!isFinishing && !isDestroyed) {
+            val j = com.velora.multiclone.backup.SafeRestoreRunner.job(this)
+            val done = j?.doneCopies ?: -1
+            // a copy finished: it is on the grid now, usable at once
+            if (done != restoreDone) { restoreDone = done; refresh() }
+            bindRestoreStrip()
+        }
+    }
+
+    /**
+     * Above «کلون‌های من» while a restore runs: the overall progress, then the copies still waiting
+     * as dimmed tiles («در صف بازیابی» / «در حال بازیابی ۴۵٪») that do not open. Each copy leaves the
+     * strip and joins the grid the moment it is fully restored. Tap: the restore screen.
+     */
+    private fun bindRestoreStrip() {
+        val strip = findViewById<LinearLayout>(R.id.restore_strip) ?: return
+        val runner = com.velora.multiclone.backup.SafeRestoreRunner
+        val j = runner.job(this)
+        if (j == null || j.phase != com.velora.multiclone.core.backup.RestoreJob.Phase.RUNNING) {
+            strip.visibility = View.GONE; strip.removeAllViews(); restoreStripKeys = emptyList(); return
+        }
+        val pending = j.items.filter { it.state.active }
+        if (empty.visibility == View.VISIBLE) empty.visibility = View.GONE
+        val p = runner.rate.permille(j.doneBytes, j.totalBytes)
+        val keys = pending.map { it.key + ":" + it.state }
+        if (keys != restoreStripKeys || strip.childCount == 0) {
+            restoreStripKeys = keys
+            strip.removeAllViews()
+            strip.background = GoldEdgeDrawable(radiusDp = 16f, strokeDp = 1f)
+            strip.setOnClickListener { startActivity(Intent(this, com.velora.multiclone.backup.SafeRestoreActivity::class.java)) }
+            val title = TextView(this).apply {
+                id = R.id.restore_strip_title
+                textSize = 13.5f; setTextColor(getColor(R.color.hz_gold))
+                textDirection = View.TEXT_DIRECTION_ANY_RTL
+            }
+            strip.addView(title)
+            val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                id = R.id.restore_strip_bar
+                max = 1000
+                progressTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.hz_gold))
+            }
+            strip.addView(bar, LinearLayout.LayoutParams(-1, (5 * resources.displayMetrics.density).toInt()).apply { topMargin = (6 * resources.displayMetrics.density).toInt() })
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val scroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+            for (i in pending) {
+                val d = resources.displayMetrics.density
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    alpha = 0.45f
+                    setPadding((6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt(), 0)
+                    contentDescription = i.name
+                    setOnClickListener { android.widget.Toast.makeText(this@MainActivity, R.string.job_home_wait, android.widget.Toast.LENGTH_SHORT).show() }
+                }
+                val icon = ImageView(this).apply {
+                    setImageDrawable(runCatching { packageManager.getApplicationIcon(i.packageName) }.getOrNull() ?: getDrawable(R.mipmap.ic_launcher))
+                }
+                tile.addView(icon, LinearLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt()))
+                tile.addView(TextView(this).apply {
+                    text = i.name; textSize = 11.5f; setTextColor(Color.WHITE); maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER
+                }, LinearLayout.LayoutParams((84 * d).toInt(), -2))
+                tile.addView(TextView(this).apply {
+                    tag = "state:" + i.key
+                    textSize = 10.5f; setTextColor(getColor(R.color.hz_text_dim)); maxLines = 1; gravity = Gravity.CENTER
+                }, LinearLayout.LayoutParams((84 * d).toInt(), -2))
+                row.addView(tile)
+            }
+            strip.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (4 * resources.displayMetrics.density).toInt() })
+        }
+        strip.visibility = View.VISIBLE
+        strip.findViewById<TextView>(R.id.restore_strip_title)?.text = getString(R.string.job_home_title,
+            listOfNotNull(com.velora.multiclone.core.backup.TransferText.percent(p),
+                com.velora.multiclone.core.backup.TransferText.copies(j.doneCopies, j.totalCopies),
+                com.velora.multiclone.core.backup.TransferText.timeLeft(runner.rate.etaSeconds())).joinToString(" · "))
+        strip.findViewById<android.widget.ProgressBar>(R.id.restore_strip_bar)?.progress = p
+        for (i in pending) {
+            strip.findViewWithTag<TextView>("state:" + i.key)?.text = if (i.state == com.velora.multiclone.core.backup.RestoreJob.State.QUEUED)
+                getString(R.string.job_home_queued)
+            else getString(R.string.job_home_running, com.velora.multiclone.core.backup.TransferText.percent(
+                if (i.bytes > 0) (i.doneBytes * 1000 / i.bytes).toInt() else 0))
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -411,7 +511,7 @@ class MainActivity : AppCompatActivity() {
             // also reported once in the notifications when a copy needs its phone app (listed «نیاز به برنامه»)
             noteHiddenCopies(clones.filter { !it.needsApp }.map { it.clone })
             adapter.submit(HomeRules.homeCopies(CloneLook.ordered(clones)))
-            empty.visibility = if (clones.isEmpty()) View.VISIBLE else View.GONE
+            empty.visibility = if (clones.isEmpty() && !com.velora.multiclone.backup.SafeRestoreRunner.hasActiveJob(this)) View.VISIBLE else View.GONE
             seeAll.visibility = if (clones.isEmpty()) View.INVISIBLE else View.VISIBLE
             statCopies.text = HomeRules.count(clones.size)
             loadStorage(gen, all)

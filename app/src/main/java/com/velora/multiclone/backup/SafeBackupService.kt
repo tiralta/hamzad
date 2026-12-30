@@ -71,7 +71,7 @@ object SafeBackupService {
     data class BackupOutcome(val manifest: BackupManifest, val sync: SafeSync.Outcome, val placeErrors: Map<SafeBackup.Where, Throwable>)
 
     /** Makes one encrypted backup of every copy and stores it in every place set up. */
-    fun backupNow(c: Context, kind: String): BackupOutcome = synchronized(lock) {
+    fun backupNow(c: Context, kind: String, progress: BackupService.ProgressListener? = null): BackupOutcome = synchronized(lock) {
         val derived = SafePrefs.derived(c) ?: throw NotReady(Reason.NO_PASSWORD)
         val places = places(c)
         if (places.list.isEmpty()) {
@@ -85,8 +85,10 @@ object SafeBackupService {
             val manifest = FileOutputStream(tmp).use { out ->
                 BackupService.writeBackup(
                     c, out, BackupCrypto.KeySpec.PasswordKey(derived, SafePrefs.hint(c)), kind, clones, stopClones = false,
+                    progress = progress ?: BackupService.ProgressListener { _, _, _ -> },
                 )
             }
+            progress?.onProgress(BackupService.Stage.UPLOADING, 0, 0)
             val sync = SafeSync.distribute(tmp, manifest.createdAt, BackupPrefs.installId(c), manifest.clones.size, places.list)
             val errors = LinkedHashMap(places.errors).apply { putAll(sync.errors) }
             for ((w, t) in errors) CrashLog.record("safe backup to $w", t)
@@ -156,6 +158,56 @@ object SafeBackupService {
         }
         return BackupService.Opened(file, manifest, spec, temp = true)
     }
+
+    /**
+     * 0.2.38: opens a fetched backup with [password] and also returns the key derived for this file
+     * (its own salt), so the background restore reads it without the password. Same errors as [open].
+     */
+    fun openForJob(file: File, password: CharArray): Pair<BackupService.Opened, PasswordKey.Derived> {
+        val derived = try {
+            FileInputStream(file).use { BackupCrypto.passwordKeyFor(BufferedInputStream(it), password) }
+        } catch (e: Exception) {
+            if (BackupCrypto.isWrongKey(e)) throw WrongPassword()
+            if (e is BackupCrypto.CorruptBackup) throw BackupService.UserMessage(Msg.DAMAGED)
+            throw e
+        }
+        return openWithKey(file, derived) to derived
+    }
+
+    /** Opens a backup with a key from [openForJob] (no password, no Argon2). */
+    fun openWithKey(file: File, derived: PasswordKey.Derived): BackupService.Opened {
+        val spec = BackupCrypto.KeySpec.PasswordKey(derived)
+        val manifest = try {
+            BackupCrypto.decrypt(BufferedInputStream(FileInputStream(file))) { spec }.use { BackupArchive.readManifest(it) }
+        } catch (e: BackupManifest.NewerFormat) {
+            throw BackupService.UserMessage(Msg.NEWER_FORMAT)
+        } catch (e: Exception) {
+            if (BackupCrypto.isWrongKey(e)) throw WrongPassword()
+            if (e is BackupCrypto.CorruptBackup || e is BackupArchive.BadArchive || e is BackupManifest.Companion.InvalidManifest) {
+                throw BackupService.UserMessage(Msg.DAMAGED)
+            }
+            throw e
+        }
+        return BackupService.Opened(file, manifest, spec, temp = false)
+    }
+
+    /** The copies of a backup with the slot each would go to now (-1: no free slot), and missing apps. */
+    fun draftEntries(c: Context, manifest: BackupManifest): List<com.velora.multiclone.core.backup.RestoreJob.Companion.Entry> {
+        val existing = BackupService.listClones(c).groupBy { it.packageName }.mapValues { e -> e.value.mapTo(HashSet()) { it.slot } }
+        val installed = manifest.clones.map { it.packageName }.filter { phoneHas(c, it) }.toSet()
+        val plan = SafeBackup.plan(manifest.clones, manifest.clones.map { it.key }.toSet(), existing, installed)
+        val slots = plan.steps.associate { it.entry.key to it.targetSlot }
+        return manifest.clones.map { e ->
+            com.velora.multiclone.core.backup.RestoreJob.Companion.Entry(e.key, e.packageName, displayName(e), e.bytes,
+                slots[e.key] ?: -1, e.packageName !in installed)
+        }
+    }
+
+    fun displayName(e: BackupManifest.Entry): String =
+        e.customName?.takeIf { it.isNotBlank() } ?: (e.appLabel + " " + com.velora.multiclone.core.PersianDigits.toPersian(e.slot + 1))
+
+    /** Lock for backup vs. restore: one at a time (the restore runner holds it per copy). */
+    fun <T> exclusive(block: () -> T): T = synchronized(lock) { block() }
 
     data class RestoreOutcome(
         val restored: List<String>,

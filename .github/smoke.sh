@@ -471,7 +471,7 @@ tap_id() {  # tap_id <ui.xml> <view id> : taps the centre of the first view with
   set -- $b
   timeout 20 adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
-for G in error report report_send report_sending report_queued report_sent report_failed report_off stability delete rename color missing popup backup signin_out signin_in signin_guest signin_restoring signin_restored settings_guest settings_in; do
+for G in error report report_send report_sending report_queued report_sent report_failed report_off stability delete rename color missing popup backup signin_out signin_in signin_guest signin_restoring signin_restored settings_guest settings_in restore_draft restore_progress; do
   timeout 30 adb shell am start -n $HOST/$CLS.UiGallerySmokeActivity --es show $G >/dev/null 2>&1; sleep 7
   case $G in report*) ui_dump $SHOTS/ui-$G-ui.xml
     # 0.2.21: one button only (report_send), no dialog buttons
@@ -486,6 +486,9 @@ for G in error report report_send report_sending report_queued report_sent repor
       res "$G (info) safe-backup-row=$SAFE_ROW trash-row=$TRASH_ROW"
       verdict "settings-entries-$G" $([ "$SAFE_ROW" -ge 1 ] && [ "$TRASH_ROW" -ge 1 ] && echo 1 || echo 0) ;;
     esac ;;
+  restore_*) ui_dump $SHOTS/ui-$G-ui.xml
+    # 0.2.38 (info): the restore screen draws its copy list and, half-way, the overall progress
+    res "$G (info) copies=$(grep -c 'تلگرام\|واتس\|اینستاگرام\|یوتیوب' $SHOTS/ui-$G-ui.xml) percent=$(grep -c 'text="[۰-۹]*٪"' $SHOTS/ui-$G-ui.xml) start=$(grep -c 'شروع بازیابی' $SHOTS/ui-$G-ui.xml) timeleft=$(grep -c 'مانده' $SHOTS/ui-$G-ui.xml) queued=$(grep -c 'در صف' $SHOTS/ui-$G-ui.xml)" ;;
   esac
   shot $SHOTS/ui-$G.png
   [ -s $SHOTS/ui-$G.png ] && NSHOT=$((NSHOT+1))

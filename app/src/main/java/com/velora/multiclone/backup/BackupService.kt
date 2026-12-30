@@ -565,6 +565,112 @@ object BackupService {
         return RestoreResult(restored, failed, missingApps)
     }
 
+    // ---- 0.2.38: restore copy by copy (SafeRestoreRunner) ----
+
+    /** Where copy [key]'s parts are staged before it exists: same filesystem as its real folders. */
+    fun stagingParts(jobId: String, key: String): Map<String, File> {
+        val m = LinkedHashMap<String, File>()
+        val internal = File(stagingRoot(), "hz-restore/$jobId/$key")
+        m[BackupArchive.PART_DATA] = File(internal, BackupArchive.PART_DATA)
+        m[BackupArchive.PART_DE] = File(internal, BackupArchive.PART_DE)
+        BEnvironment.getExternalVirtualRoot()?.let { m[BackupArchive.PART_EXT] = File(it, "hz-restore/$jobId/$key/${BackupArchive.PART_EXT}") }
+        m[BackupArchive.PART_KEYS] = File(internal, BackupArchive.PART_KEYS)
+        return m
+    }
+
+    fun dropStaging(jobId: String, key: String? = null) {
+        val internal = File(stagingRoot(), "hz-restore/$jobId" + (key?.let { "/$it" } ?: ""))
+        deleteTree(internal)
+        BEnvironment.getExternalVirtualRoot()?.let { deleteTree(File(it, "hz-restore/$jobId" + (key?.let { k -> "/$k" } ?: ""))) }
+    }
+
+    /** Every staging folder of every job (a job that is gone left them). */
+    fun dropAllStaging(keepJob: String?) {
+        val roots = listOfNotNull(File(stagingRoot(), "hz-restore"),
+            BEnvironment.getExternalVirtualRoot()?.let { File(it, "hz-restore") })
+        for (r in roots) r.listFiles()?.forEach { if (it.name != keepJob) deleteTree(it) }
+    }
+
+    /** Deletes a folder without following links (a link is removed, never what it points to). */
+    fun deleteTree(f: File) {
+        if (java.nio.file.Files.isSymbolicLink(f.toPath())) { f.delete(); return }
+        if (f.isDirectory) f.listFiles()?.forEach { deleteTree(it) }
+        f.delete()
+    }
+
+    /** Moves the staged tree into [dst] (files replace same-named ones, folders merge). Repeatable. */
+    private fun mergeMove(src: File, dst: File) {
+        if (!src.exists()) return
+        if (!dst.isDirectory && !dst.mkdirs() && !dst.isDirectory) throw IOException("mkdir $dst")
+        for (child in src.listFiles() ?: emptyArray()) {
+            val d = File(dst, child.name)
+            val dIsLink = java.nio.file.Files.isSymbolicLink(d.toPath())
+            if (child.isDirectory && d.isDirectory && !dIsLink) {
+                mergeMove(child, d)
+                continue
+            }
+            if (d.exists() || dIsLink) deleteTree(d)
+            if (!child.renameTo(d)) {
+                if (child.isDirectory) mergeMove(child, d) else child.copyTo(d, overwrite = true)
+                deleteTree(child)
+            }
+        }
+        src.delete()
+    }
+
+    /**
+     * Puts a fully staged copy into [slot]: installs it there (unless that slot already has it: the
+     * end of an interrupted commit), moves its files in, imports its keys and accounts, its name,
+     * look and home place. Repeatable after a restart (blobs are deleted once imported).
+     */
+    fun commitStaged(context: Context, manifest: BackupManifest, entry: BackupManifest.Entry, slot: Int, jobId: String) {
+        val staged = stagingParts(jobId, entry.key)
+        engine {
+            runCatching { BlackBoxCore.get().createUser(slot) }
+            if (!BlackBoxCore.get().isInstalled(entry.packageName, slot)) {
+                val r = BlackBoxCore.get().installPackageAsUser(entry.packageName, slot)
+                if (r == null || !r.success) throw IOException(r?.msg ?: "install failed")
+                CloneLabels.clear(entry.packageName, slot)
+            }
+            runCatching { BlackBoxCore.get().stopPackage(entry.packageName, slot) }
+        }
+        val real = parts(entry.packageName, slot)
+        for ((part, dir) in staged) {
+            if (part == BackupArchive.PART_KEYS) continue
+            val to = real[part] ?: continue
+            mergeMove(dir, to)
+        }
+        val keysDir = staged[BackupArchive.PART_KEYS]!!
+        File(keysDir, BackupArchive.KEYS_FILE).takeIf { it.isFile }?.let { f ->
+            FullRestore.importPlain(slot, entry.packageName, f.readBytes(), "restore-$jobId")
+            f.delete()
+        }
+        File(keysDir, BackupArchive.ACCOUNTS_FILE).takeIf { it.isFile }?.let { f ->
+            val n = runCatching { engine { BAccountManager.get().importAccounts(slot, entry.packageName, f.readBytes()) } }
+                .onFailure { CrashLog.record("restore accounts ${entry.key}", it) }.getOrDefault(-1)
+            if (n < 0) CrashLog.note("restore accounts ${entry.key}: not restored")
+            Log.i(TAG, "restore accounts ${entry.key} -> slot $slot: $n")
+            f.delete()
+        }
+        if (entry.fullRestore) {
+            runCatching { FullRestore.setOn(slot, entry.packageName, true) }
+                .onFailure { CrashLog.record("restore full-restore flag ${entry.key}", it) }
+        }
+        CloneLabels.set(entry.packageName, slot, entry.customName)
+        runCatching { engine { Engine.syncGoogleServices(context.applicationContext, slot) } }
+        val step = BackupPlanner.Step(entry, slot, replace = false)
+        restoreLook(listOf(step))
+        restoreHomeLayout(context, manifest, listOf(step))
+        dropStaging(jobId, entry.key)
+    }
+
+    /** Slots of [pkg] that hold a copy now (live list + copies on disk the engine did not load). */
+    fun installedSlots(context: Context, pkg: String): Set<Int> =
+        listClones(context).filter { it.packageName == pkg }.mapTo(HashSet()) { it.slot }
+
+    /** blackbox/data (holds data/user and data/user_de: one filesystem, so staged folders are renamed in). */
+    private fun stagingRoot(): File = BEnvironment.getUserDir(0).parentFile!!.parentFile!!
+
     /**
      * 0.2.23 «مدیریت کلون‌ها»: the restored copies get their place and folders from the backup
      * ([HomeLayouts.restore]: the phone's own order and folders never move; a backup without them,

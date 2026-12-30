@@ -8,6 +8,8 @@ import com.velora.multiclone.backup.SafeBackupService
 import com.velora.multiclone.backup.SafeBackupWorker
 import com.velora.multiclone.backup.SafePrefs
 import com.velora.multiclone.backup.SafeRestoreOffer
+import com.velora.multiclone.backup.SafeRestoreRunner
+import com.velora.multiclone.core.backup.RestoreJob
 import com.velora.multiclone.core.backup.BackupManifest
 import com.velora.multiclone.core.backup.PasswordKey
 import com.velora.multiclone.core.backup.SafeBackup
@@ -24,6 +26,10 @@ import java.io.File
  *   --es step inspect --es password P               : opens the newest, prints its manifest entries
  *   --es step probe                                 : first-run check (found / offer)
  *   --es step restore --es password P [--es only pkg@slot] : «بازیابی از پشتیبان» of the newest
+ *                                                     (0.2.38: through SafeRestoreRunner, waits for the end)
+ *   --es step restorebg --es password P             : same, returns as soon as it started (background)
+ *   --es step jobstate                              : the background restore's state (copies, phase, worker)
+ *   --es step jobdismiss                            : forgets a finished restore
  *   --es step auto                                  : runs SafeBackupWorker now (WorkManager, no
  *                                                     delay) with the key remembered on this phone
  *   --es step state                                 : password set? live copies of <pkg>
@@ -71,22 +77,46 @@ class SafeBackupSmokeActivity : Activity() {
                         val found = SafeRestoreOffer.probe(activity)
                         "found=$found hasCopies=$hasCopies offer=${SafeBackup.offerRestore(found, hasCopies, SafePrefs.hasPassword(app), false)}"
                     }
-                    "restore" -> {
+                    "restore", "restorebg" -> {
+                        // 0.2.38: the same path as the screen: draft, start, background runner
+                        SafeRestoreRunner.job(app)?.let { if (it.phase != RestoreJob.Phase.RUNNING) SafeRestoreRunner.dismiss(app) }
                         val s = SafeBackupService.list(app).first.first()
                         val f = SafeBackupService.fetch(app, s)
                         val pw = intent.getStringExtra("password")!!.toCharArray()
-                        val opened = try {
-                            SafeBackupService.open(f, pw)
+                        val (opened, derived) = try {
+                            SafeBackupService.openForJob(f, pw)
                         } catch (e: SafeBackupService.WrongPassword) {
                             f.delete()
                             return@runCatching "wrong=true restored=0 live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)}"
                         }
+                        val job = SafeRestoreRunner.createDraft(app, f, opened.manifest, derived)
                         val only = intent.getStringExtra("only")
-                        val chosen = opened.manifest.clones.map { it.key }.filter { only == null || it == only }.toSet()
-                        val r = try { SafeBackupService.restore(app, opened, chosen, pw) } finally { opened.discard() }
-                        "wrong=false restored=${r.restored.size} slots=${r.slots.entries.joinToString(",") { "${it.key}>${it.value}" }}" +
-                            " failed=${r.failed.size} missing=${r.missingApps.size} noSlot=${r.noSlot.size} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)}"
+                        if (only != null) for (i in job.items) SafeRestoreRunner.select(app, i.key, i.key == only)
+                        val missing = job.items.count { it.appMissing && it.error != "no_slot" }
+                        val noSlot = job.items.count { it.error == "no_slot" && (only == null || it.key == only) }
+                        SafeRestoreRunner.debugSlowMs = intent.getLongExtra("slow", 0L)
+                        val started = SafeRestoreRunner.start(app)
+                        if (step == "restorebg") return@runCatching "wrong=false started=$started total=${job.totalCopies} bytes=${job.totalBytes}"
+                        for (i in 0 until 900) {
+                            if (SafeRestoreRunner.job(app)?.phase == RestoreJob.Phase.FINISHED || !started) break
+                            Thread.sleep(1000)
+                        }
+                        val j = SafeRestoreRunner.job(app)!!
+                        val line = "wrong=false restored=${j.doneCopies} slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
+                            " failed=${j.count(RestoreJob.State.FAILED)} missing=$missing noSlot=$noSlot phase=${j.phase} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)}"
+                        SafeRestoreRunner.dismiss(app)
+                        line
                     }
+                    "jobstate" -> {
+                        val j = SafeRestoreRunner.job(app)
+                        if (j == null) "phase=NONE live=${live(pkg)}" else
+                        "phase=${j.phase} done=${j.doneCopies} total=${j.totalCopies} queued=${j.count(RestoreJob.State.QUEUED)} running=${j.count(RestoreJob.State.RUNNING)}" +
+                            " committing=${j.count(RestoreJob.State.COMMITTING)} failed=${j.count(RestoreJob.State.FAILED)} cancelled=${j.count(RestoreJob.State.CANCELLED)}" +
+                            " permille=${j.permille} slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
+                            " worker=${SafeRestoreRunner.workerAlive()} live=${live(pkg)}"
+                    }
+                    "openrestore" -> { startActivity(android.content.Intent(app, com.velora.multiclone.backup.SafeRestoreActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "opened=true" }
+                    "jobdismiss" -> { SafeRestoreRunner.dismiss(app); "phase=${SafeRestoreRunner.job(app)?.phase ?: "NONE"}" }
                     "auto" -> {
                         val before = SafePrefs.lastBackupAt(app)
                         val req = androidx.work.OneTimeWorkRequestBuilder<SafeBackupWorker>().build()

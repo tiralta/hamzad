@@ -3,4 +3,7 @@
 <resources>
     <item name="hz_liquid" type="id" />
     <item name="hz_liquid_state" type="id" />
+    <!-- 0.2.38: home strip of a restore going on -->
+    <item name="restore_strip_title" type="id" />
+    <item name="restore_strip_bar" type="id" />
 </resources>
