@@ -90,6 +90,9 @@ class UiGallerySmokeActivity : AppCompatActivity() {
                         "rename" -> CloneActions.rename(this, c) {}
                         "color" -> CloneActions.pickColor(this, c) {}
                         "missing" -> MissingApps.offer(this, c)
+                        // 0.2.40: the copy's long-press sheet (with «تنظیمات کلون» and the folder rows)
+                        "sheet" -> CloneSheet(this, CloneInfo(c, running = false, googlePlay = false), changed = {}, busy = {},
+                            organize = CloneSheet.Organize(inFolder = false, newFolder = {}, moveToFolder = {}, moveOut = {})).show()
                         else -> { Log.i(TAG, "UI_UNKNOWN $show"); return@run }
                     }
                     Log.i(TAG, "UI_SHOWN $show")

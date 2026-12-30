@@ -471,7 +471,7 @@ tap_id() {  # tap_id <ui.xml> <view id> : taps the centre of the first view with
   set -- $b
   timeout 20 adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
 }
-for G in error report report_send report_sending report_queued report_sent report_failed report_off stability delete rename color missing popup backup signin_out signin_in signin_guest signin_restoring signin_restored settings_guest settings_in restore_draft restore_progress restore_drive drive_list restore_choose; do
+for G in error report report_send report_sending report_queued report_sent report_failed report_off stability delete rename color missing sheet popup backup signin_out signin_in signin_guest signin_restoring signin_restored settings_guest settings_in restore_draft restore_progress restore_drive drive_list restore_choose; do
   timeout 30 adb shell am start -n $HOST/$CLS.UiGallerySmokeActivity --es show $G >/dev/null 2>&1; sleep 7
   case $G in report*) ui_dump $SHOTS/ui-$G-ui.xml
     # 0.2.21: one button only (report_send), no dialog buttons
@@ -486,6 +486,9 @@ for G in error report report_send report_sending report_queued report_sent repor
       res "$G (info) safe-backup-row=$SAFE_ROW trash-row=$TRASH_ROW"
       verdict "settings-entries-$G" $([ "$SAFE_ROW" -ge 1 ] && [ "$TRASH_ROW" -ge 1 ] && echo 1 || echo 0) ;;
     esac ;;
+  sheet) ui_dump $SHOTS/ui-$G-ui.xml
+    # 0.2.40 (info): the copy's long-press sheet has «تنظیمات کلون» (opens the copy detail) and «حذف کلون»
+    res "$G (info) run=$(grep -c 'id/sheet_run' $SHOTS/ui-$G-ui.xml) settings-row=$(grep -c 'id/sheet_settings"' $SHOTS/ui-$G-ui.xml) folder-rows=$(grep -c 'id/sheet_newfolder"' $SHOTS/ui-$G-ui.xml)" ;;
   drive_list) ui_dump $SHOTS/ui-$G-ui.xml
     # 0.2.39 (info): «بازیابی از Google Drive» list drawn with made-up backups (no Google account on the emulator)
     res "$G (info) newest=$(grep -c 'جدیدترین' $SHOTS/ui-$G-ui.xml) continue=$(grep -c 'id/drive_restore_continue' $SHOTS/ui-$G-ui.xml) safe=$(grep -c 'text="[^"]*پشتیبان رمزدار' $SHOTS/ui-$G-ui.xml) account=$(grep -c 'پشتیبان خودکار حساب گوگل' $SHOTS/ui-$G-ui.xml) checked=$(grep -c 'checked="true"' $SHOTS/ui-$G-ui.xml)" ;;
