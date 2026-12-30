@@ -133,7 +133,7 @@ class TombstoneTest {
 
     @Test fun readableTextFallback() {
         assertEquals("Cmd line: a\nsignal 6", NativeCrash.readableText("Cmd line: a\nsignal 6\n".toByteArray()))
-        assertNull(NativeCrash.readableText(sample()))
+        assertNull(NativeCrash.readableText(ByteArray(64) { it.toByte() }))
         assertNull(NativeCrash.readableText(null))
     }
 
