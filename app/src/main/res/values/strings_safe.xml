@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 0.2.22 «پشتیبان رمزدار» (owner 2026-12-25): backups that survive uninstalling Hamzad and a factory reset. -->
 <resources>
+    <!-- 0.2.38: hints of the settings rows (AdvancedSettingsActivity) and the empty home button -->
+    <string name="settings_safe_hint">پشتیبان رمزدار کلون‌ها در پوشهٔ گوشی یا Google Drive، و بازیابی آن (مثلاً بعد از نصب دوباره)</string>
+    <string name="settings_trash_hint">کلون‌هایی که در ۳۰ روز گذشته حذف کرده‌اید</string>
+    <string name="home_empty_restore">بازیابی از پشتیبان</string>
     <string name="safe_title">پشتیبان‌گیری و بازیابی</string>
     <string name="safe_note">نسخه‌ها، داده‌ها و ورودِ حساب‌هایشان با رمزی که خودتان انتخاب می‌کنید رمزگذاری و در پوشه‌ای روی گوشی و/یا Google Drive خودتان نگه داشته می‌شوند؛ پس با حذف همزاد یا ریست کارخانه از بین نمی‌روند. رمز هیچ‌جا ذخیره نمی‌شود و اگر فراموشش کنید، این پشتیبان‌ها باز نمی‌شوند.</string>
     <string name="safe_hw_note">بعضی برنامه‌ها کلیدشان را به سخت‌افزار امن گوشی گره می‌زنند؛ این برنامه‌ها ممکن است بعد از بازیابی دوباره ورود بخواهند.</string>

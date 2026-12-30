@@ -477,7 +477,15 @@ for G in error report report_send report_sending report_queued report_sent repor
     # 0.2.21: one button only (report_send), no dialog buttons
     res "$G (info) send-button=$(grep -q 'id/report_send"' $SHOTS/ui-$G-ui.xml && echo yes || echo no) enabled=$(grep -oE 'resource-id="[^"]*:id/report_send"[^>]*enabled="(true|false)"' $SHOTS/ui-$G-ui.xml | grep -oE 'enabled="[a-z]+"' | head -1) other-buttons=$(grep -cE 'android:id/button[123]' $SHOTS/ui-$G-ui.xml) label=[$(grep -oE 'text="[^"]*"[^>]*resource-id="[^"]*:id/report_send_label"' $SHOTS/ui-$G-ui.xml | sed -E 's/^text="([^"]*)".*/\1/')]" ;;
   signin_*|settings_*) ui_dump $SHOTS/ui-$G-ui.xml
-    res "$G (info) backup-text=$(grep -c 'پشتیبان‌گیری کامل\|بازگردانی کامل\|الان پشتیبان بگیر\|ذخیره در فایل' $SHOTS/ui-$G-ui.xml) status=[$(grep -oE 'text="[^"]*"[^>]*resource-id="[^"]*:id/b_status_text"' $SHOTS/ui-$G-ui.xml | sed -E 's/^text="([^"]*)".*/\1/')] signin-row=$(grep -c 'ورود با حساب گوگل' $SHOTS/ui-$G-ui.xml) account-row=$(grep -c 'حساب گوگل' $SHOTS/ui-$G-ui.xml)" ;;
+    res "$G (info) backup-text=$(grep -c 'پشتیبان‌گیری کامل\|بازگردانی کامل\|الان پشتیبان بگیر\|ذخیره در فایل' $SHOTS/ui-$G-ui.xml) status=[$(grep -oE 'text="[^"]*"[^>]*resource-id="[^"]*:id/b_status_text"' $SHOTS/ui-$G-ui.xml | sed -E 's/^text="([^"]*)".*/\1/')] signin-row=$(grep -c 'ورود با حساب گوگل' $SHOTS/ui-$G-ui.xml) account-row=$(grep -c 'حساب گوگل' $SHOTS/ui-$G-ui.xml)"
+    # 0.2.38 (owner, real phone): the settings screen (main screen gear) must open «پشتیبان‌گیری و بازیابی»
+    # (SafeBackupActivity) and «کلون‌های حذف‌شده» for guest and signed-in alike; before, only a copy's detail had them
+    case $G in settings_*)
+      grep -q 'text="پشتیبان‌گیری و بازیابی"' $SHOTS/ui-$G-ui.xml || { sleep 4; ui_dump $SHOTS/ui-$G-ui.xml; }  # one re-dump (empty/early dump)
+      SAFE_ROW=$(grep -c 'text="پشتیبان‌گیری و بازیابی"' $SHOTS/ui-$G-ui.xml); TRASH_ROW=$(grep -c 'text="کلون‌های حذف‌شده"' $SHOTS/ui-$G-ui.xml)
+      res "$G (info) safe-backup-row=$SAFE_ROW trash-row=$TRASH_ROW"
+      verdict "settings-entries-$G" $([ "$SAFE_ROW" -ge 1 ] && [ "$TRASH_ROW" -ge 1 ] && echo 1 || echo 0) ;;
+    esac ;;
   esac
   shot $SHOTS/ui-$G.png
   [ -s $SHOTS/ui-$G.png ] && NSHOT=$((NSHOT+1))

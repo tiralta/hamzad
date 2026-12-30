@@ -233,21 +233,49 @@
                         android:paddingRight="15.3dp"
                         tools:listitem="@layout/item_clone_tile" />
 
-                    <TextView
+                    <!-- 0.2.38: no copies yet → the text and «بازیابی از پشتیبان» (SafeBackupActivity, restore) -->
+                    <LinearLayout
                         android:id="@+id/empty"
-                        style="@style/HzText"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_gravity="center"
-                        android:layout_marginLeft="12dp"
-                        android:layout_marginRight="12dp"
                         android:gravity="center"
-                        android:lineSpacingMultiplier="1.3"
-                        android:padding="24dp"
-                        android:text="@string/home_empty"
-                        android:textColor="@color/hz_text_dim"
-                        android:textSize="15sp"
-                        android:visibility="gone" />
+                        android:orientation="vertical"
+                        android:paddingBottom="16dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/empty_text"
+                            style="@style/HzText"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="12dp"
+                            android:layout_marginRight="12dp"
+                            android:gravity="center"
+                            android:lineSpacingMultiplier="1.3"
+                            android:paddingLeft="24dp"
+                            android:paddingTop="24dp"
+                            android:paddingRight="24dp"
+                            android:paddingBottom="8dp"
+                            android:text="@string/home_empty"
+                            android:textColor="@color/hz_text_dim"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:id="@+id/empty_restore"
+                            style="@style/HzText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:paddingLeft="16dp"
+                            android:paddingRight="16dp"
+                            android:text="@string/home_empty_restore"
+                            android:textColor="@color/hz_gold"
+                            android:textSize="15sp" />
+                    </LinearLayout>
 
                     <!-- Shown only when the engine could not be asked for the list (copies are not lost). -->
                     <LinearLayout

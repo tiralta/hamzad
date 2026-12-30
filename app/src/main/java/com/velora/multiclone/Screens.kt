@@ -187,7 +187,7 @@ class CleanupActivity : HzScreen() {
     }
 }
 
-/** «تنظیمات پیشرفته»: the existing settings — Google services in copies, «گزارش خطا», «درباره». */
+/** «تنظیمات پیشرفته»: «پشتیبان‌گیری و بازیابی», «کلون‌های حذف‌شده» (0.2.38), Google services in copies, «گزارش خطا», «درباره». */
 class AdvancedSettingsActivity : HzScreen() {
     companion object {
         /** Debug builds only (smoke screenshots): guest | signed_in, how the Google account row looks. */
@@ -198,6 +198,15 @@ class AdvancedSettingsActivity : HzScreen() {
 
     override fun build() {
         val p = panel(12)
+        // 0.2.38 (owner, real phone): «پشتیبان‌گیری و بازیابی» could only be reached from a copy's
+        // detail screen (SettingsMenu), so a fresh install (no copies yet) had no way to restore.
+        // Both entries of that menu are now here too, first, for everyone (guest too).
+        row(p, gold(R.drawable.hz_ic_db), getString(R.string.backup_menu), getString(R.string.settings_safe_hint)) {
+            startActivity(Intent(this, com.velora.multiclone.backup.SafeBackupActivity::class.java))
+        }
+        row(p, gold(R.drawable.hz_ic_delete), getString(R.string.trash_menu), getString(R.string.settings_trash_hint)) {
+            startActivity(Intent(this, DeletedClonesActivity::class.java))
+        }
         val sw = goldSwitch(Settings.googleServices(this))
         row(p, gold(R.drawable.hz_ic_google), getString(R.string.google_services), getString(R.string.settings_google_hint), sw) {
             sw.isChecked = SettingsMenu.toggleGoogle(this)

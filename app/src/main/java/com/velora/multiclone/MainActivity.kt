@@ -32,7 +32,7 @@ import com.velora.multiclone.core.HomeRules
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var list: RecyclerView
-    private lateinit var empty: TextView
+    private lateinit var empty: View
     private lateinit var loading: View
     private lateinit var listError: View
     private lateinit var drawer: DrawerLayout
@@ -88,6 +88,11 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<View>(R.id.list_retry).setOnClickListener { refresh() }
         findViewById<View>(R.id.list_report).setOnClickListener { ReportDialog.open(this) }
+        // 0.2.38: a fresh install has no copies; restoring a backup must be one tap away
+        findViewById<View>(R.id.empty_restore).setOnClickListener {
+            startActivity(Intent(this, com.velora.multiclone.backup.SafeBackupActivity::class.java)
+                .putExtra(com.velora.multiclone.backup.SafeBackupActivity.EXTRA_RESTORE, true))
+        }
         findViewById<View>(R.id.add).setOnClickListener { startActivity(Intent(this, PickAppActivity::class.java)) }
         findViewById<View>(R.id.add_plus).setOnClickListener { startActivity(Intent(this, PickAppActivity::class.java)) }
         seeAll.setOnClickListener { open(CopiesActivity::class.java) }
