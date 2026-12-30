@@ -140,7 +140,7 @@ launch_copy() {
   sleep 3
   timeout 30 adb shell screencap -p /sdcard/s.png && timeout 30 adb pull /sdcard/s.png $OUT/$name-screen.png >/dev/null
   timeout 90 adb logcat -d -v threadtime > $OUT/$name-logcat.txt
-  timeout 30 adb shell ps -A -o USER,PID,NAME 2>/dev/null | grep -i velora > $OUT/$name-ps.txt || true
+  timeout 30 adb shell ps -A -o USER,PID,NAME 2>/dev/null | grep -iE "velora|tiralta" > $OUT/$name-ps.txt || true
   echo "---- MCSMOKE"; grep MCSMOKE $OUT/$name-logcat.txt | sed 's/^.*MCSMOKE *: //' || true
   echo "---- engine GMS sync"; grep -E "MultiCloneEngine.*GMS slot|MultiCloneCrash.*Google" $OUT/$name-logcat.txt | sed 's/^.*: //' | head -20 || true
   echo "---- availability log"; grep -E "GooglePlayServicesUtil|GoogleApiAvailability" $OUT/$name-logcat.txt | head -10 || true

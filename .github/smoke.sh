@@ -310,7 +310,7 @@ run_phase() {
     [ $lcrc = 0 ] && [ $psrc = 0 ] && break
     [ $try = 1 ] && { echo "(diag: adb failed: logcat rc=$lcrc ps rc=$psrc [$(tr -d '\r' < $OUT/$name-ps-err.txt | tr '\n' ' ' | cut -c1-120)]; waiting for the device, dumping again)"; timeout 120 adb wait-for-device; sleep 3; }
   done
-  grep -i velora $OUT/$name-ps-all.txt > $OUT/$name-ps.txt || true
+  grep -iE "velora|tiralta" $OUT/$name-ps-all.txt > $OUT/$name-ps.txt || true
   echo "---- MCSMOKE"; grep MCSMOKE $OUT/$name-logcat.txt | sed 's/^.*MCSMOKE *: //' || true
   echo "---- FATAL / engine errors"
   grep -A25 "FATAL EXCEPTION" $OUT/$name-logcat.txt | head -80 || true
