@@ -312,7 +312,7 @@ sb backup
 res "  D: new backup copies=$(kv "$LINE" copies) newest=$(timeout 30 adb shell "ls -l $DIR" | tr -d '\r' | grep 'hamzad-safe-' | sort -k6,7 | tail -1 | awk '{print $5, $NF}')"
 sb state; LIVE0=$(kv "$LINE" live)
 LC0=$(wc -l < $OUT/all-logcat.txt 2>/dev/null || echo 0)
-sb driverestorebg --es password "$PW" --el throttle 1048576
+sb driverestorebg --es password "$PW" --el throttle 262144
 DT=$(kv "$LINE" total); DS=$(kv "$LINE" size); DH=$(kv "$LINE" head)
 res "  D: copies=$DT size=$DS head=$DH started=$(kv "$LINE" started) drive=$(kv "$LINE" drive)"
 [ "$(kv "$LINE" started)" = true ] && [ "$(kv "$LINE" drive)" = true ] || { res "  D: not started as a Drive job: $LINE"; OK=0; }
@@ -337,6 +337,8 @@ NL=$(kv "$LINE" live | tr -d '[]' | tr ',' '\n' | grep -c .); N0=$(echo "$LIVE0"
 [ "$NL" = $((N0 + DT)) ] || { res "  D: live copies $N0 -> $NL (expected +$DT: none twice)"; OK=0; }
 OPENS=$(tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep "drive debug open from" | sed 's/.*open from \([0-9]*\) of.*/\1/' | tr '\n' ' ')
 res "  D: download requests from byte: $OPENS"
+NOPEN=$(echo $OPENS | wc -w)
+[ "$NOPEN" -ge 3 ] && res "  D (info) the download continued after the kill (request $NOPEN from byte $(echo $OPENS | awk '{print $NF}'))" || res "  D (info) no request after the kill (download had finished or kill missed)"
 tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep -q "drive download complete" || { res "  D: the job never completed its download (head=$DH of $DS)"; OK=0; }
 # resumed by range: at least one request after the head started past byte 0
 echo "$OPENS" | tr ' ' '\n' | grep -q '^[1-9]' || { res "  D: no ranged (resumed) request"; OK=0; }
