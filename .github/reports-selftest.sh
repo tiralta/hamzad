@@ -16,7 +16,7 @@
 set -u
 VER=${1:?versionName}; SHA=${2:?sha}
 API=${REPORTS_API:-https://api.github.com}
-REPO=${REPORTS_REPO:-veloratrade/hamzad-reports}
+REPO=${REPORTS_REPO:-tiralta/hamzad-reports}
 SIG=000000000000
 TITLE="[ci-selftest] $VER $SHA (sig $SIG)"
 SUMMARY=${GITHUB_STEP_SUMMARY:-/dev/null}

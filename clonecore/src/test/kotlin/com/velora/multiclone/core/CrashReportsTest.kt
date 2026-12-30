@@ -296,7 +296,7 @@ class CrashReportsTest {
         // 0.2.20 labels by kind
         for (k in listOf("crash", "anr", "native", "killed", "nonfatal")) assertEquals(listOf(k, "sig-$sig"), CrashReports.labels(k, sig))
         assertEquals(listOf("crash", "sig-$sig"), CrashReports.labels("", sig))
-        assertEquals("repo:veloratrade/hamzad-reports is:issue is:open in:title \"(sig $sig)\"", CrashReports.searchQuery(sig))
+        assertEquals("repo:tiralta/hamzad-reports is:issue is:open in:title \"(sig $sig)\"", CrashReports.searchQuery(sig))
         data class Row(val name: String, val code: Int, val retry: Boolean)
         for (r in listOf(Row("validation (labels)", 422, true), Row("forbidden", 403, false),
             Row("unauthorized", 401, false), Row("not found", 404, false), Row("server", 500, false)))
