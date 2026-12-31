@@ -82,6 +82,12 @@ data class BackupManifest(
          * phone/app, so that app signs in once after a restore. null = not recorded (older backups).
          */
         val hardwareKeys: Boolean? = null,
+        /**
+         * 0.2.44: why keys of this copy are in the phone's chip (distinct routing reasons of its
+         * real-keystore keys, e.g. "algorithm 33 not emulated", "made before full restore", "shared
+         * key from before 0.2.9"); empty when none / not recorded. Shown in the post-restore list.
+         */
+        val hardwareKeyReasons: List<String> = emptyList(),
     ) {
         val key: String get() = BackupArchive.cloneKey(packageName, slot)
     }
@@ -147,6 +153,7 @@ data class BackupManifest(
                     it.favorite?.let { f -> put("favorite", f) }
                     if (it.identity) put("identity", true)
                     it.hardwareKeys?.let { h -> put("hardwareKeys", h) }
+                    if (it.hardwareKeyReasons.isNotEmpty()) put("hardwareKeyReasons", it.hardwareKeyReasons)
                 }
 
     val totalBytes: Long get() = clones.sumOf { it.bytes } + services.sumOf { it.bytes }
@@ -156,12 +163,14 @@ data class BackupManifest(
 
     companion object {
         const val FORMAT_NAME = "hamzad-backup"
-        const val FORMAT_VERSION = 3
+        const val FORMAT_VERSION = 4
         /**
          * The lowest version that can carry these copies (2 only when one has software keys; 3 only
-         * when the backup has slots' Google services, 0.2.43).
+         * when the backup has slots' Google services, 0.2.43; 4 only when a copy has Android/media
+         * or Android/obb files, 0.2.44).
          */
-        fun versionFor(hasKeys: Boolean, hasServices: Boolean = false): Int = if (hasServices) 3 else if (hasKeys) 2 else 1
+        fun versionFor(hasKeys: Boolean, hasServices: Boolean = false, hasMediaOrObb: Boolean = false): Int =
+            if (hasMediaOrObb) 4 else if (hasServices) 3 else if (hasKeys) 2 else 1
 
         /** 0.2.43: the only packages a "slotServices" entry may name (GmsPolicy.GOOGLE_PACKAGES). */
         val SERVICE_PACKAGES = setOf("com.google.android.gsf", "com.google.android.gms", "com.android.vending")
@@ -240,6 +249,7 @@ data class BackupManifest(
                     favorite = c["favorite"] as? Boolean,
                     identity = c["identity"] == true,
                     hardwareKeys = c["hardwareKeys"] as? Boolean,
+                    hardwareKeyReasons = (c["hardwareKeyReasons"] as? List<Any?>)?.mapNotNull { (it as? String)?.take(120) }?.take(16) ?: emptyList(),
                 )
         }
     }

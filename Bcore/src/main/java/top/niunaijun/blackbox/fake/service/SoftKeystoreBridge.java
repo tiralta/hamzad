@@ -163,6 +163,15 @@ final class SoftKeystoreBridge {
     // ------------------------------------------------------------------ operations
 
     static Object createOperationResponse(final SoftCrypto.Op op) throws Exception {
+        return createOperationResponse(op, false);
+    }
+
+    /**
+     * [challenge]: 0.2.44, a user-auth-per-use key: the response carries an operation challenge so
+     * BiometricPrompt(CryptoObject) has an operation id to authorise (the use itself is gated by
+     * the phone's lock in IKeystoreServiceProxy).
+     */
+    static Object createOperationResponse(final SoftCrypto.Op op, boolean challenge) throws Exception {
         final Class<?> oi = cls(P + "IKeystoreOperation");
         final IBinder binder = new Binder();
         Object iop = Proxy.newProxyInstance(oi.getClassLoader(), new Class<?>[]{oi}, (proxy, m, a) -> {
@@ -207,7 +216,18 @@ final class SoftKeystoreBridge {
         Class<?> rc = cls(P + "CreateOperationResponse");
         Object r = rc.getConstructor().newInstance();
         rc.getField("iOperation").set(r, iop);
-        rc.getField("operationChallenge").set(r, null);
+        Object ch = null;
+        if (challenge) {
+            try {
+                Class<?> oc = cls(P + "OperationChallenge");
+                ch = oc.getConstructor().newInstance();
+                long v = new java.security.SecureRandom().nextLong();
+                oc.getField("challenge").setLong(ch, v == 0 ? 1 : v);
+            } catch (Throwable t) {
+                ch = null;
+            }
+        }
+        rc.getField("operationChallenge").set(r, ch);
         if (!op.outParams.isEmpty()) {
             Class<?> pc = cls(P + "KeyParameters");
             Object ps = pc.getConstructor().newInstance();

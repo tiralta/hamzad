@@ -168,12 +168,21 @@ public final class SoftCrypto {
         Km.Param serial = Km.find(params, Km.TAG_CERTIFICATE_SERIAL);
         Km.Param nb = Km.find(params, Km.TAG_CERTIFICATE_NOT_BEFORE);
         Km.Param na = Km.find(params, Km.TAG_CERTIFICATE_NOT_AFTER);
-        byte[] cert = SelfSignedCert.build(kp.getPublic(), kp.getPrivate(),
-                subject == null ? null : subject.blob,
-                serial == null || serial.blob == null ? BigInteger.ONE : new BigInteger(1, serial.blob),
-                nb == null ? 0L : nb.num,
-                na == null ? 2461449600000L /* 2048-01-01, KeyGenParameterSpec's default */ : na.num);
-        return new SoftKey(alias, SoftKeyStore.newKeyId(), alg, sl, kp.getPrivate().getEncoded(), cert, null,
+        BigInteger sn = serial == null || serial.blob == null ? BigInteger.ONE : new BigInteger(1, serial.blob);
+        long notBefore = nb == null ? 0L : nb.num;
+        long notAfter = na == null ? 2461449600000L /* 2048-01-01, KeyGenParameterSpec's default */ : na.num;
+        Km.Param challenge = Km.find(params, Km.TAG_ATTESTATION_CHALLENGE);
+        byte[] cert;
+        byte[] chain = null;
+        if (challenge != null) {
+            // 0.2.44: attestation asked for: leaf with KeyDescription + a local CA (SelfSignedCert.attested)
+            byte[][] lc = SelfSignedCert.attested(kp.getPublic(), subject == null ? null : subject.blob, sn, notBefore, notAfter, challenge.blob);
+            cert = lc[0];
+            chain = lc[1];
+        } else {
+            cert = SelfSignedCert.build(kp.getPublic(), kp.getPrivate(), subject == null ? null : subject.blob, sn, notBefore, notAfter);
+        }
+        return new SoftKey(alias, SoftKeyStore.newKeyId(), alg, sl, kp.getPrivate().getEncoded(), cert, chain,
                 characteristics(params, bits, origin, now), now, now, 0);
     }
 

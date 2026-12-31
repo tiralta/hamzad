@@ -33,6 +33,10 @@ public final class Km {
     public static final int TAG_USER_SECURE_ID = ULONG_REP | 502;
     public static final int TAG_NO_AUTH_REQUIRED = BOOL | 503;
     public static final int TAG_USER_AUTH_TYPE = ENUM | 504;
+    /** 0.2.44: seconds a user-auth-bound key stays usable after an unlock (absent: every use). */
+    public static final int TAG_AUTH_TIMEOUT = UINT | 505;
+    /** 0.2.44: KeyGenParameterSpec.setUnlockedDeviceRequired. */
+    public static final int TAG_UNLOCKED_DEVICE_REQUIRED = BOOL | 509;
     public static final int TAG_CREATION_DATETIME = DATE | 701;
     public static final int TAG_ORIGIN = ENUM | 702;
     public static final int TAG_ATTESTATION_CHALLENGE = BYTES | 708;
@@ -74,7 +78,7 @@ public final class Km {
             ERR_UNSUPPORTED_KEY_SIZE = -6, ERR_INCOMPATIBLE_BLOCK_MODE = -8, ERR_UNSUPPORTED_MAC_LENGTH = -9,
             ERR_INCOMPATIBLE_PADDING_MODE = -11, ERR_INCOMPATIBLE_DIGEST = -13, ERR_UNSUPPORTED_KEY_FORMAT = -17,
             ERR_INVALID_INPUT_LENGTH = -21, ERR_INVALID_OPERATION_HANDLE = -28, ERR_VERIFICATION_FAILED = -30,
-            ERR_INVALID_ARGUMENT = -38, ERR_UNKNOWN = -1000, ERR_MISSING_NONCE = -51, ERR_INVALID_NONCE = -52,
+            ERR_INVALID_ARGUMENT = -38, ERR_KEY_USER_NOT_AUTHENTICATED = -26, ERR_DEVICE_LOCKED = -72, ERR_UNKNOWN = -1000, ERR_MISSING_NONCE = -51, ERR_INVALID_NONCE = -52,
             ERR_MISSING_MAC_LENGTH = -53, ERR_CALLER_NONCE_PROHIBITED = -55, ERR_INVALID_MAC_LENGTH = -57;
 
     // KeyParameterValue union tags (field order of KeyParameterValue.aidl)
@@ -180,6 +184,38 @@ public final class Km {
     public static Integer intOf(List<Param> params, int tag) {
         Param p = find(params, tag);
         return p == null ? null : p.asInt();
+    }
+
+    /** 0.2.44: a short readable summary of key parameters for the routing log (no key material, no blobs). */
+    public static String describe(List<Param> params) {
+        if (params == null) return "[]";
+        StringBuilder sb = new StringBuilder("[");
+        for (Param p : params) {
+            if (sb.length() > 1) sb.append(',');
+            String n;
+            switch (p.tag) {
+                case TAG_ALGORITHM: n = "alg"; break;
+                case TAG_KEY_SIZE: n = "size"; break;
+                case TAG_PURPOSE: n = "purpose"; break;
+                case TAG_BLOCK_MODE: n = "mode"; break;
+                case TAG_PADDING: n = "pad"; break;
+                case TAG_DIGEST: n = "digest"; break;
+                case TAG_EC_CURVE: n = "curve"; break;
+                case TAG_USER_SECURE_ID: n = "userSecureId"; break;
+                case TAG_NO_AUTH_REQUIRED: n = "noAuth"; break;
+                case TAG_USER_AUTH_TYPE: n = "authType"; break;
+                case TAG_AUTH_TIMEOUT: n = "authTimeout"; break;
+                case TAG_UNLOCKED_DEVICE_REQUIRED: n = "unlockedRequired"; break;
+                case TAG_ATTESTATION_CHALLENGE: n = "attestChallenge"; break;
+                case TAG_ATTESTATION_APPLICATION_ID: n = "attestAppId"; break;
+                case TAG_DEVICE_UNIQUE_ATTESTATION: n = "deviceUniqueAttest"; break;
+                default: n = "0x" + Integer.toHexString(p.tag); break;
+            }
+            sb.append(n);
+            if (p.blob != null) sb.append("=[").append(p.blob.length).append("B]");
+            else if (p.kind != K_BOOL) sb.append('=').append(p.tag == TAG_USER_SECURE_ID ? "*" : String.valueOf(p.num));
+        }
+        return sb.append(']').toString();
     }
 
     /** A keystore / KeyMint error as the framework expects it (ServiceSpecificException code). */

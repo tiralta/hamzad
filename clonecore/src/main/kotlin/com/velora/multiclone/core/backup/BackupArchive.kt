@@ -29,30 +29,43 @@ import java.util.zip.ZipOutputStream
  * account's backup key, BackupCrypto) and handed back to the caller on extract, never written
  * as a file: the caller re-encrypts it for the new install before the copy starts.
  *
- * Left out: caches, code_cache, lib (a link to the app's own libraries), no_backup (Android's
- * "do not back up" folder: device-bound ids) and anything that is not a regular file or
- * directory (symbolic links are never followed). Reading checks every entry name, so a crafted
- * archive cannot write outside the target folders.
+ * Left out: caches, code_cache, lib (a link to the app's own libraries) and anything that is not
+ * a regular file or directory (symbolic links are never followed). Reading checks every entry
+ * name, so a crafted archive cannot write outside the target folders.
+ *
+ * 0.2.44 (owner 31 Dec: a restore must lose nothing a copy owns): no_backup is carried too (the
+ * copy keeps its own device identity, so its device-bound ids belong with it), and two more
+ * parts: "media" (<copy's sdcard>/Android/media/<package>, e.g. a messenger's media) and "obb"
+ * (<copy's sdcard>/Android/obb/<package>). A backup with media/obb entries is format 4
+ * ([BackupManifest.versionFor]): an older reader refuses it cleanly instead of failing midway.
  */
 object BackupArchive {
     const val MANIFEST = "manifest.json"
     const val PART_DATA = "data"
     const val PART_DE = "de"
     const val PART_EXT = "ext"
+    /** 0.2.44: <copy's sdcard>/Android/media/<package>. */
+    const val PART_MEDIA = "media"
+    /** 0.2.44: <copy's sdcard>/Android/obb/<package>. */
+    const val PART_OBB = "obb"
     /** In-memory blobs (software keystore), not a folder. */
     const val PART_KEYS = "keys"
     const val KEYS_FILE = "softkeys.bin"
     /** The copy's own AccountManager accounts (engine AccountsCodec bytes), «بازیابی کامل». */
     const val ACCOUNTS_FILE = "accounts.bin"
-    val PARTS = listOf(PART_DATA, PART_DE, PART_EXT)
+    val PARTS = listOf(PART_DATA, PART_DE, PART_EXT, PART_MEDIA, PART_OBB)
+    /** Parts an archive of format < 4 cannot hold. */
+    val FORMAT4_PARTS = setOf(PART_MEDIA, PART_OBB)
     private val ALL_PARTS = PARTS + PART_KEYS
     private const val MAX_BLOB = 16 shl 20
     private const val CLONES = "clones/"
     private val EXCLUDED_TOP = mapOf(
-        PART_DATA to setOf("cache", "code_cache", "lib", "no_backup"),
-        PART_DE to setOf("cache", "code_cache", "lib", "no_backup"),
+        PART_DATA to setOf("cache", "code_cache", "lib"),
+        PART_DE to setOf("cache", "code_cache", "lib"),
         PART_EXT to setOf("cache"),
     )
+    /** Top-level folders of a copy's data that are never carried (true caches and the library link). */
+    val NOT_CARRIED_TOP = setOf("cache", "code_cache", "lib")
     private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")
 
     fun cloneKey(packageName: String, slot: Int) = "$packageName@$slot"
@@ -103,6 +116,31 @@ object BackupArchive {
             }
         }
         rec(root, "")
+    }
+
+    /** True when [part] of [source] has at least one file that would be written. */
+    fun hasFiles(source: Source, part: String): Boolean {
+        val root = source.parts[part] ?: return false
+        var any = false
+        try {
+            walk(part, root, source.skipTop[part] ?: emptySet()) { _, rel -> if (!rel.endsWith("/")) { any = true; throw StopWalk() } }
+        } catch (e: StopWalk) {
+        }
+        return any
+    }
+
+    private class StopWalk : RuntimeException()
+
+    /** Per part: files and bytes (restore summary / CI comparison). */
+    fun scanParts(source: Source): Map<String, Stats> {
+        val out = LinkedHashMap<String, Stats>()
+        for ((part, root) in source.parts) {
+            var files = 0L
+            var bytes = 0L
+            walk(part, root, source.skipTop[part] ?: emptySet()) { f, rel -> if (!rel.endsWith("/")) { files++; bytes += f.length() } }
+            out[part] = Stats(files, bytes)
+        }
+        return out
     }
 
     fun scan(source: Source): Stats {

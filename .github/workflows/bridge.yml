@@ -23,7 +23,9 @@ env:
   NDK_VERSION: 28.2.13676358
   DOBBY_COMMIT: 282718c
   OLDREF: d8d15b8bf591c4b7cc83010c88475f2a33a6d278
-  NEWREF: 2cc24e74863540ce223513cba0811b4ef624ac0e
+  NEWREF: 8366f4ccad144b8982235b34ff5e7d9fc4365d4a
+  # bridge 0.2.36b (vc40, what the owner's phone runs since 31 Dec): its format-3 backups must still restore
+  BREF_B: aca26fe7f5683fd24055f65a71752b384b162953
 
 jobs:
   test:
@@ -90,14 +92,17 @@ jobs:
           }
           build_ref $OLDREF "$RUNNER_TEMP/old" :app:assembleDebug
           cp "$RUNNER_TEMP"/old/app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host.apk
+          build_ref $BREF_B "$RUNNER_TEMP/bridgeb" :app:assembleDebug
+          cp "$RUNNER_TEMP"/bridgeb/app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host-bridge-b.apk
           build_ref $NEWREF "$RUNNER_TEMP/new" :app:assembleDebug :smoketarget:assembleDebug
           cp "$RUNNER_TEMP"/new/app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host-new.apk
           cp "$RUNNER_TEMP"/new/smoketarget/build/outputs/apk/debug/smoketarget-debug.apk apks/probe.apk
           AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
-          for a in host host-bridge host-new; do echo "$a: $($AAPT dump badging apks/$a.apk | sed -n 1p)"; done
+          for a in host host-bridge-b host-bridge host-new; do echo "$a: $($AAPT dump badging apks/$a.apk | sed -n 1p)"; done
           $AAPT dump badging apks/host.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='39'"
-          $AAPT dump badging apks/host-bridge.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='40'"
-          $AAPT dump badging apks/host-new.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='46'"
+          $AAPT dump badging apks/host-bridge-b.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='40'"
+          $AAPT dump badging apks/host-bridge.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='41'"
+          $AAPT dump badging apks/host-new.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='47'"
           # the bridge changes nothing but the backup: same manifest (components, permissions, providers)
           for a in host host-bridge; do $AAPT dump xmltree --file AndroidManifest.xml apks/$a.apk | grep -vE 'versionCode|versionName|platformBuildVersion|compileSdkVersion' > $a-manifest.txt; done
           diff host-manifest.txt host-bridge-manifest.txt && echo "manifest: identical to 0.2.36 (version aside)"
@@ -111,7 +116,7 @@ jobs:
     name: Bridge path API ${{ matrix.api }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -194,8 +199,8 @@ jobs:
           echo "signer SHA-256: $GOT"
           test "$GOT" = "$WANT" || { echo "signing certificate mismatch (want $WANT)"; exit 1; }
           RB=$("$ANDROID_HOME/build-tools/$BT/aapt2" dump badging "$APK" | sed -n 1p); echo "$RB"
-          echo "$RB" | grep -q "^package: name='com.velora.multiclone' versionCode='40'" \
-            || { echo "bridge APK must be com.velora.multiclone vc40 (over the phone's vc39)"; exit 1; }
+          echo "$RB" | grep -q "^package: name='com.velora.multiclone' versionCode='41'" \
+            || { echo "bridge APK must be com.velora.multiclone vc41 (over the phone's vc40 / vc39)"; exit 1; }
           ls -l "$APK"; sha256sum "$APK"
           echo "path=$APK" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

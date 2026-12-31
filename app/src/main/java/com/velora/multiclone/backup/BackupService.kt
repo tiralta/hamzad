@@ -121,8 +121,22 @@ object BackupService {
         m[BackupArchive.PART_DE] = BEnvironment.getDeDataDir(pkg, slot)
         if (BEnvironment.getExternalVirtualRoot() != null) {
             m[BackupArchive.PART_EXT] = BEnvironment.getExternalDataDir(pkg, slot)
+            // bridge 0.2.36c: the copy's Android/media and Android/obb folders go with it too
+            m[BackupArchive.PART_MEDIA] = File(BEnvironment.getExternalUserDir(slot), "Android/media/$pkg")
+            m[BackupArchive.PART_OBB] = BEnvironment.getExternalObbDir(pkg, slot)
         }
         return m
+    }
+
+    /** bridge 0.2.36c: why [pkg] in [slot] keeps keys in this phone's chip (routing notes, the shared pre-0.2.9 key). */
+    fun hardwareKeyReasons(pkg: String, slot: Int, hasRealKeys: Boolean): List<String> {
+        val out = LinkedHashSet<String>()
+        runCatching {
+            for ((_, v) in FullRestore.routes(slot, pkg)) if (v.startsWith("REAL")) out += v.substringAfter('\t').ifEmpty { "real keystore" }
+            if (FullRestore.legacyUsed(slot, pkg).isNotEmpty()) out += com.velora.multiclone.core.backup.LoginRisk.LEGACY_REASON
+        }
+        if (hasRealKeys && out.isEmpty()) out += "made before full restore"
+        return out.toList()
     }
 
     private fun versionOf(context: Context, pkg: String): Pair<String?, Long?> = runCatching {
@@ -343,7 +357,10 @@ object BackupService {
                     // 0.2.22: the account types in the backup (manifest, informational)
                     accountTypes = accountTypes(blobs[BackupArchive.ACCOUNTS_FILE]),
                     identity = blobs.containsKey(CopyIdentity.BLOB),
-                    hardwareKeys = hardware?.let { (c.packageName to c.slot) in it },
+                    hardwareKeys = hardware?.let { h ->
+                        (c.packageName to c.slot) in h || hardwareKeyReasons(c.packageName, c.slot, false).isNotEmpty()
+                    },
+                    hardwareKeyReasons = hardwareKeyReasons(c.packageName, c.slot, hardware?.contains(c.packageName to c.slot) == true),
                 ),
                 parts(c.packageName, c.slot),
                 blobs,
@@ -382,7 +399,8 @@ object BackupService {
         if (countedServices.isNotEmpty()) Log.i(TAG, "backup google services: " + countedServices.joinToString { "${it.entry.key} acct=${it.entry.accounts} files=${it.entry.files} bytes=${it.entry.bytes}" })
         val (appVn, appVc) = versionOf(context, context.packageName)
         val manifest = BackupManifest(
-            formatVersion = BackupManifest.versionFor(hasKeys = counted.any { it.blobs.isNotEmpty() }, hasServices = countedServices.isNotEmpty()),
+            formatVersion = BackupManifest.versionFor(hasKeys = counted.any { it.blobs.isNotEmpty() }, hasServices = countedServices.isNotEmpty(),
+                hasMediaOrObb = (counted + countedServices).any { s -> BackupArchive.FORMAT4_PARTS.any { BackupArchive.hasFiles(s, it) } }),
             appVersionName = appVn ?: "?",
             appVersionCode = appVc ?: 0,
             createdAt = System.currentTimeMillis(),
