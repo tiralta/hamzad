@@ -88,6 +88,12 @@ data class BackupManifest(
          * key from before 0.2.9"); empty when none / not recorded. Shown in the post-restore list.
          */
         val hardwareKeyReasons: List<String> = emptyList(),
+        /**
+         * bridge 0.2.36d / 0.2.45 «ضبط کلید»: operations this copy ran with its chip keys, recorded in
+         * the old app and carried in the backup; Tiralta Hamzad 0.2.45+ answers them after a restore
+         * (0 = none / not recorded).
+         */
+        val hwOps: Int = 0,
     ) {
         val key: String get() = BackupArchive.cloneKey(packageName, slot)
     }
@@ -154,6 +160,7 @@ data class BackupManifest(
                     if (it.identity) put("identity", true)
                     it.hardwareKeys?.let { h -> put("hardwareKeys", h) }
                     if (it.hardwareKeyReasons.isNotEmpty()) put("hardwareKeyReasons", it.hardwareKeyReasons)
+                    if (it.hwOps > 0) put("hwOps", it.hwOps)
                 }
 
     val totalBytes: Long get() = clones.sumOf { it.bytes } + services.sumOf { it.bytes }
@@ -250,6 +257,7 @@ data class BackupManifest(
                     identity = c["identity"] == true,
                     hardwareKeys = c["hardwareKeys"] as? Boolean,
                     hardwareKeyReasons = (c["hardwareKeyReasons"] as? List<Any?>)?.mapNotNull { (it as? String)?.take(120) }?.take(16) ?: emptyList(),
+                    hwOps = c.int("hwOps") ?: 0,
                 )
         }
     }

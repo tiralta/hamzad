@@ -26,6 +26,9 @@ env:
   NEWREF: b79fe3fe39dd33897278a4654299cc1eb9652fbf
   # bridge 0.2.36b (vc40, what the owner's phone runs since 31 Dec): its format-3 backups must still restore
   BREF_B: aca26fe7f5683fd24055f65a71752b384b162953
+  # bridge 0.2.36d: Tiralta Hamzad 0.2.45 (vc48, feat/clone-organize) answers the chip operations recorded
+  # by «ضبط کلید»; its smoke probe (HwTokenProbe) is the probe of every job here
+  NEW45REF: 39f4b8d78c987f380998a2f840995500f50305f3
 
 jobs:
   test:
@@ -94,15 +97,18 @@ jobs:
           cp "$RUNNER_TEMP"/old/app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host.apk
           build_ref $BREF_B "$RUNNER_TEMP/bridgeb" :app:assembleDebug
           cp "$RUNNER_TEMP"/bridgeb/app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host-bridge-b.apk
-          build_ref $NEWREF "$RUNNER_TEMP/new" :app:assembleDebug :smoketarget:assembleDebug
+          build_ref $NEWREF "$RUNNER_TEMP/new" :app:assembleDebug
           cp "$RUNNER_TEMP"/new/app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host-new.apk
-          cp "$RUNNER_TEMP"/new/smoketarget/build/outputs/apk/debug/smoketarget-debug.apk apks/probe.apk
+          build_ref $NEW45REF "$RUNNER_TEMP/new45" :app:assembleDebug :smoketarget:assembleDebug
+          cp "$RUNNER_TEMP"/new45/app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host-new45.apk
+          cp "$RUNNER_TEMP"/new45/smoketarget/build/outputs/apk/debug/smoketarget-debug.apk apks/probe.apk
           AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
-          for a in host host-bridge-b host-bridge host-new; do echo "$a: $($AAPT dump badging apks/$a.apk | sed -n 1p)"; done
+          for a in host host-bridge-b host-bridge host-new host-new45; do echo "$a: $($AAPT dump badging apks/$a.apk | sed -n 1p)"; done
           $AAPT dump badging apks/host.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='39'"
           $AAPT dump badging apks/host-bridge-b.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='40'"
-          $AAPT dump badging apks/host-bridge.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='41'"
+          $AAPT dump badging apks/host-bridge.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='42'"
           $AAPT dump badging apks/host-new.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='47'"
+          $AAPT dump badging apks/host-new45.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='48'"
           # the bridge changes nothing but the backup: same manifest (components, permissions, providers)
           for a in host host-bridge; do $AAPT dump xmltree --file AndroidManifest.xml apks/$a.apk | grep -vE 'versionCode|versionName|platformBuildVersion|compileSdkVersion' > $a-manifest.txt; done
           diff host-manifest.txt host-bridge-manifest.txt && echo "manifest: identical to 0.2.36 (version aside)"
@@ -157,9 +163,56 @@ jobs:
           path: smoke-out
           retention-days: 14
 
+  rekey:
+    # bridge 0.2.36d (owner 1 Jan 2027): chip keys of copies made before 0.2.9 — «ضبط کلید» (no sign-in,
+    # restored into 0.2.45) and «ساخت دوباره‌ی کلیدهای ورود» (one sign-in in the old app, restored into 0.2.44)
+    name: Chip keys (capture / re-key) API ${{ matrix.api }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['37.0']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks-bridge-x86_64
+          path: apks
+      - name: Free disk space for the emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk /usr/local/share/powershell \
+            /usr/local/julia* /opt/az || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator API ${{ matrix.api }} + chip keys -> capture / re-key -> Safe Backup -> 0.2.44 / 0.2.45 restore
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash .github/bridge-rekey.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bridge-rekey-api${{ matrix.api }}
+          path: smoke-out
+          retention-days: 14
+
   release:
     name: Signed bridge APK (only after the unit tests and the bridge path passed)
-    needs: [test, migrate]
+    needs: [test, migrate, rekey]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -199,8 +252,8 @@ jobs:
           echo "signer SHA-256: $GOT"
           test "$GOT" = "$WANT" || { echo "signing certificate mismatch (want $WANT)"; exit 1; }
           RB=$("$ANDROID_HOME/build-tools/$BT/aapt2" dump badging "$APK" | sed -n 1p); echo "$RB"
-          echo "$RB" | grep -q "^package: name='com.velora.multiclone' versionCode='41'" \
-            || { echo "bridge APK must be com.velora.multiclone vc41 (over the phone's vc40 / vc39)"; exit 1; }
+          echo "$RB" | grep -q "^package: name='com.velora.multiclone' versionCode='42'" \
+            || { echo "bridge APK must be com.velora.multiclone vc42 (over the phone's vc41 / vc40 / vc39)"; exit 1; }
           ls -l "$APK"; sha256sum "$APK"
           echo "path=$APK" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

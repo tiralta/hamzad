@@ -37,6 +37,7 @@ class CopyDetailActivity : AppCompatActivity() {
     private lateinit var google: HzSwitch
     private lateinit var notifications: HzSwitch
     private lateinit var fullRestore: HzSwitch
+    private lateinit var capture: HzSwitch
     private lateinit var vpnOnly: HzSwitch
     private lateinit var storage: TextView
     private var binding = false
@@ -92,6 +93,7 @@ class CopyDetailActivity : AppCompatActivity() {
             if (!binding) { openNotificationSettings(); bindSwitches() }
         }
         val frRow = findViewById<View>(R.id.detail_full_restore_row)
+        val moveRows = listOf(findViewById<View>(R.id.detail_capture_row), findViewById<View>(R.id.detail_rekey_row))
         val advanced = findViewById<TextView>(R.id.detail_advanced)
         fun bindAdvanced() {
             advanced.text = getString(R.string.detail_advanced) + if (frRow.visibility == View.VISIBLE) "  ▴" else "  ▾"
@@ -99,6 +101,8 @@ class CopyDetailActivity : AppCompatActivity() {
         bindAdvanced()
         findViewById<View>(R.id.detail_advanced_row).setOnClickListener {
             frRow.visibility = if (frRow.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            moveRows.forEach { it.visibility = frRow.visibility }
+            if (frRow.visibility == View.VISIBLE) bindKeys()
             bindAdvanced()
         }
         // 0.2.21 (owner): a guest sees no backup setting («بازگردانی کامل حساب» is about backups)
@@ -108,6 +112,11 @@ class CopyDetailActivity : AppCompatActivity() {
             frRow.visibility = View.GONE
         }
         frRow.setOnClickListener { fullRestore.toggle() }
+        // bridge 0.2.36d: keys in the phone's chip, before the move to Tiralta Hamzad
+        capture = findViewById(R.id.detail_capture)
+        findViewById<View>(R.id.detail_capture_row).setOnClickListener { capture.toggle() }
+        capture.setOnCheckedChangeListener { _, checked -> if (!binding) onCapture(checked) }
+        findViewById<View>(R.id.detail_rekey_row).setOnClickListener { confirmRekey() }
         // 0.2.30: «فقط با VPN» is its own page; the switch here only shows the state
         vpnOnly.isClickable = false
         vpnOnly.isFocusable = false
@@ -149,7 +158,7 @@ class CopyDetailActivity : AppCompatActivity() {
         GlassFx.install(this)
         HzGold.goldText(findViewById(R.id.detail_title))
         listOf(R.id.detail_name_row, R.id.detail_color_row, R.id.detail_pin_row, R.id.detail_google_row,
-            R.id.detail_notifications_row, R.id.detail_vpn_only_row, R.id.detail_advanced_row, R.id.detail_full_restore_row,
+            R.id.detail_notifications_row, R.id.detail_vpn_only_row, R.id.detail_advanced_row, R.id.detail_full_restore_row, R.id.detail_capture_row, R.id.detail_rekey_row,
             R.id.detail_shortcut, R.id.detail_storage_row, R.id.detail_delete).forEach { id ->
             findViewById<View>(id)?.background = GoldEdgeDrawable(radiusDp = 20f, strokeDp = 1f, edgeAlpha = 210, shadowDp = 0f)
         }
@@ -219,6 +228,61 @@ class CopyDetailActivity : AppCompatActivity() {
                 getString(R.string.vpn_rule_open) + "، " + (if (on) rule.text else getString(R.string.vpn_rule_off_state))
         }
         binding = false
+    }
+
+    /** bridge 0.2.36d: this copy's chip-key state under «ساخت دوباره‌ی کلیدهای ورود», and the «ضبط کلید» switch. */
+    private fun bindKeys() {
+        val c = clone ?: return
+        Thread({
+            val st = runCatching { com.velora.multiclone.backup.KeyMove.status(listOf(c)).first() }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed || st == null) return@runOnUiThread
+                binding = true
+                capture.isChecked = st.capturing
+                binding = false
+                findViewById<TextView>(R.id.detail_rekey_desc).text =
+                    keyStatusText(this, st) + "\n" + getString(R.string.detail_rekey_desc)
+            }
+        }, "hamzad-keys").start()
+    }
+
+    private fun onCapture(on: Boolean) {
+        val c = clone ?: return
+        Thread({
+            val ok = runCatching { com.velora.multiclone.backup.KeyMove.setCapture(c, on) }
+                .onFailure { CrashLog.record("capture ${c.packageName}@${c.slot}=$on", it) }.isSuccess
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                Toast.makeText(this, when {
+                    !ok -> getString(R.string.full_restore_failed)
+                    on -> getString(R.string.capture_on, c.displayName)
+                    else -> getString(R.string.capture_off)
+                }, Toast.LENGTH_LONG).show()
+                bindSwitches()
+                bindKeys()
+            }
+        }, "hamzad-capture").start()
+    }
+
+    private fun confirmRekey() {
+        val c = clone ?: return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.rekey_confirm_title)
+            .setMessage(getString(R.string.rekey_confirm_message, c.displayName))
+            .setPositiveButton(R.string.rekey_do) { _, _ ->
+                Thread({
+                    val ok = runCatching { com.velora.multiclone.backup.KeyMove.rekey(c) }
+                        .onFailure { CrashLog.record("rekey ${c.packageName}@${c.slot}", it) }.isSuccess
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        Toast.makeText(this, if (ok) getString(R.string.rekey_done, c.displayName) else getString(R.string.rekey_failed), Toast.LENGTH_LONG).show()
+                        bindSwitches()
+                        bindKeys()
+                    }
+                }, "hamzad-rekey").start()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     /** «بازگردانی کامل حساب» (on by default): turning it off for this copy asks first; on again does not. */
@@ -298,4 +362,16 @@ class CopyDetailActivity : AppCompatActivity() {
         }
         runCatching { startActivity(intent) }
     }
+}
+
+/** bridge 0.2.36d: one line about a copy's keys in the phone's chip («ضبط کلید» / «ساخت دوباره‌ی کلیدهای ورود»). */
+fun keyStatusText(ctx: android.content.Context, st: com.velora.multiclone.backup.KeyMove.Status): String {
+    val parts = ArrayList<String>()
+    if (st.own > 0) parts += ctx.getString(R.string.hw_own, PersianDigits.toPersian(st.own))
+    if (st.legacy.isNotEmpty()) parts += ctx.getString(R.string.hw_legacy)
+    else if (st.maybeLegacy) parts += ctx.getString(R.string.hw_maybe)
+    if (parts.isEmpty()) parts += ctx.getString(R.string.hw_none)
+    if (st.capturing) parts += ctx.getString(R.string.hw_capturing)
+    if (st.recorded > 0) parts += ctx.getString(R.string.hw_recorded, PersianDigits.toPersian(st.recorded))
+    return parts.joinToString("، ")
 }

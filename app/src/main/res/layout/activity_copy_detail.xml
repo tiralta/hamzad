@@ -325,6 +325,78 @@
                     android:contentDescription="@string/detail_full_restore" />
             </LinearLayout>
 
+            <!-- bridge 0.2.36d: «ضبط کلید» and «ساخت دوباره‌ی کلیدهای ورود» (move to Tiralta Hamzad) -->
+            <LinearLayout
+                android:id="@+id/detail_capture_row"
+                style="@style/HzDetailRow"
+                android:visibility="gone"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/HzDetailRowText"
+                        android:layout_width="match_parent"
+                        android:text="@string/detail_capture" />
+
+                    <TextView
+                        android:id="@+id/detail_capture_desc"
+                        style="@style/HzDetailRowText"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="4dp"
+                        android:maxLines="10"
+                        android:text="@string/detail_capture_desc"
+                        android:textColor="@color/hz_row_icon"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <com.velora.multiclone.HzSwitch
+                    android:id="@+id/detail_capture"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="10dp"
+                    android:contentDescription="@string/detail_capture" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/detail_rekey_row"
+                style="@style/HzDetailRow"
+                android:visibility="gone"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/HzDetailRowText"
+                        android:layout_width="match_parent"
+                        android:text="@string/detail_rekey" />
+
+                    <TextView
+                        android:id="@+id/detail_rekey_desc"
+                        style="@style/HzDetailRowText"
+                        android:layout_width="match_parent"
+                        android:layout_marginTop="4dp"
+                        android:maxLines="10"
+                        android:text="@string/detail_rekey_desc"
+                        android:textColor="@color/hz_row_icon"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- میانبر -->
             <LinearLayout
                 android:id="@+id/detail_shortcut"

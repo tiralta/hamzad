@@ -27,6 +27,13 @@ import java.io.File
  *   --es step auto                                  : runs SafeBackupWorker now (WorkManager, no
  *                                                     delay) with the key remembered on this phone
  *   --es step state                                 : password set? live copies of <pkg>
+ * bridge 0.2.36d (keys in the phone's chip, .github/bridge-rekey.sh):
+ *   --es step mklegacy --es alias A                 : a pre-0.2.9-style shared key A (AES-256/GCM, no
+ *                                                     namespace) made by Hamzad's own process
+ *   --es step hwkeys                                : per copy of <pkg>: own chip keys, shared keys used,
+ *                                                     recorded operations, capture on; the phone's aliases
+ *   --es step capture --ei slot N --ez on B         : «ضبط کلید» on/off for <pkg>@N (KeyMove.setCapture)
+ *   --es step rekey --ei slot N                     : «ساخت دوباره‌ی کلیدهای ورود» for <pkg>@N (KeyMove.rekey)
  */
 class SafeBackupSmokeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,7 +68,7 @@ class SafeBackupSmokeActivity : Activity() {
                         val hint = SafeBackupService.hintOf(f)
                         val o = SafeBackupService.open(f, intent.getStringExtra("password")!!.toCharArray())
                         val out = "hint=${hint?.replace(' ', '_')} entries=" + o.manifest.clones.joinToString(",", "[", "]") {
-                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}"
+                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:hw=${it.hardwareKeys}:hwops=${it.hwOps}:why=${it.hardwareKeyReasons.joinToString("+").replace(' ', '_')}"
                         }
                         o.discard()
                         out
@@ -86,6 +93,42 @@ class SafeBackupSmokeActivity : Activity() {
                         val r = try { SafeBackupService.restore(app, opened, chosen, pw) } finally { opened.discard() }
                         "wrong=false restored=${r.restored.size} slots=${r.slots.entries.joinToString(",") { "${it.key}>${it.value}" }}" +
                             " failed=${r.failed.size} missing=${r.missingApps.size} noSlot=${r.noSlot.size} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)}"
+                    }
+                    "mklegacy" -> {
+                        val alias = intent.getStringExtra("alias")!!
+                        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                        if (!ks.containsAlias(alias)) {
+                            val g = javax.crypto.KeyGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+                            g.init(android.security.keystore.KeyGenParameterSpec.Builder(alias,
+                                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+                                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                                .setKeySize(256).build())
+                            g.generateKey()
+                        }
+                        "alias=$alias exists=${ks.apply { load(null) }.containsAlias(alias)}"
+                    }
+                    "hwkeys" -> {
+                        val clones = BackupService.listClones(app).filter { it.packageName == pkg }.sortedBy { it.slot }
+                        val st = com.velora.multiclone.backup.KeyMove.status(clones)
+                        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                        val aliases = ks.aliases().toList().sorted()
+                        "copies=" + st.joinToString(",", "[", "]") {
+                            "${it.clone.slot}:own=${it.own}:legacy=${it.legacy.joinToString("+").ifEmpty { "-" }}:maybe=${it.maybeLegacy}:recorded=${it.recorded}:capturing=${it.capturing}:chip=${it.hasChipKeys}"
+                        } + " aliases=" + aliases.joinToString(",").replace(' ', '_')
+                    }
+                    "capture" -> {
+                        val slot = intent.getIntExtra("slot", 0)
+                        val on = intent.getBooleanExtra("on", true)
+                        val c = BackupService.listClones(app).first { it.packageName == pkg && it.slot == slot }
+                        com.velora.multiclone.backup.KeyMove.setCapture(c, on)
+                        "slot=$slot capturing=${top.niunaijun.blackbox.core.softks.HwOpCache.captureOn(slot, pkg)}"
+                    }
+                    "rekey" -> {
+                        val slot = intent.getIntExtra("slot", 0)
+                        val c = BackupService.listClones(app).first { it.packageName == pkg && it.slot == slot }
+                        val r = com.velora.multiclone.backup.KeyMove.rekey(c)
+                        "slot=$slot deleted=${r.deleted} hidden=${r.hidden} failed=${r.failed} fullRestore=${top.niunaijun.blackbox.core.softks.FullRestore.isOn(slot, pkg)}"
                     }
                     "auto" -> {
                         val before = SafePrefs.lastBackupAt(app)

@@ -143,6 +143,27 @@ public final class FullRestore {
         return readLines(new File(dir(slot, pkg), LEGACY));
     }
 
+    /**
+     * bridge 0.2.36d «ساخت دوباره‌ی کلیدهای ورود»: the copy's chip keys were removed (its own) or
+     * hidden from it (the shared pre-0.2.9 ones), so the notes that said it keeps keys in the chip go:
+     * the shared-key note and every REAL routing line.
+     */
+    public static void forgetChipNotes(int slot, String pkg) {
+        File d = dir(slot, pkg);
+        new File(d, LEGACY).delete();
+        sNoted.clear();
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (String l : readLines(new File(d, ROUTES))) {
+                int t = l.indexOf('\t');
+                if (t > 0 && l.startsWith("REAL", t + 1)) continue;
+                sb.append(l).append('\n');
+            }
+            if (new File(d, ROUTES).isFile()) writeAtomic(new File(d, ROUTES), sb.toString());
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static final java.util.Set<String> sNoted = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
 
     private static void appendOnce(File f, String alias) {

@@ -361,6 +361,9 @@ object BackupService {
                         (c.packageName to c.slot) in h || hardwareKeyReasons(c.packageName, c.slot, false).isNotEmpty()
                     },
                     hardwareKeyReasons = hardwareKeyReasons(c.packageName, c.slot, hardware?.contains(c.packageName to c.slot) == true),
+                    // bridge 0.2.36d «ضبط کلید»: chip operations recorded for this copy (answered by Tiralta Hamzad 0.2.45+)
+                    hwOps = if (blobs.containsKey(top.niunaijun.blackbox.core.softks.HwOpCache.BLOB))
+                        top.niunaijun.blackbox.core.softks.HwOpCache.count(c.slot, c.packageName) else 0,
                 ),
                 parts(c.packageName, c.slot),
                 blobs,
@@ -432,6 +435,10 @@ object BackupService {
         if (keys != null) blobs[BackupArchive.KEYS_FILE] = keys
         if (accounts != null && accounts.isNotEmpty()) blobs[BackupArchive.ACCOUNTS_FILE] = accounts
         if (identity != null) blobs[CopyIdentity.BLOB] = identity
+        // bridge 0.2.36d: the copy's recorded chip operations («ضبط کلید»), plain inside the encrypted archive
+        runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.exportPlain(slot, pkg) }
+            .onFailure { CrashLog.record("backup recorded chip operations $pkg@$slot", it) }.getOrNull()
+            ?.let { blobs[top.niunaijun.blackbox.core.softks.HwOpCache.BLOB] = it }
         return blobs
     }
 

@@ -90,6 +90,8 @@ class SafeBackupActivity : AppCompatActivity() {
         }) { pickFolder(REQ_FOLDER) }
         row(getString(R.string.safe_drive), SafePrefs.driveAccount(this)?.let { getString(R.string.safe_drive_on, it) }
             ?: getString(R.string.safe_drive_unset)) { driveTapped() }
+        // bridge 0.2.36d: copies whose sign-in key is in the phone's chip, before the move to Tiralta Hamzad
+        row(getString(R.string.prep_move), null) { prepareMove() }
         row(getString(R.string.safe_now), null) { backupNow() }
         row(getString(R.string.safe_restore), null) { startRestore() }
         if (SettingsMenu.accountEntry(this, null) != SignInScreen.Entry.NONE) {
@@ -411,6 +413,46 @@ class SafeBackupActivity : AppCompatActivity() {
         if (o.failed.isNotEmpty()) lines += getString(R.string.safe_restore_failed_list, o.failed.keys.joinToString("، "))
         if (o.restored.isNotEmpty()) lines += getString(R.string.safe_hw_note)
         return lines.joinToString("\n\n").ifEmpty { getString(R.string.safe_restore_nothing) }
+    }
+
+    // ---- bridge 0.2.36d «آماده‌سازی برای انتقال» ----
+
+    private fun prepareMove() {
+        work("…", { KeyMove.status(BackupService.listClones(this)) }) { r ->
+            val all = r.getOrElse { toast(reason(it)); return@work }
+            val list = all.filter { it.hasChipKeys || it.recorded > 0 || it.capturing }
+            if (list.isEmpty()) { message(getString(R.string.prep_move_empty)); return@work }
+            val names = list.map { "${it.clone.displayName}\n" + com.velora.multiclone.keyStatusText(this, it) }.toTypedArray()
+            val checked = BooleanArray(list.size) { list[it].hasChipKeys }
+            AlertDialog.Builder(this)
+                .setTitle(R.string.prep_move_title)
+                .setMultiChoiceItems(names, checked) { _, i, on -> checked[i] = on }
+                .setPositiveButton(R.string.prep_capture) { _, _ ->
+                    val chosen = list.filterIndexed { i, _ -> checked[i] }.map { it.clone }
+                    if (chosen.isEmpty()) return@setPositiveButton
+                    work("…", { chosen.forEach { KeyMove.setCapture(it, true) } }) { done ->
+                        done.onSuccess { toast(getString(R.string.capture_on_many, PersianDigits.toPersian(chosen.size))) }
+                            .onFailure { toast(getString(R.string.full_restore_failed)) }
+                    }
+                }
+                .setNeutralButton(R.string.prep_rekey) { _, _ ->
+                    val chosen = list.filterIndexed { i, _ -> checked[i] }.map { it.clone }
+                    if (chosen.isEmpty()) return@setNeutralButton
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.rekey_confirm_title)
+                        .setMessage(getString(R.string.rekey_confirm_many, chosen.joinToString("\n") { "• " + it.displayName }))
+                        .setPositiveButton(R.string.rekey_do) { _, _ ->
+                            work("…", { chosen.map { c -> runCatching { KeyMove.rekey(c) }.isSuccess }.count { it } }) { done ->
+                                done.onSuccess { n -> toast(if (n == chosen.size) getString(R.string.rekey_done_many, PersianDigits.toPersian(n)) else getString(R.string.rekey_failed)) }
+                                    .onFailure { toast(getString(R.string.rekey_failed)) }
+                            }
+                        }
+                        .setNegativeButton(R.string.cancel, null)
+                        .show()
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
     }
 
     // ---- helpers ----
