@@ -101,7 +101,7 @@ class SafeBackupSmokeActivity : Activity() {
                         val hint = SafeBackupService.hintOf(f)
                         val o = SafeBackupService.open(f, intent.getStringExtra("password")!!.toCharArray())
                         val out = "hint=${hint?.replace(' ', '_')} entries=" + o.manifest.clones.joinToString(",", "[", "]") {
-                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:id=${it.identity}:soft=${it.softKeys}:hw=${it.hardwareKeys}:files=${it.files}:bytes=${it.bytes}"
+                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:id=${it.identity}:soft=${it.softKeys}:hw=${it.hardwareKeys}:hwops=${it.hwOps}:files=${it.files}:bytes=${it.bytes}"
                         } + " services=" + o.manifest.services.joinToString(",", "[", "]") {
                             "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:id=${it.identity}:files=${it.files}"
                         } + " format=${o.manifest.formatVersion} app=${o.manifest.appVersionName}(${o.manifest.appVersionCode})"

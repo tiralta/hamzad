@@ -17,6 +17,8 @@ import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.core.softks.FullRestore;
+import top.niunaijun.blackbox.core.softks.HwOpCache;
+import top.niunaijun.blackbox.core.softks.HybridOp;
 import top.niunaijun.blackbox.core.softks.Km;
 import top.niunaijun.blackbox.core.softks.SoftCrypto;
 import top.niunaijun.blackbox.core.softks.SoftKey;
@@ -247,7 +249,10 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
                 }
                 if (args.length > 0 && hiddenReal(args[0])) throw notFound("deleted");
                 try {
-                    return wrapEntry(ns, getKeyEntry(ns, base, method, args));
+                    Object resp = wrapEntry(ns, getKeyEntry(ns, base, method, args));
+                    // «ضبط کلید»: which real key a KEY_ID names, and its characteristics (memory only)
+                    if (resp != null && args.length > 0 && isApp(args[0])) noteReal(alias(args[0]), metaOf(resp));
+                    return resp;
                 } catch (RuntimeException e) {
                     // 0.2.44: a restored copy asking for a key that came with neither the backup nor
                     // this phone (it stayed in the old phone's chip): noted for the restore summary
@@ -491,6 +496,17 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
                     a = a0;
                 }
                 Object r = call(m, real, a);
+                // «ضبط کلید» (bridge 0.2.36d): operations on the phone's chip keys are recorded while capture is on
+                if (r != null && "createOperation".equals(m.getName()) && a0 != null && a0.length > 1 && capturing()) {
+                    HwOpCache.KeyInfo ki = realInfo(ns, a0[0]);
+                    if (ki != null) r = recording(r, ki, SoftKeystoreBridge.params(a0[1]));
+                }
+                if (r != null && "generateKey".equals(m.getName()) && a0 != null && a0.length > 0 && isApp(a0[0])) {
+                    try {
+                        noteReal(alias(a0[0]), r);
+                    } catch (Throwable ignored) {
+                    }
+                }
                 if (r != null && ("generateKey".equals(m.getName()) || "importKey".equals(m.getName())
                         || "importWrappedKey".equals(m.getName()))) {
                     fixMetadata(ns, r);
@@ -554,7 +570,15 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
                         throw new Km.Error(Km.has(k.authorizations, Km.TAG_UNLOCKED_DEVICE_REQUIRED) && !Km.has(k.authorizations, Km.TAG_USER_SECURE_ID)
                                 ? Km.ERR_DEVICE_LOCKED : Km.ERR_KEY_USER_NOT_AUTHENTICATED, "phone locked");
                     }
-                    SoftCrypto.Op op = SoftCrypto.begin(k, SoftKeystoreBridge.params(a.length > 1 ? a[1] : null));
+                    List<Km.Param> opParams = SoftKeystoreBridge.params(a.length > 1 ? a[1] : null);
+                    SoftCrypto.Op op = SoftCrypto.begin(k, opParams);
+                    // «ضبط کلید» (0.2.45): the stand-in of a key recorded in the old app's chip answers
+                    // exactly the operations recorded there; everything else runs on the software key
+                    Integer purpose = Km.intOf(opParams, Km.TAG_PURPOSE);
+                    if (purpose != null && HybridOp.replayable(purpose) && sPkg != null) {
+                        HwOpCache.State st = HwOpCache.load(sSlot, sPkg);
+                        if (st != null && st.covers(k.alias)) op = new HybridOp(op, st, k.alias, opParams);
+                    }
                     return SoftKeystoreBridge.createOperationResponse(op, SoftKeyRouting.authPerUse(k.authorizations));
                 }
                 default:
@@ -592,6 +616,147 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
     }
 
     private static final java.util.concurrent.ConcurrentHashMap<String, Long> sMissedAt = new java.util.concurrent.ConcurrentHashMap<>();
+
+    // ------------------------------------------------------------------ «ضبط کلید» (hardware-op cache)
+
+    private static final java.util.concurrent.ConcurrentHashMap<Long, HwOpCache.KeyInfo> sRealById = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, HwOpCache.KeyInfo> sRealByAlias = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static {
+        HybridOp.sListener = alias -> {
+            String pkg = sPkg;
+            android.util.Log.i("HzKeyRoute", (pkg == null ? "?" : pkg) + "@" + sSlot + " replay alias=" + alias + " -> RECORDED (from the old app's chip)");
+        };
+    }
+
+    static boolean capturing() {
+        String pkg = sPkg;
+        return pkg != null && HwOpCache.captureOn(sSlot, pkg);
+    }
+
+    private static Object metaOf(Object entryResponse) {
+        try {
+            return entryResponse.getClass().getField("metadata").get(entryResponse);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Remembers a real key's characteristics by the copy's alias and by its KEY_ID (memory only). */
+    static void noteReal(String guestAlias, Object metadata) {
+        if (guestAlias == null || metadata == null) return;
+        try {
+            Class<?> mc = metadata.getClass();
+            int sl = mc.getField("keySecurityLevel").getInt(metadata);
+            Object auths = mc.getField("authorizations").get(metadata);
+            List<Km.Param> ps = new ArrayList<>();
+            if (auths != null) {
+                for (int i = 0; i < Array.getLength(auths); i++) {
+                    Object a = Array.get(auths, i);
+                    Object kp = a == null ? null : a.getClass().getField("keyParameter").get(a);
+                    if (kp != null) ps.add(SoftKeystoreBridge.param(kp));
+                }
+            }
+            HwOpCache.KeyInfo ki = new HwOpCache.KeyInfo(guestAlias, sl, ps);
+            sRealByAlias.put(guestAlias, ki);
+            Object kd = mc.getField("key").get(metadata);
+            if (kd != null && kd.getClass().getField("domain").getInt(kd) == Km.DOMAIN_KEY_ID) {
+                sRealById.put(kd.getClass().getField("nspace").getLong(kd), ki);
+            }
+        } catch (Throwable t) {
+            Slog.w(TAG, "capture: key not noted: " + t);
+        }
+    }
+
+    /** The real key a createOperation descriptor names (alias or KEY_ID), else null. */
+    private HwOpCache.KeyInfo realInfo(KeystoreNamespace ns, Object kd) {
+        try {
+            int domain = kd.getClass().getField("domain").getInt(kd);
+            if (domain == Km.DOMAIN_KEY_ID) return sRealById.get(kd.getClass().getField("nspace").getLong(kd));
+            if (!isApp(kd)) return null;
+            String a = alias(kd);
+            HwOpCache.KeyInfo ki = sRealByAlias.get(a);
+            if (ki != null) return ki;
+            Object base = getBase();
+            Method get = findMethod(base, "getKeyEntry");
+            if (get == null) return null;
+            noteReal(a, metaOf(call(get, base, new Object[]{existing(ns, base, kd)})));
+            return sRealByAlias.get(a);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** The real operation, with every input and output recorded for the copy once it finished well. */
+    private static Object recording(Object response, final HwOpCache.KeyInfo ki, final List<Km.Param> op) {
+        try {
+            final Integer purpose = Km.intOf(op, Km.TAG_PURPOSE);
+            if (purpose == null || (purpose != Km.PURPOSE_ENCRYPT && purpose != Km.PURPOSE_DECRYPT
+                    && purpose != Km.PURPOSE_SIGN && purpose != Km.PURPOSE_VERIFY)) return response;
+            Field fo = response.getClass().getField("iOperation");
+            final Object real = fo.get(response);
+            if (real == null) return response;
+            final List<Km.Param> out = new ArrayList<>();
+            Object ps = response.getClass().getField("parameters").get(response);
+            if (ps != null) out.addAll(SoftKeystoreBridge.params(ps.getClass().getField("keyParameter").get(ps)));
+            final int slot = sSlot;
+            final String pkg = sPkg;
+            if (pkg == null) return response;
+            final java.io.ByteArrayOutputStream aad = new java.io.ByteArrayOutputStream();
+            final java.io.ByteArrayOutputStream in = new java.io.ByteArrayOutputStream();
+            final java.io.ByteArrayOutputStream res = new java.io.ByteArrayOutputStream();
+            final boolean[] over = {false};
+            Class<?> oi = Class.forName(SoftKeystoreBridge.P + "IKeystoreOperation");
+            Object proxy = Proxy.newProxyInstance(oi.getClassLoader(), new Class<?>[]{oi}, (p, m, a) -> {
+                Object r = call(m, real, a);
+                try {
+                    synchronized (aad) {
+                        switch (m.getName()) {
+                            case "updateAad":
+                                keep(aad, a[0], over);
+                                break;
+                            case "update":
+                                keep(in, a[0], over);
+                                keep(res, r, over);
+                                break;
+                            case "finish": {
+                                keep(in, a[0], over);
+                                keep(res, r, over);
+                                if (over[0]) break;
+                                HwOpCache.Rec rec = HwOpCache.toRecord(ki.alias, purpose, op, out, aad.toByteArray(), in.toByteArray(),
+                                        a.length > 1 && a[1] instanceof byte[] ? (byte[]) a[1] : null, res.toByteArray(), System.currentTimeMillis());
+                                if (rec != null) {
+                                    HwOpCache.record(slot, pkg, ki, rec);
+                                    android.util.Log.i("HzKeyRoute", pkg + "@" + slot + " capture alias=" + ki.alias + " purpose=" + purpose
+                                            + " in=" + rec.input.length + " out=" + rec.output.length + " -> RECORDED");
+                                }
+                                break;
+                            }
+                            default:
+                                break;
+                        }
+                    }
+                } catch (Throwable t) {
+                    Slog.w(TAG, "capture: not recorded: " + t);
+                }
+                return r;
+            });
+            fo.set(response, proxy);
+        } catch (Throwable t) {
+            Slog.w(TAG, "capture: operation not wrapped: " + t);
+        }
+        return response;
+    }
+
+    private static void keep(java.io.ByteArrayOutputStream o, Object b, boolean[] over) {
+        if (!(b instanceof byte[])) return;
+        byte[] x = (byte[]) b;
+        if (o.size() + (long) x.length > 512 * 1024) {
+            over[0] = true;
+            return;
+        }
+        o.write(x, 0, x.length);
+    }
 
     /** A KeyMetadata naming the key by our real alias names it by the copy's alias again. */
     private static void fixMetadata(KeystoreNamespace ns, Object metadata) {

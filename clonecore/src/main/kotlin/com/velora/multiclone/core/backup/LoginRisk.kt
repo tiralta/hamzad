@@ -25,8 +25,11 @@ object LoginRisk {
         val out = ArrayList<Reason>()
         if (!e.fullRestore && e.hardwareKeys != false) out += Reason.FULL_RESTORE_OFF
         val legacy = e.hardwareKeyReasons.any { it == LEGACY_REASON }
-        if (legacy) out += Reason.LEGACY
-        if (e.hardwareKeys == true && (!legacy || e.hardwareKeyReasons.size > 1)) out += Reason.CHIP
+        // 0.2.45 «ضبط کلید»: the chip operations were recorded in the old app and are answered here;
+        // whether they were enough shows at run time (MISSING)
+        val recorded = e.hwOps > 0
+        if (legacy && !recorded) out += Reason.LEGACY
+        if (e.hardwareKeys == true && !recorded && (!legacy || e.hardwareKeyReasons.size > 1)) out += Reason.CHIP
         if (missingAfterRestore.isNotEmpty()) out += Reason.MISSING
         return out
     }

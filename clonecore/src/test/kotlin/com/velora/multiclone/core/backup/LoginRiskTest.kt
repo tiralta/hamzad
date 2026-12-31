@@ -24,4 +24,16 @@ class LoginRiskTest {
         val lines = LoginRisk.lines(cases.map { it.entry }) { emptyList() }
         assertEquals(LoginRisk.Reason.CHIP, LoginRisk.parse(lines.first())!!.second.first())
     }
+
+    @Test
+    fun recordedChipOperationsAreNoRiskButMissingStillShows() {
+        val r = BackupManifest.Entry("com.hark.android", 3, "Hark", fullRestore = true, hardwareKeys = true,
+            hardwareKeyReasons = listOf(LoginRisk.LEGACY_REASON), hwOps = 4)
+        assertEquals(emptyList<LoginRisk.Reason>(), LoginRisk.reasons(r))
+        assertEquals(listOf(LoginRisk.Reason.MISSING), LoginRisk.reasons(r, listOf("x")))
+        // the manifest keeps the count
+        val m = BackupManifest(formatVersion = 3, appVersionName = "0.2.36d", appVersionCode = 42, createdAt = 1L,
+            device = BackupManifest.Device("m", "x", 37, "i"), kind = BackupManifest.KIND_MANUAL, clones = listOf(r))
+        assertEquals(4, BackupManifest.parse(m.toJson()).clones.single().hwOps)
+    }
 }

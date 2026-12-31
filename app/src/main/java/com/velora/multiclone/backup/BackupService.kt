@@ -381,6 +381,8 @@ object BackupService {
                         (c.packageName to c.slot) in h || hardwareKeyReasons(c.packageName, c.slot, false).isNotEmpty()
                     },
                     hardwareKeyReasons = hardwareKeyReasons(c.packageName, c.slot, hardware?.contains(c.packageName to c.slot) == true),
+                    // 0.2.45 «ضبط کلید»: chip operations recorded in the old app, carried on to the next move
+                    hwOps = if (blobs.containsKey(top.niunaijun.blackbox.core.softks.HwOpCache.BLOB)) top.niunaijun.blackbox.core.softks.HwOpCache.count(c.slot, c.packageName) else 0,
                 ),
                 parts(c.packageName, c.slot),
                 blobs,
@@ -460,6 +462,10 @@ object BackupService {
         if (keys != null) blobs[BackupArchive.KEYS_FILE] = keys
         if (accounts != null && accounts.isNotEmpty()) blobs[BackupArchive.ACCOUNTS_FILE] = accounts
         if (identity != null) blobs[CopyIdentity.BLOB] = identity
+        // 0.2.45: recorded chip operations («ضبط کلید», from bridge 0.2.36d) go on with the copy
+        runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.exportPlain(slot, pkg) }
+            .onFailure { CrashLog.record("backup recorded chip operations $pkg@$slot", it) }.getOrNull()
+            ?.let { blobs[top.niunaijun.blackbox.core.softks.HwOpCache.BLOB] = it }
         return blobs
     }
 
@@ -634,6 +640,7 @@ object BackupService {
         val googleTarget = LinkedHashMap<Int, Int>() // source slot -> target slot
         for (s in steps) if (s.entry.key in ready && opened.manifest.servicesOf(s.entry.slot).isNotEmpty()) googleTarget.putIfAbsent(s.entry.slot, s.targetSlot)
         val serviceKeys = googleTarget.keys.flatMap { opened.manifest.servicesOf(it) }.mapTo(HashSet()) { it.key }
+        val hwOpBlobs = LinkedHashMap<String, ByteArray>()
         if (ready.isNotEmpty()) {
             val total = ready.values.sumOf { it.entry.bytes }
             BackupCrypto.decrypt(BufferedInputStream(FileInputStream(opened.file))) { opened.spec }.use { input ->
@@ -647,7 +654,10 @@ object BackupService {
                         return@extract
                     }
                     val s = ready[key]
-                    if (s != null && name == BackupArchive.KEYS_FILE) {
+                    if (s != null && name == top.niunaijun.blackbox.core.softks.HwOpCache.BLOB) {
+                        // 0.2.45: imported after every blob (the software keys must be in place first)
+                        hwOpBlobs[s.entry.key] = bytes
+                    } else if (s != null && name == BackupArchive.KEYS_FILE) {
                         // before the copy's first start: its keys, re-encrypted for this install
                         FullRestore.importPlain(s.targetSlot, s.entry.packageName, bytes, "restore-$stamp")
                     } else if (s != null && name == CopyIdentity.BLOB) {
@@ -661,6 +671,11 @@ object BackupService {
                         Log.i(TAG, "restore accounts ${s.entry.key} -> slot ${s.targetSlot}: $n")
                     }
                 })
+            }
+            for ((k, bytes) in hwOpBlobs) {
+                val st = ready[k] ?: continue
+                runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.importPlain(st.targetSlot, st.entry.packageName, bytes) }
+                    .onFailure { CrashLog.record("restore recorded chip operations $k", it) }
             }
             for (k in serviceKeys) markStaged(legacyJob, k)
             for ((src, dst) in googleTarget) {
@@ -774,6 +789,14 @@ object BackupService {
         // software keys before the first start too (the copy's keystore reads them at start)
         File(keysDir, BackupArchive.KEYS_FILE).takeIf { it.isFile }?.let { f ->
             FullRestore.importPlain(slot, entry.packageName, f.readBytes(), "restore-$jobId")
+            f.delete()
+        }
+        // 0.2.45 «ضبط کلید»: after the software keys, the recorded chip operations and a software
+        // stand-in for each recorded chip key (the copy answers them with no sign-in)
+        File(keysDir, top.niunaijun.blackbox.core.softks.HwOpCache.BLOB).takeIf { it.isFile }?.let { f ->
+            runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.importPlain(slot, entry.packageName, f.readBytes()) }
+                .onSuccess { Log.i(TAG, "restore recorded chip operations ${entry.key} -> slot $slot: stand-ins=$it") }
+                .onFailure { CrashLog.record("restore recorded chip operations ${entry.key}", it) }
             f.delete()
         }
         // 0.2.44: from now on a key this copy looks for in vain is noted (it stayed in the old phone's chip)
