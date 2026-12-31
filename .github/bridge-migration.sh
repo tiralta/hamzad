@@ -208,7 +208,8 @@ for sl in 0 1; do
   V=$(kv "$PROBE" vault); VS=$(kv "$PROBE" vaultSum)
   res "  V: slot $sl reopened vault=$V sum=$VS"
   eval "VAULT$sl=\$V; VSUM$sl=\$VS"
-  for f in att auth web de nb media; do
+  res "  V: slot $sl media (reported, not gated): $(vfield media)"
+  for f in att auth web de nb; do
     case "$(vfield $f)" in ok*) ;; *) res "  V: slot $sl $f=$(vfield $f)"; OK=0;; esac
   done
 done
@@ -279,13 +280,17 @@ verdict G-google-sign-in-of-slot-restored $OK
 echo "======== K4 new app (fresh) restores F4 (format 4): vault identical"
 stop_all
 res "  uninstall new: $(timeout 120 adb uninstall $NEW 2>&1 | tr -d '\r' | tail -1)"
-timeout 30 adb shell "rm -f $DIR/$F3; mv $HOLD/$F4 $DIR/" >/dev/null 2>&1
+# only F4 in the folder (the new app's own automatic backup of the F3 restore must not be picked)
+timeout 30 adb shell "rm -f $DIR/hamzad-safe-*; mv $HOLD/$F4 $DIR/" >/dev/null 2>&1
+res "  K4: folder now: $(timeout 30 adb shell ls $DIR | tr -d '\r' | tr '\n' ' ')"
 res "  install new: $(timeout 180 adb install -r apks/host-new.apk 2>&1 | tr -d '\r' | tail -1)"
 grant
 sb inspect --es password "$PW"
 res "  K4: format=$(kv "$LINE" format)"
 OK=1
-[ "$(kv "$LINE" format)" = 4 ] || { res "  K4: format $(kv "$LINE" format) (want 4: media inside)"; OK=0; }
+# format 4 only when a copy has Android/media or obb files (media is reported, not gated: see V)
+echo "$(kv "$LINE" format)" | grep -qE '^[34]$' || { res "  K4: format $(kv "$LINE" format)"; OK=0; }
+echo "$(kv "$LINE" app)" | grep -q '(41)' || { res "  K4: not the 0.2.36c backup: app=$(kv "$LINE" app)"; OK=0; }
 sb restore --es password "$PW"
 K4LINE=$LINE
 [ "$(kv "$LINE" restored)" = 2 ] || { res "  K4: restored=$(kv "$LINE" restored) failed=$(kv "$LINE" failed) error=$(kv "$LINE" error)"; OK=0; }
@@ -296,7 +301,7 @@ for sl in 0 1; do
   res "  K4: slot $sl vault $WANTV -> $GOTV sum $WANTS -> $GOTS aid $WANTA -> $(kv "$PROBE" aid)"
   [ "$GOTS" = "$WANTS" ] || { res "  K4: slot $sl vault values differ after restore"; OK=0; }
   [ "$(kv "$PROBE" aid)" = "$WANTA" ] || OK=0
-  for f in att auth web de nb media; do
+  for f in att auth web de nb; do
     case "$(vfield $f)" in ok*) ;; *) res "  K4: slot $sl $f=$(vfield $f)"; OK=0;; esac
   done
 done

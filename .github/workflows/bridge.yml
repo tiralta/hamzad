@@ -23,7 +23,7 @@ env:
   NDK_VERSION: 28.2.13676358
   DOBBY_COMMIT: 282718c
   OLDREF: d8d15b8bf591c4b7cc83010c88475f2a33a6d278
-  NEWREF: 8366f4ccad144b8982235b34ff5e7d9fc4365d4a
+  NEWREF: b79fe3fe39dd33897278a4654299cc1eb9652fbf
   # bridge 0.2.36b (vc40, what the owner's phone runs since 31 Dec): its format-3 backups must still restore
   BREF_B: aca26fe7f5683fd24055f65a71752b384b162953
 
