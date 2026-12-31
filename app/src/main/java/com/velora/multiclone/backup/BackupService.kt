@@ -8,6 +8,7 @@ import com.velora.multiclone.CrashLog
 import com.velora.multiclone.Engine
 import com.velora.multiclone.CloneLook
 import com.velora.multiclone.core.Clone
+import com.velora.multiclone.core.GmsPolicy
 import com.velora.multiclone.core.backup.BackupArchive
 import com.velora.multiclone.core.backup.BackupCrypto
 import com.velora.multiclone.core.backup.BackupManifest
@@ -308,8 +309,17 @@ object BackupService {
     ): BackupManifest {
         progress.onProgress(Stage.PREPARING, 0, 0)
         val list = clones ?: listClones(context)
+        // 0.2.43: the Google services installed in the slots of these copies (backed up with them)
+        val googleInSlots: List<Pair<String, Int>> = runCatching {
+            engine {
+                list.map { it.slot }.distinct().sorted().flatMap { slot ->
+                    GmsPolicy.GOOGLE_PACKAGES.filter { runCatching { BlackBoxCore.get().isInstalled(it, slot) }.getOrDefault(false) }.map { it to slot }
+                }
+            }
+        }.onFailure { CrashLog.record("backup google services list", it) }.getOrDefault(emptyList())
         if (stopClones) {
             for (c in list) runCatching { engine { BlackBoxCore.get().stopPackage(c.packageName, c.slot) } }
+            for ((p, slot) in googleInSlots) runCatching { engine { BlackBoxCore.get().stopPackage(p, slot) } }
         }
         // 0.2.11: each copy's look (PR #9: color, «سنجاق») goes into its entry; the name already did
         val styleColors = runCatching { CloneStyles.all() }.getOrDefault(emptyMap())
@@ -351,13 +361,40 @@ object BackupService {
                 blobs,
             )
         }
+        // 0.2.43 (owner 31 Dec: every restored copy must open already signed in): each slot's Google
+        // services with their data and the slot's Google accounts (accounts.bin of the GMS entry),
+        // its ANDROID_ID and software keys, like a copy. Play services' downloaded modules are left out.
+        val serviceSources = googleInSlots.mapNotNull { (p, slot) ->
+            runCatching {
+                val (vn, vc) = versionOf(context, p)
+                val blobs = signInBlobs(p, slot)
+                BackupArchive.Source(
+                    BackupManifest.Entry(
+                        p, slot, p, null, vn, vc,
+                        fullRestore = FullRestore.isOn(slot, p),
+                        softKeys = if (blobs.containsKey(BackupArchive.KEYS_FILE)) FullRestore.liveKeys(slot, p) else 0,
+                        accounts = blobs.containsKey(BackupArchive.ACCOUNTS_FILE),
+                        accountTypes = accountTypes(blobs[BackupArchive.ACCOUNTS_FILE]),
+                        identity = blobs.containsKey(CopyIdentity.BLOB),
+                    ),
+                    parts(p, slot),
+                    blobs,
+                    skipTop = if (p == GmsPolicy.GMS) BackupArchive.SERVICE_SKIP_TOP else emptyMap(),
+                )
+            }.onFailure { CrashLog.record("backup google services $p@$slot", it) }.getOrNull()
+        }
         val counted = sources.map { s ->
             val st = BackupArchive.scan(s)
-            BackupArchive.Source(s.entry.copy(files = st.files, bytes = st.bytes), s.parts, s.blobs)
+            BackupArchive.Source(s.entry.copy(files = st.files, bytes = st.bytes), s.parts, s.blobs, s.skipTop)
         }
+        val countedServices = serviceSources.map { s ->
+            val st = BackupArchive.scan(s)
+            BackupArchive.Source(s.entry.copy(files = st.files, bytes = st.bytes), s.parts, s.blobs, s.skipTop)
+        }
+        if (countedServices.isNotEmpty()) Log.i(TAG, "backup google services: " + countedServices.joinToString { "${it.entry.key} acct=${it.entry.accounts} files=${it.entry.files} bytes=${it.entry.bytes}" })
         val (appVn, appVc) = versionOf(context, context.packageName)
         val manifest = BackupManifest(
-            formatVersion = BackupManifest.versionFor(hasKeys = counted.any { it.blobs.isNotEmpty() }),
+            formatVersion = BackupManifest.versionFor(hasKeys = counted.any { it.blobs.isNotEmpty() }, hasServices = countedServices.isNotEmpty()),
             appVersionName = appVn ?: "?",
             appVersionCode = appVc ?: 0,
             createdAt = System.currentTimeMillis(),
@@ -368,12 +405,28 @@ object BackupService {
             homeLayout = runCatching {
                 HomeLayouts.restrictTo(HomeLayoutStore.get(context), counted.map { it.entry.key }.toSet()).takeIf { !it.isEmpty }
             }.onFailure { CrashLog.record("backup home layout", it) }.getOrNull(),
+            services = countedServices.map { it.entry },
         )
         val total = manifest.totalBytes
         BackupCrypto.encrypt(BufferedOutputStream(out, 256 * 1024), spec).use { enc ->
-            BackupArchive.write(enc, manifest, counted, onFile = { progress.onProgress(Stage.PACKING, it, total) })
+            BackupArchive.write(enc, manifest, counted + countedServices, onFile = { progress.onProgress(Stage.PACKING, it, total) })
         }
         return manifest
+    }
+
+    /** Software keys, AccountManager accounts and ANDROID_ID of [pkg] in [slot] (backup blobs). */
+    private fun signInBlobs(pkg: String, slot: Int): LinkedHashMap<String, ByteArray> {
+        val keys = runCatching { FullRestore.exportPlain(slot, pkg) }
+            .onFailure { CrashLog.record("backup software keys $pkg@$slot", it) }.getOrNull()
+        val accounts = runCatching { engine { BAccountManager.get().exportAccounts(slot, pkg) } }
+            .onFailure { CrashLog.record("backup accounts $pkg@$slot", it) }.getOrNull()
+        val identity = runCatching { CopyIdentity.export(slot, pkg) }
+            .onFailure { CrashLog.record("backup identity $pkg@$slot", it) }.getOrNull()
+        val blobs = LinkedHashMap<String, ByteArray>()
+        if (keys != null) blobs[BackupArchive.KEYS_FILE] = keys
+        if (accounts != null && accounts.isNotEmpty()) blobs[BackupArchive.ACCOUNTS_FILE] = accounts
+        if (identity != null) blobs[CopyIdentity.BLOB] = identity
+        return blobs
     }
 
     private fun accountTypes(blob: ByteArray?): List<String> = if (blob == null) emptyList() else runCatching {
@@ -542,13 +595,23 @@ object BackupService {
                 failed[label] = t.message ?: t.javaClass.simpleName
             }
         }
+        // 0.2.43: the Google services of each backed-up slot go to the slot its first restored copy lands in
+        val legacyJob = "legacy-$stamp"
+        val googleTarget = LinkedHashMap<Int, Int>() // source slot -> target slot
+        for (s in steps) if (s.entry.key in ready && opened.manifest.servicesOf(s.entry.slot).isNotEmpty()) googleTarget.putIfAbsent(s.entry.slot, s.targetSlot)
+        val serviceKeys = googleTarget.keys.flatMap { opened.manifest.servicesOf(it) }.mapTo(HashSet()) { it.key }
         if (ready.isNotEmpty()) {
             val total = ready.values.sumOf { it.entry.bytes }
             BackupCrypto.decrypt(BufferedInputStream(FileInputStream(opened.file))) { opened.spec }.use { input ->
                 BackupArchive.extract(input, { key, part ->
+                    if (key in serviceKeys) return@extract stagingParts(legacyJob, key)[part]?.also { it.mkdirs() }
                     val s = ready[key] ?: return@extract null
                     parts(s.entry.packageName, s.targetSlot)[part]?.also { it.mkdirs() }
                 }, onBytes = { progress.onProgress(Stage.RESTORING, it, total) }, onBlob = { key, name, bytes ->
+                    if (key in serviceKeys) {
+                        File(stagingParts(legacyJob, key)[BackupArchive.PART_KEYS]!!.apply { mkdirs() }, name).writeBytes(bytes)
+                        return@extract
+                    }
                     val s = ready[key]
                     if (s != null && name == BackupArchive.KEYS_FILE) {
                         // before the copy's first start: its keys, re-encrypted for this install
@@ -565,6 +628,12 @@ object BackupService {
                     }
                 })
             }
+            for (k in serviceKeys) markStaged(legacyJob, k)
+            for ((src, dst) in googleTarget) {
+                runCatching { restoreGoogleSlot(context, opened.manifest.servicesOf(src), src, dst, legacyJob) }
+                    .onFailure { CrashLog.record("restore google services $src", it) }
+            }
+            runCatching { dropStaging(legacyJob) }
         }
         val restored = ArrayList<String>()
         for (s in ready.values) {
@@ -701,6 +770,156 @@ object BackupService {
         val found = real.values.sumOf { countFiles(it) }
         Log.i(TAG, "commit ${entry.key} -> slot $slot: files in backup=${entry.files} found=$found")
         return found
+    }
+
+    // ---- 0.2.43: a slot's Google services (Google accounts, Play services / Store data) ----
+
+    private fun jobDir(jobId: String) = File(stagingRoot(), "hz-restore/$jobId")
+    private fun stagedMark(jobId: String, key: String) = File(jobDir(jobId), "$key.staged")
+    private fun googleLog(jobId: String) = File(jobDir(jobId), "google-slots.txt")
+
+    /** The staged folders of [key] are complete (extraction finished). */
+    fun markStaged(jobId: String, key: String) {
+        val f = stagedMark(jobId, key)
+        f.parentFile?.mkdirs()
+        f.writeText("1")
+    }
+
+    fun isStaged(jobId: String, key: String): Boolean = stagedMark(jobId, key).isFile
+
+    /** What this job decided for each backed-up slot's Google services: source slot -> "S>T result". */
+    fun googleResults(jobId: String): Map<Int, String> = runCatching {
+        googleLog(jobId).takeIf { it.isFile }?.readLines().orEmpty().mapNotNull { l ->
+            l.substringBefore('>').toIntOrNull()?.let { it to l }
+        }.toMap()
+    }.getOrDefault(emptyMap())
+
+    private fun recordGoogle(jobId: String, source: Int, target: Int?, result: String) {
+        val f = googleLog(jobId)
+        f.parentFile?.mkdirs()
+        f.appendText("$source>${target ?: "-"} $result\n")
+        googleSeen.getOrPut(jobId) { java.util.concurrent.ConcurrentHashMap() }[source] = "$source>${target ?: "-"} $result"
+        Log.i(TAG, "google services of slot $source -> ${target ?: "-"}: $result")
+    }
+
+    private val googleSeen = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<Int, String>>()
+
+    /** This process's record of job [jobId]'s Google-services results (kept after the job's folder is gone). */
+    fun googleSummary(jobId: String): String =
+        googleSeen[jobId]?.toSortedMap()?.values?.joinToString(";") { it.replace(' ', '_') } ?: ""
+
+    /** Marks slot [source]'s Google services as handled without restoring them (e.g. staging failed). */
+    fun skipGoogle(jobId: String, source: Int, why: String) {
+        if (googleResults(jobId).containsKey(source)) return
+        recordGoogle(jobId, source, null, why)
+    }
+
+    /** Whether slot [slot] holds a Google account now (an account of a type Play services signs in). */
+    fun hasGoogleAccount(slot: Int): Boolean = runCatching {
+        GmsPolicy.GOOGLE_PACKAGES.any { p ->
+            val blob = engine { BAccountManager.get().exportAccounts(slot, p) }
+            blob != null && top.niunaijun.blackbox.core.system.accounts.AccountsCodec.decode(blob).isNotEmpty()
+        }
+    }.getOrDefault(true) // unknown: treat as signed in, never replace
+
+    /**
+     * 0.2.43: puts the Google services of backed-up slot [source] ([services], staged for job
+     * [jobId]) into slot [target], before the first restored copy of that slot starts. Runs at
+     * most once per source slot per job, and gives a slot at most one backed-up slot's services.
+     * Never replaces a slot that already has a Google account («kept»); Google services left in
+     * [target] without an account (a fresh state) are removed first so no fresh file mixes with
+     * the restored ones. Skipped when «سرویس‌های گوگل» is off or the phone has no Play services.
+     * Returns the result line (also in [googleResults]).
+     */
+    fun restoreGoogleSlot(context: Context, services: List<BackupManifest.Entry>, source: Int, target: Int, jobId: String): String {
+        googleResults(jobId)[source]?.let { return it }
+        val why: String? = when {
+            services.isEmpty() -> "none"
+            googleResults(jobId).values.any { it.substringAfter('>').substringBefore(' ') == target.toString() } -> "slotTaken"
+            !com.velora.multiclone.Settings.googleServices(context) -> "off"
+            !phoneHas(context, GmsPolicy.GMS) -> "noGms"
+            services.any { !isStaged(jobId, it.key) } -> "notStaged"
+            hasGoogleAccount(target) -> "kept"
+            else -> null
+        }
+        if (why != null) {
+            recordGoogle(jobId, source, target, why)
+            for (s in services) dropStaging(jobId, s.key)
+            return "$source>$target $why"
+        }
+        var accounts = 0
+        var files = 0L
+        val restored = ArrayList<String>()
+        try {
+            engine {
+                runCatching { BlackBoxCore.get().createUser(target) }
+                for (p in GmsPolicy.GOOGLE_PACKAGES) runCatching { BlackBoxCore.get().stopPackage(p, target) }
+                // a fresh Play services without a Google account: replaced by the backed-up one
+                for (p in GmsPolicy.GOOGLE_PACKAGES.reversed()) {
+                    if (runCatching { BlackBoxCore.get().isInstalled(p, target) }.getOrDefault(false)) {
+                        runCatching { BlackBoxCore.get().uninstallPackageAsUser(p, target) }
+                            .onFailure { CrashLog.record("restore google: remove fresh $p@$target", it) }
+                    }
+                }
+            }
+            val order = GmsPolicy.GOOGLE_PACKAGES
+            val list = services.sortedBy { order.indexOf(it.packageName).let { i -> if (i < 0) 99 else i } }
+            for (e in list) {
+                if (!phoneHas(context, e.packageName)) { dropStaging(jobId, e.key); continue }
+                val staged = stagingParts(jobId, e.key)
+                val real = parts(e.packageName, target)
+                // leftovers of the removed fresh state never mix with the restored files
+                for (dir in real.values) if (dir.exists()) deleteTree(dir)
+                for ((part, dir) in staged) {
+                    if (part == BackupArchive.PART_KEYS) continue
+                    val to = real[part] ?: continue
+                    mergeMove(dir, to)
+                }
+                val keysDir = staged[BackupArchive.PART_KEYS]!!
+                File(keysDir, BackupArchive.KEYS_FILE).takeIf { it.isFile }?.let { f ->
+                    FullRestore.importPlain(target, e.packageName, f.readBytes(), "restore-$jobId")
+                    f.delete()
+                }
+                File(keysDir, CopyIdentity.BLOB).takeIf { it.isFile }?.let { f ->
+                    restoreIdentity(target, e.packageName, f.readBytes(), e.key)
+                    f.delete()
+                }
+                if (e.fullRestore) runCatching { FullRestore.setOn(target, e.packageName, true) }
+                restored += e.packageName
+            }
+            engine {
+                for (p in restored) {
+                    if (!BlackBoxCore.get().isInstalled(p, target)) {
+                        val r = BlackBoxCore.get().installPackageAsUser(p, target)
+                        if (r == null || !r.success) throw IOException("install $p: " + (r?.msg ?: "failed"))
+                    }
+                }
+            }
+            for (e in list) {
+                if (e.packageName !in restored) continue
+                val keysDir = stagingParts(jobId, e.key)[BackupArchive.PART_KEYS]!!
+                File(keysDir, BackupArchive.ACCOUNTS_FILE).takeIf { it.isFile }?.let { f ->
+                    val n = runCatching { engine { BAccountManager.get().importAccounts(target, e.packageName, f.readBytes()) } }
+                        .onFailure { CrashLog.record("restore google accounts ${e.key}", it) }.getOrDefault(-1)
+                    if (n > 0) accounts += n
+                    if (n < 0) CrashLog.note("restore google accounts ${e.key}: not restored")
+                    f.delete()
+                }
+                files += parts(e.packageName, target).values.sumOf { countFiles(it) }
+                dropStaging(jobId, e.key)
+            }
+            runCatching { engine { Engine.syncGoogleServices(context.applicationContext, target) } }
+            engine { for (p in GmsPolicy.GOOGLE_PACKAGES) runCatching { BlackBoxCore.get().stopPackage(p, target) } }
+        } catch (t: Throwable) {
+            CrashLog.record("restore google services $source -> $target", t)
+            val r = "failed:" + (t.message ?: t.javaClass.simpleName).replace(' ', '_').take(80)
+            recordGoogle(jobId, source, target, r)
+            for (s in services) dropStaging(jobId, s.key)
+            return "$source>$target $r"
+        }
+        val r = "ok pkgs=${restored.joinToString("+") { it.substringAfterLast('.') }} acct=$accounts files=$files"
+        recordGoogle(jobId, source, target, r)
+        return "$source>$target $r"
     }
 
     /** 0.2.42: writes the copy's own ANDROID_ID from its backup blob; a bad blob is noted, never fatal. */

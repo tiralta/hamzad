@@ -56,7 +56,8 @@ class SafeBackupSmokeActivity : Activity() {
                     "backup" -> {
                         val o = SafeBackupService.backupNow(app, BackupManifest.KIND_MANUAL)
                         "copies=${o.manifest.clones.size} written=${o.sync.written.joinToString(",")} errors=${o.placeErrors.keys.joinToString(",")} " +
-                            "accounts=${o.manifest.clones.count { it.accounts }} files=${files(app)}"
+                            "accounts=${o.manifest.clones.count { it.accounts }} files=${files(app)} " +
+                            "services=${o.manifest.services.joinToString(",", "[", "]") { "${it.key}:acct=${it.accounts}:id=${it.identity}" }} format=${o.manifest.formatVersion}"
                     }
                     "list" -> {
                         val (all, errors) = SafeBackupService.list(app)
@@ -68,8 +69,10 @@ class SafeBackupSmokeActivity : Activity() {
                         val hint = SafeBackupService.hintOf(f)
                         val o = SafeBackupService.open(f, intent.getStringExtra("password")!!.toCharArray())
                         val out = "hint=${hint?.replace(' ', '_')} entries=" + o.manifest.clones.joinToString(",", "[", "]") {
-                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}"
-                        }
+                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:id=${it.identity}"
+                        } + " services=" + o.manifest.services.joinToString(",", "[", "]") {
+                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:id=${it.identity}:files=${it.files}"
+                        } + " format=${o.manifest.formatVersion} app=${o.manifest.appVersionName}(${o.manifest.appVersionCode})"
                         o.discard()
                         out
                     }
@@ -104,7 +107,7 @@ class SafeBackupSmokeActivity : Activity() {
                         }
                         val j = SafeRestoreRunner.job(app)!!
                         val line = "wrong=false restored=${j.doneCopies} slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
-                            " failed=${j.count(RestoreJob.State.FAILED)} missing=$missing noSlot=$noSlot phase=${j.phase} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)}"
+                            " failed=${j.count(RestoreJob.State.FAILED)} missing=$missing noSlot=$noSlot phase=${j.phase} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)} google=[${BackupService.googleSummary(j.id)}]"
                         SafeRestoreRunner.dismiss(app)
                         line
                     }

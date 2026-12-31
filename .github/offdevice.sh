@@ -19,6 +19,11 @@
 #   K3 0.2.42   : after uninstall + restore each copy has the ANDROID_ID it had before the backup and
 #                 its device-bound session (Keystore AES token + ANDROID_ID check) still opens; the
 #                 copy restored into another slot (F) keeps its own id too                 (gate)
+#   G  0.2.43   : a slot's Google services come back with the copies (CI has no Google account: a
+#                 stand-in "com.google" account made in slot 0 by the probe copy, Play-services-like
+#                 files in slot 0's com.google.android.gms data): after uninstall + restore slot 0 has
+#                 the account with its password, the files, Play services' ANDROID_ID; app_chimera
+#                 (downloaded modules) is not carried                                        (gate)
 #   F  again    : restoring slot 0 again lands in the free slot 2; slot 0 is untouched    (gate)
 #   A  auto     : the automatic backup (SafeBackupWorker) writes a new file with 3 copies using
 #                 the remembered key, without asking for the password                    (gate)
@@ -34,6 +39,7 @@
 set -u
 OUT=smoke-out; mkdir -p $OUT
 . "$(dirname "$0")/adb-retry.sh"
+. "$(dirname "$0")/google-standin.sh"
 export ADB_RETRY_LOG=$OUT/adb-retries.txt; : > $ADB_RETRY_LOG
 adb_retry_install "${RUNNER_TEMP:-/tmp}/adb-retry-bin"
 PKG=com.velora.mcsmoke
@@ -84,7 +90,7 @@ probe_wait() {
     [ -n "$PROBE" ] && break
     sleep 3
   done
-  res "  probe: $(echo "$PROBE" | grep -oE '(runs|login|acct|acctPw|acctTok)=[^ ]*' | tr '\n' ' ')"
+  res "  probe: $(echo "$PROBE" | grep -oE '(runs|login|acct|acctPw|acctTok|gacct|gacctOk|gacctAdded|aid|bound)=[^ ]*' | tr '\n' ' ')"
 }
 tok() { kv "$PROBE" login | sed -n 's/^prefs:\([0-9a-f]*\),.*/\1/p'; }
 # launch_check <slot> <token> : the copy in <slot> starts with <token>, its account and password
@@ -121,6 +127,24 @@ OK=1
 verdict P-prepare $OK
 [ $OK = 1 ] || { res "setup failed, nothing else is meaningful"; RESULT=1; final; }
 
+# ---- G prepare (0.2.43): stand-in Google sign-in of slot 0
+echo "======== G prepare: stand-in Google account + Play services data in slot 0"
+stop_all
+res "  G: $(gs_mark $HOST 0)"
+dw launch --ei slot 0; probe_wait
+GADD=$(kv "$PROBE" gacctAdded)
+GT=gs$(date +%s%N | sha256sum | head -c 16)
+res "  G: account added=$GADD; gms folder in slot 0: $(gs_has $HOST 0); write: $(gs_write $HOST 0 $GT)"
+stop_all
+dw launch --ei slot 0; probe_wait
+GN0=$(kv "$PROBE" gacct); GOK0=$(kv "$PROBE" gacctOk)
+GD0=$(gs_read $HOST 0)
+res "  G: before backup gacct=$GN0 gacctOk=$GOK0 data=$GD0 (token $GT)"
+GPREP=1
+[ "$GADD" = true ] && [ "$GN0" = 1 ] && [ "$GOK0" = ok ] || GPREP=0
+[ "$GD0" = "$GT,$GT,$GT,$GT" ] || GPREP=0
+[ $GPREP = 1 ] || res "  G: stand-in not set up (account added=$GADD gacct=$GN0 ok=$GOK0 data=$GD0)"
+
 # ---- S
 echo "======== S password + backup to $DIR"
 stop_all
@@ -136,6 +160,7 @@ sb look --es order "1,0" --es pin 1 --es folder 0
 LOOK0=$(echo "$LINE" | sed 's/^.*step=look //')
 echo "$LOOK0" | grep -q "^top=\[$PKG@1,folder:HZ\] folders=\[HZ=$PKG@0\] pins=\[$PKG@1\] favorite=true" || { res "  S: test arrangement not set: $LOOK0"; OK=0; }
 sb backup
+SLINE=$LINE
 [ "$(kv "$LINE" copies)" = 2 ] || { res "  S: copies=$(kv "$LINE" copies) error=$(kv "$LINE" error)"; OK=0; }
 [ "$(kv "$LINE" accounts)" = 2 ] || { res "  S: accounts in the backup: $(kv "$LINE" accounts)"; OK=0; }
 N=$(nfiles); res "  S: files in $DIR: $N"
@@ -204,11 +229,15 @@ verdict W-wrong-password-restores-nothing $OK
 # ---- K
 echo "======== K right password"
 sb restore --es password "$PW"
+KLINE=$LINE
 OK=1
 [ "$(kv "$LINE" restored)" = 2 ] || { res "  K: restored=$(kv "$LINE" restored) failed=$(kv "$LINE" failed) missing=$(kv "$LINE" missing) error=$(kv "$LINE" error)"; OK=0; }
 [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  K: live=$(kv "$LINE" live)"; OK=0; }
 [ "$(kv "$LINE" hasPassword)" = true ] || { res "  K: password not remembered for the automatic backup"; OK=0; }
+# 0.2.43: what Play services in slot 0 has right after the restore, before any copy starts there
+GD1=$(gs_read $HOST 0); GA1=$(gs_aid $HOST 0)
 launch_check 0 "$TOK0"; [ $CHK = 1 ] || OK=0
+GN1=$(kv "$PROBE" gacct); GOK1=$(kv "$PROBE" gacctOk)
 R0=$(kv "$PROBE" runs)
 KA0=$(kv "$PROBE" aid); KB0=$(kv "$PROBE" bound)
 launch_check 1 "$TOK1"; [ $CHK = 1 ] || OK=0
@@ -246,6 +275,19 @@ echo "$AID0" | grep -qE '^[0-9a-f]{16}$' && echo "$AID1" | grep -qE '^[0-9a-f]{1
 [ "$KB0" = ok ] && [ "$KB1" = ok ] || { res "  K3: session after restore: slot0 $KB0 slot1 $KB1"; OK=0; }
 [ "$FA2" = "$AID0" ] && [ "$FB2" = ok ] || { res "  K3: copy restored into slot 2: aid $FA2 (want $AID0) bound=$FB2"; OK=0; }
 verdict K3-restore-keeps-device-identity-and-session $OK
+
+# ---- G (0.2.43, owner: every restored copy opens already signed in, also with Google)
+OK=$GPREP
+SVC=$(kv "$SLINE" services)
+res "  G: backup services=$SVC format=$(kv "$SLINE" format)"
+echo "$SVC" | grep -q "$GMSP@0:acct=true:id=true" || { res "  G: the backup lacks slot 0's Play services with its account and id"; OK=0; }
+res "  G: restore google=$(kv "$KLINE" google)"
+echo "$(kv "$KLINE" google)" | grep -q "0>0_ok" || { res "  G: slot 0's Google services were not restored into slot 0"; OK=0; }
+res "  G: after restore data=$GD1 gms aid=$GA1 (slot aid $AID0) probe gacct=$GN1 gacctOk=$GOK1"
+[ "$GD1" = "$GT,$GT,$GT,-" ] || { res "  G: Play services data after restore: $GD1 (want $GT x3 and no app_chimera file)"; OK=0; }
+[ "$GA1" = "$AID0" ] || { res "  G: Play services ANDROID_ID $GA1, want $AID0"; OK=0; }
+[ "$GN1" = 1 ] && [ "$GOK1" = ok ] || { res "  G: stand-in Google account after restore: gacct=$GN1 gacctOk=$GOK1"; OK=0; }
+verdict G-restore-brings-back-slot-google-services $OK
 
 # ---- A
 echo "======== A automatic backup with the remembered key"
@@ -356,7 +398,10 @@ timeout 20 adb shell "run-as $HOST kill -9 $P" >/dev/null 2>&1 || timeout 20 adb
 sleep 3
 res "  D: killed pid $P; now pid=$(timeout 20 adb shell pidof $HOST | tr -d '\r')"
 timeout 30 adb shell am start -n $HOST/$CLS.MainActivity >/dev/null 2>&1
-for i in $(seq 1 48); do
+# 0.2.43: the backup now carries the slots' Play services data too: wait as long as the throttled download needs
+DW=48; [ -n "$DS" ] && [ "$DS" -gt 0 ] 2>/dev/null && DW=$(( DS / 262144 / 5 + 48 ))
+res "  D: waiting up to $((DW * 5)) s"
+for i in $(seq 1 $DW); do
   sleep 5
   ST=$(tail -n +$LC0 $OUT/all-logcat.txt 2>/dev/null | grep "HamzadSafeRestore" | grep -c "finished done=")
   [ "$ST" -ge 1 ] && break

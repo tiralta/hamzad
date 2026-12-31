@@ -408,6 +408,32 @@ object SafeRestoreRunner {
                             var w = 0L
                             while (w < debugSlowMs && item.state == RestoreJob.State.RUNNING) { Thread.sleep(250); w += 250 }
                         }
+                        // 0.2.43: the Google services of this copy's backed-up slot (accounts, Play
+                        // services / Store data) are staged before its first copy; they go into the
+                        // slot when the copy is committed. A failure here never fails the copy.
+                        val gsvc = m.servicesOf(entry.slot)
+                        if (gsvc.isNotEmpty() && BackupService.googleResults(j.id)[entry.slot] == null &&
+                            gsvc.any { !BackupService.isStaged(j.id, it.key) }) {
+                            try {
+                                for (sv in gsvc) {
+                                    if (BackupService.isStaged(j.id, sv.key)) continue
+                                    val st = BackupService.stagingParts(j.id, sv.key)
+                                    BackupService.dropStaging(j.id, sv.key)
+                                    if (reader == null || !reader.canReach(sv.key)) { runCatching { reader?.close() }; reader = openReader(c, d) }
+                                    reader!!.extractCopy(sv.key, { part -> st[part]?.also { it.mkdirs() } },
+                                        onBlob = { name, bytes -> File(st[BackupArchive.PART_KEYS]!!.apply { mkdirs() }, name).writeBytes(bytes) },
+                                        isCancelled = { item.state == RestoreJob.State.CANCELLED })
+                                    BackupService.markStaged(j.id, sv.key)
+                                }
+                            } catch (t: Throwable) {
+                                runCatching { reader?.close() }; reader = null
+                                for (sv in gsvc) BackupService.dropStaging(j.id, sv.key)
+                                if (t !is InterruptedException && item.state != RestoreJob.State.CANCELLED && driveFailure == null) {
+                                    CrashLog.record("safe restore google services of slot ${entry.slot}", t)
+                                    BackupService.skipGoogle(j.id, entry.slot, "stageFailed:" + (t.message ?: t.javaClass.simpleName).replace(' ', '_').take(60))
+                                }
+                            }
+                        }
                         val staged = BackupService.stagingParts(j.id, item.key)
                         BackupService.dropStaging(j.id, item.key)
                         try {
@@ -451,6 +477,12 @@ object SafeRestoreRunner {
                             }.also { save(c) }
                         }
                         if (!go) { BackupService.dropStaging(j.id, item.key); changed(c, force = true); continue }
+                    }
+                    // 0.2.43: the slot's Google services first (before the copy's first start)
+                    val gsvcCommit = m.servicesOf(entry.slot)
+                    if (gsvcCommit.isNotEmpty() && BackupService.googleResults(j.id)[entry.slot] == null) {
+                        runCatching { SafeBackupService.exclusive { BackupService.restoreGoogleSlot(c, gsvcCommit, entry.slot, item.targetSlot, j.id) } }
+                            .onFailure { CrashLog.record("safe restore google services ${entry.slot}", it) }
                     }
                     try {
                         val found = SafeBackupService.exclusive { BackupService.commitStaged(c, m, entry, item.targetSlot, j.id) }
@@ -528,6 +560,17 @@ object SafeRestoreRunner {
             if (!i.selected) sb.append(" notChosen")
             if (i.key in retried) sb.append(" retried")
             i.error?.let { sb.append(" error=").append(it.take(160)) }
+        }
+        // 0.2.43: each backed-up slot's Google services (Google accounts, Play services / Store data)
+        if (m != null && m.services.isNotEmpty()) {
+            val g = BackupService.googleResults(j.id)
+            for (slot in m.services.map { it.slot }.distinct().sorted()) {
+                val sv = m.servicesOf(slot)
+                sb.append("\ngoogle slot ").append(slot).append(": ")
+                    .append(sv.joinToString("+") { it.packageName.substringAfterLast('.') + (if (it.accounts) "(acct)" else "") })
+                    .append(" bytes=").append(sv.sumOf { it.bytes })
+                    .append(" -> ").append(g[slot]?.substringAfter('>') ?: "not-reached")
+            }
         }
         com.velora.multiclone.NonFatal.report(c, com.velora.multiclone.core.ProblemReports.Event.SAFE_RESTORE_RESULT, sb.toString())
     }

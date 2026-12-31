@@ -63,7 +63,19 @@ object BackupArchive {
      * One copy to back up: its manifest entry (without counts), its folders by part, and its
      * in-memory blobs (name -> bytes, part "keys").
      */
-    class Source(val entry: BackupManifest.Entry, val parts: Map<String, File>, val blobs: Map<String, ByteArray> = emptyMap())
+    class Source(
+        val entry: BackupManifest.Entry,
+        val parts: Map<String, File>,
+        val blobs: Map<String, ByteArray> = emptyMap(),
+        /** 0.2.43: more top-level folders left out of this source only (part -> names), e.g. GMS's downloaded modules. */
+        val skipTop: Map<String, Set<String>> = emptyMap(),
+    )
+
+    /**
+     * 0.2.43: Google Play services' own downloaded code modules (app_chimera: hundreds of MB per
+     * slot, fetched again by Play services) are not backed up with a slot's Google services.
+     */
+    val SERVICE_SKIP_TOP: Map<String, Set<String>> = mapOf(PART_DATA to setOf("app_chimera"))
 
     data class Stats(val files: Long, val bytes: Long)
 
@@ -74,14 +86,14 @@ object BackupArchive {
 
     private fun isLink(f: File) = Files.isSymbolicLink(f.toPath())
 
-    private fun walk(part: String, root: File, visit: (File, String) -> Unit) {
+    private fun walk(part: String, root: File, skip: Set<String> = emptySet(), visit: (File, String) -> Unit) {
         if (!root.isDirectory || isLink(root)) return
         fun rec(dir: File, rel: String) {
             val kids = dir.listFiles() ?: return
             kids.sortBy { it.name }
             for (k in kids) {
                 val r = if (rel.isEmpty()) k.name else "$rel/${k.name}"
-                if (isExcluded(part, r) || isLink(k)) continue
+                if (isExcluded(part, r) || isLink(k) || (skip.isNotEmpty() && r.substringBefore('/') in skip)) continue
                 if (Files.isDirectory(k.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                     visit(k, "$r/")
                     rec(k, r)
@@ -97,13 +109,15 @@ object BackupArchive {
         var files = 0L
         var bytes = 0L
         for ((part, root) in source.parts) {
-            walk(part, root) { f, rel -> if (!rel.endsWith("/")) { files++; bytes += f.length() } }
+            walk(part, root, source.skipTop[part] ?: emptySet()) { f, rel -> if (!rel.endsWith("/")) { files++; bytes += f.length() } }
         }
         return Stats(files, bytes)
     }
 
     /**
      * Writes the archive. [manifest] is written as given (fill in counts with [scan] first).
+     * [sources] are written in [BackupManifest.archiveOrder] (0.2.43: a slot's Google services
+     * before its first copy), whatever order they come in.
      * [onFile] gets bytes written so far, for progress. [isCancelled] stops between files.
      */
     fun write(
@@ -120,11 +134,12 @@ object BackupArchive {
         zip.closeEntry()
         val buf = ByteArray(64 * 1024)
         var total = 0L
-        for (s in sources) {
+        val rank = manifest.archiveOrder().mapIndexed { i, e -> e.key to i }.toMap()
+        for (s in sources.sortedBy { rank[it.entry.key] ?: Int.MAX_VALUE }) {
             val base = CLONES + s.entry.key + "/"
             for (part in PARTS) {
                 val root = s.parts[part] ?: continue
-                walk(part, root) { f, rel ->
+                walk(part, root, s.skipTop[part] ?: emptySet()) { f, rel ->
                     if (isCancelled()) throw InterruptedException("cancelled")
                     val e = ZipEntry("$base$part/$rel")
                     e.time = f.lastModified()
@@ -224,7 +239,8 @@ object BackupArchive {
             val first = zip.nextEntry ?: throw BadArchive("empty archive")
             if (first.name != MANIFEST) throw BadArchive("manifest is not the first entry")
             manifest = BackupManifest.parse(String(zip.readBytesLimited(1 shl 20), Charsets.UTF_8))
-            index = manifest.clones.mapIndexed { i, e -> e.key to i }.toMap()
+            // 0.2.43: copies and the slots' Google services, in archive order
+            index = manifest.archiveOrder().mapIndexed { i, e -> e.key to i }.toMap()
         }
 
         fun indexOf(key: String): Int = index[key] ?: throw BadArchive("copy not in the manifest: $key")
@@ -331,7 +347,7 @@ object BackupArchive {
         val first = zip.nextEntry ?: throw BadArchive("empty archive")
         if (first.name != MANIFEST) throw BadArchive("manifest is not the first entry")
         val manifest = BackupManifest.parse(String(zip.readBytesLimited(1 shl 20), Charsets.UTF_8))
-        val known = manifest.clones.mapTo(HashSet()) { it.key }
+        val known = manifest.archiveOrder().mapTo(HashSet()) { it.key }
         val written = HashMap<String, Long>()
         val buf = ByteArray(64 * 1024)
         var total = 0L

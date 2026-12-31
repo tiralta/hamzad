@@ -27,6 +27,17 @@ data class BackupManifest(
      * before; older Hamzad versions ignore it (unknown fields), so no format version change.
      */
     val homeLayout: com.velora.multiclone.core.HomeLayout? = null,
+    /**
+     * 0.2.43 (owner 31 Dec: «every restored copy opens already signed in»): the Google services of
+     * each backed-up slot (com.google.android.gsf / .gms / com.android.vending installed in that
+     * slot for its copies): their data and the slot's Google accounts (accounts.bin of the GMS
+     * entry), so apps that sign in with the copy's Google account, Chrome and Play Store come back
+     * signed in. Key "slotServices"; a backup with any makes the manifest format 3 (older readers
+     * would stop at their archive entries, so they refuse it cleanly as a newer format).
+     * In the archive the services of a slot come right before the first copy of that slot
+     * ([archiveOrder]).
+     */
+    val services: List<Entry> = emptyList(),
 ) {
     data class Device(
         val manufacturer: String,
@@ -75,6 +86,26 @@ data class BackupManifest(
         val key: String get() = BackupArchive.cloneKey(packageName, slot)
     }
 
+    /**
+     * 0.2.43: the order of the archive's folders: the copies in manifest order, and before the
+     * first copy of a slot that slot's Google services. Services of a slot without copies last.
+     */
+    fun archiveOrder(): List<Entry> {
+        if (services.isEmpty()) return clones
+        val bySlot = services.groupBy { it.slot }
+        val out = ArrayList<Entry>(clones.size + services.size)
+        val placed = HashSet<Int>()
+        for (c in clones) {
+            if (placed.add(c.slot)) bySlot[c.slot]?.let { out += it }
+            out += c
+        }
+        for ((slot, list) in bySlot) if (slot !in placed) out += list
+        return out
+    }
+
+    /** 0.2.43: the Google services backed up with slot [slot] (empty: none / older backups). */
+    fun servicesOf(slot: Int): List<Entry> = services.filter { it.slot == slot }
+
     fun toJson(): String = MiniJson.write(
         linkedMapOf(
             "format" to FORMAT_NAME,
@@ -89,7 +120,14 @@ data class BackupManifest(
                 "sdkInt" to device.sdkInt,
                 "installId" to device.installId,
             ),
-            "clones" to clones.map {
+            "clones" to clones.map { entryJson(it) },
+        ).apply {
+            homeLayout?.takeIf { !it.isEmpty }?.let { put("homeLayout", com.velora.multiclone.core.HomeLayouts.toMap(it)) }
+            if (services.isNotEmpty()) put("slotServices", services.map { entryJson(it) })
+        }
+    )
+
+    private fun entryJson(it: Entry): Map<String, Any?> =
                 linkedMapOf<String, Any?>(
                     "package" to it.packageName,
                     "slot" to it.slot,
@@ -110,22 +148,23 @@ data class BackupManifest(
                     if (it.identity) put("identity", true)
                     it.hardwareKeys?.let { h -> put("hardwareKeys", h) }
                 }
-            },
-        ).apply {
-            homeLayout?.takeIf { !it.isEmpty }?.let { put("homeLayout", com.velora.multiclone.core.HomeLayouts.toMap(it)) }
-        }
-    )
 
-    val totalBytes: Long get() = clones.sumOf { it.bytes }
+    val totalBytes: Long get() = clones.sumOf { it.bytes } + services.sumOf { it.bytes }
 
     fun summary(): BackupSummary =
         BackupSummary(formatVersion, appVersionName, createdAt, device.model, device.installId, kind, clones.size)
 
     companion object {
         const val FORMAT_NAME = "hamzad-backup"
-        const val FORMAT_VERSION = 2
-        /** The lowest version that can carry these copies (2 only when one has software keys). */
-        fun versionFor(hasKeys: Boolean): Int = if (hasKeys) 2 else 1
+        const val FORMAT_VERSION = 3
+        /**
+         * The lowest version that can carry these copies (2 only when one has software keys; 3 only
+         * when the backup has slots' Google services, 0.2.43).
+         */
+        fun versionFor(hasKeys: Boolean, hasServices: Boolean = false): Int = if (hasServices) 3 else if (hasKeys) 2 else 1
+
+        /** 0.2.43: the only packages a "slotServices" entry may name (GmsPolicy.GOOGLE_PACKAGES). */
+        val SERVICE_PACKAGES = setOf("com.google.android.gsf", "com.google.android.gms", "com.android.vending")
         const val KIND_MANUAL = "manual"
         const val KIND_AUTO = "auto"
 
@@ -146,7 +185,36 @@ data class BackupManifest(
             val d = o["device"] as? Map<String, Any?> ?: emptyMap()
             val list = o["clones"] as? List<Any?> ?: throw InvalidManifest("clones missing")
             val seen = HashSet<String>()
-            val clones = list.map { raw ->
+            val clones = list.map { raw -> entryOf(raw, seen) }
+            // 0.2.43: the slots' Google services (only Google's three packages; never a copy's key)
+            val services = (o["slotServices"] as? List<Any?>)?.map { raw ->
+                entryOf(raw, seen).also { if (it.packageName !in SERVICE_PACKAGES) throw InvalidManifest("bad service ${it.key}") }
+            } ?: emptyList()
+            val copyKeys = clones.mapTo(HashSet()) { it.key }
+            return BackupManifest(
+                formatVersion = v,
+                appVersionName = o.str("appVersionName") ?: "?",
+                appVersionCode = o.long("appVersionCode") ?: 0,
+                createdAt = o.long("createdAt") ?: throw InvalidManifest("createdAt missing"),
+                device = Device(
+                    manufacturer = d.str("manufacturer") ?: "",
+                    model = d.str("model") ?: "",
+                    sdkInt = d.int("sdkInt") ?: 0,
+                    installId = d.str("installId") ?: "",
+                ),
+                kind = o.str("kind") ?: KIND_MANUAL,
+                clones = clones,
+                // 0.2.23: optional; unreadable = none (never fails the backup), only this backup's copies
+                homeLayout = o["homeLayout"]?.let { raw ->
+                    runCatching { com.velora.multiclone.core.HomeLayouts.restrictTo(com.velora.multiclone.core.HomeLayouts.fromMap(raw), copyKeys) }
+                        .getOrNull()?.takeIf { !it.isEmpty }
+                },
+                services = services,
+            )
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun entryOf(raw: Any?, seen: MutableSet<String>): Entry {
                 val c = raw as? Map<String, Any?> ?: throw InvalidManifest("bad clone entry")
                 val pkg = c.str("package") ?: throw InvalidManifest("clone package missing")
                 val slot = c.int("slot") ?: throw InvalidManifest("clone slot missing")
@@ -154,7 +222,7 @@ data class BackupManifest(
                     throw InvalidManifest("bad clone $pkg@$slot")
                 }
                 if (!seen.add("$pkg@$slot")) throw InvalidManifest("duplicate clone $pkg@$slot")
-                Entry(
+                return Entry(
                     packageName = pkg,
                     slot = slot,
                     appLabel = c.str("appLabel") ?: pkg,
@@ -173,26 +241,6 @@ data class BackupManifest(
                     identity = c["identity"] == true,
                     hardwareKeys = c["hardwareKeys"] as? Boolean,
                 )
-            }
-            return BackupManifest(
-                formatVersion = v,
-                appVersionName = o.str("appVersionName") ?: "?",
-                appVersionCode = o.long("appVersionCode") ?: 0,
-                createdAt = o.long("createdAt") ?: throw InvalidManifest("createdAt missing"),
-                device = Device(
-                    manufacturer = d.str("manufacturer") ?: "",
-                    model = d.str("model") ?: "",
-                    sdkInt = d.int("sdkInt") ?: 0,
-                    installId = d.str("installId") ?: "",
-                ),
-                kind = o.str("kind") ?: KIND_MANUAL,
-                clones = clones,
-                // 0.2.23: optional; unreadable = none (never fails the backup), only this backup's copies
-                homeLayout = o["homeLayout"]?.let { raw ->
-                    runCatching { com.velora.multiclone.core.HomeLayouts.restrictTo(com.velora.multiclone.core.HomeLayouts.fromMap(raw), seen) }
-                        .getOrNull()?.takeIf { !it.isEmpty }
-                },
-            )
         }
     }
 
