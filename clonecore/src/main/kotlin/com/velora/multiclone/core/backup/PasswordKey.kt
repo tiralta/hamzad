@@ -17,12 +17,80 @@ import java.text.Normalizer
  * ASCII digits, Arabic ي/ك as Persian ی/ک. Nothing is trimmed (spaces count).
  */
 object PasswordKey {
-    const val MIN_LENGTH = 8
+    /**
+     * 0.2.44 (owner, 31 Dec 22:42): the advanced own-passphrase option needs 24+ characters and no
+     * character used twice (case-sensitive; a space counts, so at most one space); the default is
+     * the generated [BackupKey]. Older passwords still open their backups (only new ones are checked).
+     */
+    const val MIN_LENGTH = 24
+    /** Estimated guessing bits a new password needs ([strengthBits]). */
+    const val MIN_BITS = 50.0
     const val MAX_LENGTH = 256
     const val MAX_HINT_BYTES = 120
     const val CHECK_BYTES = 16
 
-    enum class Problem { TOO_SHORT, TOO_LONG, MISMATCH, HINT_IS_PASSWORD }
+    enum class Problem { TOO_SHORT, TOO_LONG, MISMATCH, HINT_IS_PASSWORD, WEAK, REPEATED }
+
+    /** The first character used twice (as the user sees it, after normalizing digits), or null. */
+    fun firstRepeat(password: CharArray): String? {
+        val n = normalized(password)
+        val seen = HashSet<Int>()
+        for (cp in n.codePoints().toArray()) if (!seen.add(cp)) return String(Character.toChars(cp))
+        return null
+    }
+
+    /** Live hint data while typing: length in characters and the first repeated character. */
+    data class Live(val length: Int, val repeat: String?, val enough: Boolean)
+
+    fun live(password: CharArray): Live {
+        val n = normalized(password)
+        val len = n.codePointCount(0, n.length)
+        return Live(len, firstRepeat(password), len >= MIN_LENGTH)
+    }
+
+    private val COMMON = listOf(
+        "password", "passw0rd", "123456", "1234567890", "qwerty", "qwertyuiop", "asdfgh", "zxcvbn", "iloveyou",
+        "admin", "welcome", "letmein", "abc123", "111111", "000000", "hamzad", "tiralta", "velora", "google",
+        "samsung", "android", "iran", "tehran", "1qaz2wsx", "q1w2e3r4", "monkey", "dragon", "football", "secret",
+        "رمز", "رمزعبور", "گذرواژه", "سلام", "ایران", "تهران", "عشق", "خدا", "همزاد", "۱۲۳۴۵۶",
+    )
+
+    /**
+     * 0.2.44: a rough guessing-cost estimate (bits): length × log2(alphabet size of the character
+     * classes used), lowered for repeats and runs. Not a proof of strength; it stops the passwords an
+     * attacker tries first (short, one class, common words, keyboard runs, one repeated character).
+     */
+    fun strengthBits(password: CharArray): Double {
+        val n = normalized(password)
+        val cps = n.codePoints().toArray()
+        if (cps.isEmpty()) return 0.0
+        var lower = false; var upper = false; var digit = false; var symbol = false; var other = false; var space = false
+        for (c in cps) when {
+            c in 'a'.code..'z'.code -> lower = true
+            c in 'A'.code..'Z'.code -> upper = true
+            c in '0'.code..'9'.code -> digit = true
+            c == ' '.code -> space = true
+            c < 128 -> symbol = true
+            else -> other = true
+        }
+        var pool = 0
+        if (lower) pool += 26; if (upper) pool += 26; if (digit) pool += 10; if (symbol) pool += 33; if (space) pool += 1; if (other) pool += 40
+        // characters that add little: repeats of the previous character and +1/-1 runs (abcd, 1234)
+        var effective = 1.0
+        for (i in 1 until cps.size) {
+            val d = cps[i] - cps[i - 1]
+            effective += if (d == 0 || d == 1 || d == -1) 0.25 else 1.0
+        }
+        val unique = cps.toSet().size
+        effective = minOf(effective, unique * 2.0)
+        var bits = effective * (Math.log(pool.toDouble()) / Math.log(2.0))
+        val low = n.lowercase()
+        for (w in COMMON) if (low.contains(w)) bits -= w.length * 3.0
+        return maxOf(0.0, bits)
+    }
+
+    /** True for a password an attacker would try early ([strengthBits] below [MIN_BITS]). */
+    fun isWeak(password: CharArray): Boolean = strengthBits(password) < MIN_BITS
 
     /** Null when [password] (and its repeat) can be used. */
     fun validate(password: CharArray, repeat: CharArray? = null, hint: String? = null): Problem? {
@@ -30,8 +98,10 @@ object PasswordKey {
         val len = n.codePointCount(0, n.length)
         if (len < MIN_LENGTH) return Problem.TOO_SHORT
         if (len > MAX_LENGTH) return Problem.TOO_LONG
+        if (firstRepeat(password) != null) return Problem.REPEATED
         if (repeat != null && normalized(repeat) != n) return Problem.MISMATCH
         if (hint != null && hint.isNotBlank() && normalized(hint.toCharArray()).contains(n)) return Problem.HINT_IS_PASSWORD
+        if (isWeak(password)) return Problem.WEAK
         return null
     }
 

@@ -167,7 +167,8 @@ N=$(nfiles); res "  S: files in $DIR: $N"
 [ "$N" -ge 1 ] 2>/dev/null || OK=0
 sb inspect --es password "$PW"
 echo "$LINE" | grep -q "$PKG@0:acct=true" && echo "$LINE" | grep -q "$PKG@1:acct=true" || { res "  S: manifest does not list both copies with accounts"; OK=0; }
-[ "$(kv "$LINE" hint)" = tala ] || { res "  S: hint=$(kv "$LINE" hint)"; OK=0; }
+# 0.2.44 (owner): no hint in the clear in the file any more (kept only on this phone)
+[ "$(kv "$LINE" hint)" = null ] || { res "  S: hint in the file: $(kv "$LINE" hint)"; OK=0; }
 verdict S-backup-to-folder $OK
 
 # ---- X
@@ -177,7 +178,9 @@ OK=1
 timeout 120 adb pull "$DIR/$F" $OUT/backup.hmzb >/dev/null 2>&1 || { res "  X: pull failed ($F)"; OK=0; }
 SZ=$(stat -c %s $OUT/backup.hmzb 2>/dev/null || echo 0); res "  X: $F size=$SZ head=$(head -c 8 $OUT/backup.hmzb | od -An -tx1 | tr -d ' \n')"
 [ "$SZ" -gt 1000 ] 2>/dev/null || { res "  X: file too small"; OK=0; }
-LEAK=$(python3 - "$OUT/backup.hmzb" "$TOK0" "$TOK1" "smoke@hamzad" "$PW" "mail_login" "session.txt" <<'PY'
+# 0.2.44: sealed outer layer (HMZS) and nothing readable: tokens, account, password, hint, package names, ANDROID_IDs
+[ "$(head -c 4 $OUT/backup.hmzb)" = HMZS ] || { res "  X: not sealed (head $(head -c 4 $OUT/backup.hmzb | od -An -c | tr -d ' '))"; OK=0; }
+LEAK=$(python3 - "$OUT/backup.hmzb" "$TOK0" "$TOK1" "smoke@hamzad" "$PW" "mail_login" "session.txt" "tala" "$PKG" "com.google.android.gms" "$AID0" "$AID1" "manifest.json" "HMZB" <<'PY'
 import sys
 data = open(sys.argv[1], "rb").read()
 for s in sys.argv[2:]:

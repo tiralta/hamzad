@@ -1,0 +1,285 @@
+name: Restore proof
+
+# 0.2.44 (owner 31 Dec): no app may lose its data or sign-in on a restore, also on another phone.
+#  xdev-a / xdev-b : back up on phone A (API 35) with Hamzad's generated key into Documents/Hamzad,
+#                    restore on a fresh phone B (API 37, another device profile, probe app v2) with
+#                    only that key (.github/xdev.sh): data, software keys (attestation + lock-bound),
+#                    per-copy ANDROID_ID, the slot's Google services, WebView-like / user_de / no_backup
+#                    / Android/media files all identical; wrong key and tampering refused.
+#  realapps        : real apps (Chrome on the Google Play image, WhatsApp from its official site when
+#                    reachable) in copies of the OLD app (bridge 0.2.36c), restored into the new app:
+#                    key routing per key, files and identity compared (.github/realapps.sh, reported).
+# The package-change path with the probe (old format 3 and new format 4) is gated in bridge.yml.
+on:
+  push:
+    branches: ['ci/restore-proof']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: restoreproof-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NDK_VERSION: 28.2.13676358
+  DOBBY_COMMIT: 282718c
+
+jobs:
+  build:
+    name: Debug APKs (x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          echo "NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Build Dobby for x86_64
+        run: |
+          git clone -q https://github.com/jmpews/Dobby.git "$RUNNER_TEMP/dobby"
+          cd "$RUNNER_TEMP/dobby" && git checkout -q "$DOBBY_COMMIT"
+          # This Dobby revision includes <android/log.h> inside a function; NDK 28 headers define
+          # inline functions there, so hoist the include to file scope.
+          sed -i '/#include <android\/log.h>/d' external/logging/logging.c
+          sed -i '1i #if defined(__ANDROID__)\n#include <android/log.h>\n#endif' external/logging/logging.c
+          cmake -S . -B b \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26 -DCMAKE_BUILD_TYPE=Release \
+            -DDOBBY_DEBUG=OFF -DDOBBY_GENERATE_SHARED=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build b -j4 --target dobby
+          LIB=$(find b -name 'libdobby.a' | head -1); echo "built $LIB"; test -n "$LIB"
+          mkdir -p "$GITHUB_WORKSPACE/Bcore/src/main/cpp/Dobby/x86_64"
+          cp "$LIB" "$GITHUB_WORKSPACE/Bcore/src/main/cpp/Dobby/x86_64/libdobby.a"
+      - name: Build debug APKs (x86_64)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug :smoketarget:assembleDebug -PmcAbis=x86_64
+          mkdir -p apks
+          cp app/build/outputs/apk/debug/MultiClone-*-debug.apk apks/host.apk
+          cp smoketarget/build/outputs/apk/debug/smoketarget-debug.apk apks/probe.apk
+          # same probe, versionCode 2 (upgrade/downgrade of the phone app under its copies)
+          ./gradlew --no-daemon :smoketarget:assembleDebug -PmcAbis=x86_64 -PprobeVersionCode=2
+          cp smoketarget/build/outputs/apk/debug/smoketarget-debug.apk apks/probe-v2.apk
+          unzip -l apks/host.apk | grep '\.so$'
+      - name: Bridge 0.2.36c (old app id, branch bridge/velora-0.2.36b head) debug APK
+        run: |
+          set -e
+          git fetch -q --depth=1 origin bridge/velora-0.2.36b
+          git worktree add -q --detach "$RUNNER_TEMP/bridge" FETCH_HEAD
+          ( cd "$RUNNER_TEMP/bridge" && git log --oneline -1
+            mkdir -p Bcore/src/main/cpp/Dobby/x86_64
+            cp "$GITHUB_WORKSPACE/Bcore/src/main/cpp/Dobby/x86_64/libdobby.a" Bcore/src/main/cpp/Dobby/x86_64/
+            chmod +x gradlew && ./gradlew --no-daemon :app:assembleDebug -PmcAbis=x86_64
+            cp app/build/outputs/apk/debug/MultiClone-*-debug.apk "$GITHUB_WORKSPACE/apks/host-bridge.apk" )
+          cp apks/host.apk apks/host-new.apk
+          AAPT=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)aapt2
+          for a in host host-bridge probe probe-v2; do echo "$a: $($AAPT dump badging apks/$a.apk | sed -n 1p)"; done
+      - name: Unit test of the proposed fix (only where it exists)
+        run: |
+          if [ -f Bcore/src/test/java/top/niunaijun/blackbox/core/system/pm/PersistedClonesDirTest.java ]; then
+            ./gradlew --no-daemon :Bcore:testDebugUnitTest --tests '*PersistedClonesDirTest*'
+          fi
+          # «کلون‌های حذف‌شده» (fix/delete-restore): trash / restore / accounts / recovery
+          if [ -f clonecore/src/test/kotlin/com/velora/multiclone/core/trash/CloneTrashTest.kt ]; then
+            ./gradlew --no-daemon :clonecore:test
+          fi
+          # fix/reinstall-launch: package reload decision, launch backoff, remembered account types
+          if [ -f Bcore/src/test/java/top/niunaijun/blackbox/core/system/pm/PackageReloadDecisionTest.java ]; then
+            ./gradlew --no-daemon :Bcore:testDebugUnitTest --tests '*PackageReloadDecisionTest*' \
+              --tests '*SettingsAdoptReinstalledPackageTest*' --tests '*LaunchRetryPolicyTest*' \
+              --tests '*AccountTypeStoreTest*' --tests '*AccountsCodecTest*'
+          fi
+          # fix/offdevice-backup: Argon2id password key, password backup format, folder/Drive sync
+          if [ -f clonecore/src/test/kotlin/com/velora/multiclone/core/backup/SafeBackupTest.kt ]; then
+            ./gradlew --no-daemon :clonecore:test --tests '*SafeBackupTest*' --tests '*SafeSyncTest*' --tests '*OuterSealTest*' --tests '*BackupKeyTest*' --tests '*LoginRiskTest*' --tests '*BackupTest*'
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apks-restoreproof-x86_64
+          path: apks
+          retention-days: 3
+
+  xdev-a:
+    name: Cross-device phone A (API 35)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks-restoreproof-x86_64
+          path: apks
+      - name: Free disk space for the emulator
+        # Run 50846897212: API 33 and 37 never booted, "Not enough space to create userdata
+        # partition" (4.0 / 7.1 GB free, 7.4 GB needed). Drop toolchains this job does not use.
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk /usr/local/share/powershell \
+            /usr/local/julia* /opt/az || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator API 35 (google_apis)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MODE: A
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash .github/xdev.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xdev-phone-a-file
+          path: out-xdev
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xdev-phone-a
+          path: smoke-out
+          retention-days: 14
+  xdev-b:
+    name: Cross-device phone B (API 37, pixel_6, fresh)
+    needs: xdev-a
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks-restoreproof-x86_64
+          path: apks
+      - uses: actions/download-artifact@v4
+        with:
+          name: xdev-phone-a-file
+          path: out-xdev
+      - name: Free disk space for the emulator
+        # Run 50846897212: API 33 and 37 never booted, "Not enough space to create userdata
+        # partition" (4.0 / 7.1 GB free, 7.4 GB needed). Drop toolchains this job does not use.
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk /usr/local/share/powershell \
+            /usr/local/julia* /opt/az || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator API 37.0 (google_apis, pixel_6)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MODE: B
+        with:
+          api-level: 37.0
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash .github/xdev.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xdev-phone-b
+          path: smoke-out
+          retention-days: 14
+  realapps:
+    name: Real apps in copies (Google Play API 35, reported)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks-restoreproof-x86_64
+          path: apks
+      - name: Free disk space for the emulator
+        # Run 50846897212: API 33 and 37 never booted, "Not enough space to create userdata
+        # partition" (4.0 / 7.1 GB free, 7.4 GB needed). Drop toolchains this job does not use.
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk /usr/local/share/powershell \
+            /usr/local/julia* /opt/az || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: WhatsApp from its official site (signature checked; skipped when it cannot be had)
+        run: |
+          set +e
+          curl -sSL --max-time 600 -o apks/whatsapp.apk https://www.whatsapp.com/android/current/WhatsApp.apk
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          if "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs apks/whatsapp.apk > wa-certs.txt 2>&1 && grep -qi "WhatsApp" wa-certs.txt; then
+            grep -m3 -E "Signer #1 certificate (DN|SHA-256)" wa-certs.txt
+            unzip -l apks/whatsapp.apk | grep -q "lib/x86_64/" && echo "x86_64 libs: yes" || echo "x86_64 libs: no (may not run on the x86_64 emulator)"
+          else
+            echo "WhatsApp APK not verified; skipped"; cat wa-certs.txt | tail -5; rm -f apks/whatsapp.apk
+          fi
+          ls -l apks
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator API 35 (google_apis_playstore)
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MODE: R
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis_playstore
+          force-avd-creation: false
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash .github/realapps.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realapps
+          path: smoke-out
+          retention-days: 14

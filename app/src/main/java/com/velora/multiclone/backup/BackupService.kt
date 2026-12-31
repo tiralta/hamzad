@@ -121,8 +121,30 @@ object BackupService {
         m[BackupArchive.PART_DE] = BEnvironment.getDeDataDir(pkg, slot)
         if (BEnvironment.getExternalVirtualRoot() != null) {
             m[BackupArchive.PART_EXT] = BEnvironment.getExternalDataDir(pkg, slot)
+            // 0.2.44: the copy's Android/media and Android/obb folders go with it too
+            m[BackupArchive.PART_MEDIA] = File(BEnvironment.getExternalUserDir(slot), "Android/media/$pkg")
+            m[BackupArchive.PART_OBB] = BEnvironment.getExternalObbDir(pkg, slot)
         }
         return m
+    }
+
+    /**
+     * 0.2.44: why [pkg] in [slot] keeps keys in this phone's chip, as short reasons (empty: none
+     * known). From the copy's own routing notes (keys the engine sent to the real keystore since
+     * 0.2.44), the shared pre-0.2.9 keys it used, and its namespaced real keys from before.
+     */
+    fun hardwareKeyReasons(pkg: String, slot: Int, hasRealKeys: Boolean): List<String> {
+        val out = LinkedHashSet<String>()
+        runCatching {
+            for ((alias, v) in FullRestore.routes(slot, pkg)) {
+                if (!v.startsWith("REAL")) continue
+                // only keys that still exist in software do not count; a REAL route is a chip key
+                out += v.substringAfter('\t').ifEmpty { "real keystore" }
+            }
+            if (FullRestore.legacyUsed(slot, pkg).isNotEmpty()) out += "shared key from before 0.2.9"
+        }
+        if (hasRealKeys && out.isEmpty()) out += "made before full restore"
+        return out.toList()
     }
 
     private fun versionOf(context: Context, pkg: String): Pair<String?, Long?> = runCatching {
@@ -355,7 +377,10 @@ object BackupService {
                     // 0.2.41 (owner): «مورد علاقه» comes back with the copy (it orders the grid too)
                     favorite = favorites?.let { c.packageName in it },
                     identity = identity != null,
-                    hardwareKeys = hardware?.let { (c.packageName to c.slot) in it },
+                    hardwareKeys = hardware?.let { h ->
+                        (c.packageName to c.slot) in h || hardwareKeyReasons(c.packageName, c.slot, false).isNotEmpty()
+                    },
+                    hardwareKeyReasons = hardwareKeyReasons(c.packageName, c.slot, hardware?.contains(c.packageName to c.slot) == true),
                 ),
                 parts(c.packageName, c.slot),
                 blobs,
@@ -393,8 +418,9 @@ object BackupService {
         }
         if (countedServices.isNotEmpty()) Log.i(TAG, "backup google services: " + countedServices.joinToString { "${it.entry.key} acct=${it.entry.accounts} files=${it.entry.files} bytes=${it.entry.bytes}" })
         val (appVn, appVc) = versionOf(context, context.packageName)
+        val hasMediaOrObb = (counted + countedServices).any { s -> BackupArchive.FORMAT4_PARTS.any { BackupArchive.hasFiles(s, it) } }
         val manifest = BackupManifest(
-            formatVersion = BackupManifest.versionFor(hasKeys = counted.any { it.blobs.isNotEmpty() }, hasServices = countedServices.isNotEmpty()),
+            formatVersion = BackupManifest.versionFor(hasKeys = counted.any { it.blobs.isNotEmpty() }, hasServices = countedServices.isNotEmpty(), hasMediaOrObb = hasMediaOrObb),
             appVersionName = appVn ?: "?",
             appVersionCode = appVc ?: 0,
             createdAt = System.currentTimeMillis(),
@@ -408,7 +434,15 @@ object BackupService {
             services = countedServices.map { it.entry },
         )
         val total = manifest.totalBytes
-        BackupCrypto.encrypt(BufferedOutputStream(out, 256 * 1024), spec).use { enc ->
+        // 0.2.44: a password backup with a per-file key also gets the outer app-key layer (OuterSeal):
+        // the file needs Hamzad AND the password; without the embedded key (native lib missing) it
+        // is written with the password layer only (still complete and safe), and noted
+        val sink: OutputStream = if (spec is BackupCrypto.KeySpec.PasswordKey && spec.perFile) {
+            runCatching { com.velora.multiclone.core.backup.OuterSeal.seal(BufferedOutputStream(out, 256 * 1024)) }
+                .onFailure { CrashLog.record("backup outer seal unavailable", it) }
+                .getOrElse { BufferedOutputStream(out, 256 * 1024) }
+        } else BufferedOutputStream(out, 256 * 1024)
+        BackupCrypto.encrypt(sink, spec).use { enc ->
             BackupArchive.write(enc, manifest, counted + countedServices, onFile = { progress.onProgress(Stage.PACKING, it, total) })
         }
         return manifest
@@ -659,7 +693,11 @@ object BackupService {
         val internal = File(stagingRoot(), "hz-restore/$jobId/$key")
         m[BackupArchive.PART_DATA] = File(internal, BackupArchive.PART_DATA)
         m[BackupArchive.PART_DE] = File(internal, BackupArchive.PART_DE)
-        BEnvironment.getExternalVirtualRoot()?.let { m[BackupArchive.PART_EXT] = File(it, "hz-restore/$jobId/$key/${BackupArchive.PART_EXT}") }
+        BEnvironment.getExternalVirtualRoot()?.let {
+            m[BackupArchive.PART_EXT] = File(it, "hz-restore/$jobId/$key/${BackupArchive.PART_EXT}")
+            m[BackupArchive.PART_MEDIA] = File(it, "hz-restore/$jobId/$key/${BackupArchive.PART_MEDIA}")
+            m[BackupArchive.PART_OBB] = File(it, "hz-restore/$jobId/$key/${BackupArchive.PART_OBB}")
+        }
         m[BackupArchive.PART_KEYS] = File(internal, BackupArchive.PART_KEYS)
         return m
     }
@@ -738,6 +776,8 @@ object BackupService {
             FullRestore.importPlain(slot, entry.packageName, f.readBytes(), "restore-$jobId")
             f.delete()
         }
+        // 0.2.44: from now on a key this copy looks for in vain is noted (it stayed in the old phone's chip)
+        runCatching { FullRestore.markRestored(slot, entry.packageName, "restore-$jobId") }
         // 0.2.42: and its ANDROID_ID, before the first start (apps tie their sign-in to it)
         File(keysDir, CopyIdentity.BLOB).takeIf { it.isFile }?.let { f ->
             restoreIdentity(slot, entry.packageName, f.readBytes(), entry.key)
@@ -880,6 +920,7 @@ object BackupService {
                     FullRestore.importPlain(target, e.packageName, f.readBytes(), "restore-$jobId")
                     f.delete()
                 }
+                runCatching { FullRestore.markRestored(target, e.packageName, "restore-$jobId") }
                 File(keysDir, CopyIdentity.BLOB).takeIf { it.isFile }?.let { f ->
                     restoreIdentity(target, e.packageName, f.readBytes(), e.key)
                     f.delete()
@@ -937,7 +978,7 @@ object BackupService {
         var n = 0L
         for (k in root.listFiles() ?: emptyArray()) {
             if (java.nio.file.Files.isSymbolicLink(k.toPath())) continue
-            if (k.isDirectory) { if (k.name !in setOf("cache", "code_cache", "lib", "no_backup")) n += countFiles(k) }
+            if (k.isDirectory) { if (k.name !in BackupArchive.NOT_CARRIED_TOP) n += countFiles(k) }
             else if (k.isFile) n++
         }
         return n

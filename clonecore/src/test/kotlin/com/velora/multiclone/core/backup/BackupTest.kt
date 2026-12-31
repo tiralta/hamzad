@@ -229,7 +229,7 @@ class BackupTest {
             entry, mapOf(BackupArchive.PART_DATA to data, BackupArchive.PART_DE to de, BackupArchive.PART_EXT to ext)
         )
         val stats = BackupArchive.scan(source)
-        assertEquals(4L, stats.files)
+        assertEquals("0.2.44: no_backup is carried too", 5L, stats.files)
         val m = manifest(listOf(entry.copy(files = stats.files, bytes = stats.bytes)))
 
         val key = BackupCrypto.newKey()
@@ -246,7 +246,7 @@ class BackupTest {
         val (m2, written) = BackupCrypto.decrypt(ByteArrayInputStream(enc.toByteArray())) { BackupCrypto.KeySpec.Account(key) }
             .use { input -> BackupArchive.extract(input, { _, part -> File(dst, part) }) }
         assertEquals(m, m2)
-        assertEquals(4L, written[entry.key])
+        assertEquals(5L, written[entry.key])
         assertEquals("<map/>", File(dst, "data/shared_prefs/a.xml").readText())
         assertEquals("DB".repeat(10_000), File(dst, "data/databases/x.db").readText())
         assertEquals("de", File(dst, "de/files/de.txt").readText())
@@ -254,9 +254,35 @@ class BackupTest {
         assertTrue(File(dst, "data/files/empty").isDirectory)
         assertFalse(File(dst, "data/cache").exists())
         assertFalse(File(dst, "data/code_cache").exists())
-        assertFalse(File(dst, "data/no_backup").exists())
+        assertEquals("device bound", File(dst, "data/no_backup/id").readText())
         assertFalse(File(dst, "data/lib").exists())
         assertFalse(File(dst, "ext/cache").exists())
+    }
+
+    @Test
+    fun mediaAndObbPartsRoundTripAndNeedFormat4() {
+        val src = tmp()
+        val media = File(src, "media"); val obb = File(src, "obb"); val data = File(src, "data")
+        write(File(media, "WhatsApp Images/a.jpg"), "jpg")
+        write(File(obb, "main.1.obb"), "obb")
+        write(File(data, "files/x"), "x")
+        val entry = BackupManifest.Entry("com.whatsapp", 0, "WhatsApp")
+        val source = BackupArchive.Source(entry, mapOf(BackupArchive.PART_DATA to data, BackupArchive.PART_MEDIA to media, BackupArchive.PART_OBB to obb))
+        assertTrue(BackupArchive.hasFiles(source, BackupArchive.PART_MEDIA))
+        assertFalse(BackupArchive.hasFiles(source, BackupArchive.PART_EXT))
+        assertEquals(4, BackupManifest.versionFor(hasKeys = false, hasMediaOrObb = true))
+        assertEquals(3, BackupManifest.versionFor(hasKeys = true, hasServices = true))
+        val st = BackupArchive.scan(source)
+        val m = manifest(listOf(entry.copy(files = st.files, bytes = st.bytes))).copy(formatVersion = 4)
+        val zip = ByteArrayOutputStream()
+        BackupArchive.write(zip, m, listOf(source))
+        val dst = tmp()
+        val (m2, written) = BackupArchive.extract(ByteArrayInputStream(zip.toByteArray()), { _, part -> File(dst, part) })
+        assertEquals(4, m2.formatVersion)
+        assertEquals(3L, written[entry.key])
+        assertEquals("jpg", File(dst, "media/WhatsApp Images/a.jpg").readText())
+        assertEquals("obb", File(dst, "obb/main.1.obb").readText())
+        assertEquals(mapOf("data" to 1L, "media" to 1L, "obb" to 1L), BackupArchive.scanParts(source).mapValues { it.value.files })
     }
 
     @Test

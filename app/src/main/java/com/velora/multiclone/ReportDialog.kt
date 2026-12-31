@@ -48,7 +48,9 @@ object ReportDialog {
         val exits = runCatching { ExitHistory.reportText(context) }.getOrElse { "خوانده نشد: ${it.message}" }
         val death = EngineRestore.lastDeathLog(context) ?: ""
         // 0.2.17: copy processes now (how many, how many Android ranks as cached, app in each)
-        val processes = runCatching { copyProcesses(context) }.getOrElse { "خوانده نشد: ${it.message}" }
+        val processes = runCatching { copyProcesses(context) }.getOrElse { "خوانده نشد: ${it.message}" } +
+            // 0.2.44: the last restore (per copy: files, bytes, keys, identity) and each copy's key state now
+            "\n\n== آخرین بازیابی ==\n" + runCatching { com.velora.multiclone.backup.RestoreSummary.reportText(context) }.getOrElse { "خوانده نشد: ${it.message}" }
         val native = ExitHistory.lastNativeCrash(context)
         return Parts(header, MultiCloneApp.initErrorText, CrashLog.read(), logcat, exits, death, processes, native)
     }

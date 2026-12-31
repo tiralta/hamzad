@@ -57,7 +57,7 @@ class SafeBackupWorker(context: Context, params: WorkerParameters) : Worker(cont
         const val AFTER_CHANGE_DELAY_MINUTES = 10L
 
         fun ready(c: Context) = SafePrefs.hasPassword(c) &&
-            (SafePrefs.folder(c) != null || SafePrefs.testDir(c) != null || SafePrefs.driveAccount(c) != null)
+            (SafePrefs.folder(c) != null || SafePrefs.testDir(c) != null || SafePrefs.driveAccount(c) != null || AutoFolderPlace.supported())
 
         private fun constraints(c: Context, charging: Boolean) = Constraints.Builder()
             .setRequiredNetworkType(if (SafePrefs.driveAccount(c) != null) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED)

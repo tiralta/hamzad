@@ -41,9 +41,11 @@ object SafeBackupService {
     /** The phone folder (picked SAF folder, or the debug test directory), when set up. */
     fun folderPlace(c: Context): SafeSync.Place? {
         SafePrefs.testDir(c)?.let { return DirPlace(File(it)) }
-        val uri = SafePrefs.folder(c) ?: return null
-        val held = c.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
-        return if (held) SafFolderPlace(c, uri) else null
+        val uri = SafePrefs.folder(c)
+        val held = uri != null && c.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+        if (held) return SafFolderPlace(c, uri!!)
+        // 0.2.44 (owner): no folder to pick: Hamzad keeps its backups in Documents/Hamzad by itself
+        return AutoFolderPlace.create(c)
     }
 
     /**
@@ -84,7 +86,7 @@ object SafeBackupService {
         try {
             val manifest = FileOutputStream(tmp).use { out ->
                 BackupService.writeBackup(
-                    c, out, BackupCrypto.KeySpec.PasswordKey(derived, SafePrefs.hint(c)), kind, clones, stopClones = false,
+                    c, out, BackupCrypto.KeySpec.PasswordKey(derived, null, perFile = true), kind, clones, stopClones = false,
                     progress = progress ?: BackupService.ProgressListener { _, _, _ -> },
                 )
             }
@@ -144,7 +146,7 @@ object SafeBackupService {
      * nothing changed); damaged / newer -> BackupService.UserMessage.
      */
     fun open(file: File, password: CharArray): BackupService.Opened {
-        val spec = BackupCrypto.KeySpec.Password(password.copyOf())
+        val spec = BackupCrypto.KeySpec.Password((com.velora.multiclone.core.backup.BackupKey.normalize(password)?.toCharArray()) ?: password.copyOf())
         val manifest = try {
             BackupCrypto.decrypt(BufferedInputStream(FileInputStream(file))) { spec }.use { BackupArchive.readManifest(it) }
         } catch (e: BackupManifest.NewerFormat) {
@@ -164,14 +166,24 @@ object SafeBackupService {
      * (its own salt), so the background restore reads it without the password. Same errors as [open].
      */
     fun openForJob(file: File, password: CharArray): Pair<BackupService.Opened, PasswordKey.Derived> {
-        val derived = try {
-            FileInputStream(file).use { BackupCrypto.passwordKeyFor(BufferedInputStream(it), password) }
-        } catch (e: Exception) {
-            if (BackupCrypto.isWrongKey(e)) throw WrongPassword()
-            if (e is BackupCrypto.CorruptBackup) throw BackupService.UserMessage(Msg.DAMAGED)
-            throw e
+        // 0.2.44: a generated «کلید پشتیبان» is accepted pasted with spaces/dashes/any case; a
+        // passphrase (advanced option) as typed
+        var derived: PasswordKey.Derived? = null
+        for (candidate in com.velora.multiclone.core.backup.BackupKey.candidates(password)) {
+            try {
+                derived = FileInputStream(file).use { BackupCrypto.passwordKeyFor(BufferedInputStream(it), candidate) }
+                break
+            } catch (e: Exception) {
+                if (BackupCrypto.isWrongKey(e)) continue
+                if (e is BackupCrypto.CorruptBackup) throw BackupService.UserMessage(Msg.DAMAGED)
+                throw e
+            } finally {
+                candidate.fill('\u0000')
+            }
         }
-        return openWithKey(file, derived) to derived
+        if (derived == null) throw WrongPassword()
+        val d: PasswordKey.Derived = derived!!
+        return openWithKey(file, d) to d
     }
 
     /** Opens a backup with a key from [openForJob] (no password, no Argon2). */

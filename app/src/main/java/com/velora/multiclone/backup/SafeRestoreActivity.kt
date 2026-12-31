@@ -141,7 +141,7 @@ class SafeRestoreActivity : AppCompatActivity() {
                 val t = text(getString(if (failed == 0) R.string.job_restore_done else R.string.job_restore_done_errors), 17f, getColor(R.color.hz_gold), bold = true)
                 head.addView(t); HzGold.goldText(t)
                 line1 = text("", 13.5f, Color.WHITE).also { head.addView(it, lp(6)) }
-                if (j.doneCopies > 0) head.addView(text(getString(R.string.safe_hw_note), 12.5f, getColor(R.color.hz_text_dim)), lp(6))
+                if (j.doneCopies > 0) addLoginList(j)
                 head.addView(pill(getString(R.string.ok), gold = true) { SafeRestoreRunner.dismiss(this); finish() }, lp(12))
             }
         }
@@ -150,6 +150,36 @@ class SafeRestoreActivity : AppCompatActivity() {
             j.items.sortedWith(compareBy({ rank(it.state) }, { order.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } }, { it.archiveIndex }))
         }
         for (i in sorted) list.addView(row(j, i), lp(8))
+    }
+
+    /**
+     * 0.2.44 (owner): which restored copies may ask for one sign-in, and why (keys in the old phone's
+     * chip, the old shared key, a key looked for in vain after the restore); or that all came back.
+     */
+    private fun addLoginList(j: RestoreJob) {
+        val risks = runCatching { if (demo != null) emptyList() else RestoreSummary.loginRisks(this) }.getOrDefault(emptyList())
+        val done = j.items.filter { it.state == RestoreJob.State.DONE }
+        val mine = risks.mapNotNull { (key, rs) ->
+            val item = done.firstOrNull { "${it.packageName}@${it.targetSlot}" == key } ?: return@mapNotNull null
+            item to rs
+        }
+        if (mine.isEmpty()) {
+            head.addView(text(getString(R.string.restore_login_none), 12.5f, getColor(R.color.hz_text_dim)), lp(6))
+            return
+        }
+        val t = text(getString(R.string.restore_login_title), 14f, getColor(R.color.hz_gold_light), bold = true)
+        head.addView(t, lp(10))
+        for ((item, rs) in mine) {
+            val why = rs.joinToString("؛ ") { r ->
+                getString(when (r) {
+                    com.velora.multiclone.core.backup.LoginRisk.Reason.CHIP, com.velora.multiclone.core.backup.LoginRisk.Reason.FULL_RESTORE_OFF -> R.string.restore_login_chip
+                    com.velora.multiclone.core.backup.LoginRisk.Reason.LEGACY -> R.string.restore_login_legacy
+                    com.velora.multiclone.core.backup.LoginRisk.Reason.MISSING -> R.string.restore_login_missing
+                })
+            }
+            head.addView(text("• \u2068${item.name}\u2069: $why", 12.5f, Color.WHITE), lp(4))
+        }
+        head.addView(text(getString(R.string.restore_login_after), 12f, getColor(R.color.hz_text_dim)), lp(6))
     }
 
     private fun rank(s: RestoreJob.State) = when (s) {

@@ -123,11 +123,31 @@ class SafeBackupTest {
 
     @Test
     fun passwordRules() {
-        assertEquals(PasswordKey.Problem.TOO_SHORT, PasswordKey.validate("1234567".toCharArray()))
-        assertNull(PasswordKey.validate("12345678".toCharArray(), "۱۲۳۴۵۶۷۸".toCharArray()))
-        assertEquals(PasswordKey.Problem.MISMATCH, PasswordKey.validate("12345678".toCharArray(), "12345679".toCharArray()))
-        assertEquals(PasswordKey.Problem.HINT_IS_PASSWORD, PasswordKey.validate("abcdefgh".toCharArray(), null, "it is abcdefgh"))
-        assertNull(PasswordKey.validate("abcdefgh".toCharArray(), null, "my cat"))
+        // 0.2.44 (owner): 24+ characters, no character twice (case-sensitive, space counts), not weak
+        val good = "Kq7#mZ2!pX9wRf8\$Lb4@Tn6^"   // 24 distinct
+        assertEquals(24, good.length)
+        assertNull(PasswordKey.validate(good.toCharArray(), good.toCharArray()))
+        assertEquals(PasswordKey.Problem.TOO_SHORT, PasswordKey.validate(good.dropLast(1).toCharArray()))
+        assertEquals(PasswordKey.Problem.MISMATCH, PasswordKey.validate(good.toCharArray(), (good.dropLast(1) + "%").toCharArray()))
+        assertEquals(PasswordKey.Problem.HINT_IS_PASSWORD, PasswordKey.validate(good.toCharArray(), null, "it is $good"))
+        assertNull(PasswordKey.validate(good.toCharArray(), null, "my cat"))
+        data class R(val pw: String, val want: PasswordKey.Problem?, val repeat: String?)
+        val table = listOf(
+            R("Kq7#mZ2!pX9wRf8\$Lb4@Tn6^K", PasswordKey.Problem.REPEATED, "K"),           // K twice
+            R("kq7#mZ2!pX9wRf8\$Lb4@Tn6^K", null, null),                                 // k and K differ
+            R("Kq7# mZ2!pX9wRf8\$Lb4@Tn6 ^", PasswordKey.Problem.REPEATED, " "),         // two spaces
+            R("Kq7# mZ2!pX9wRf8\$Lb4@Tn6^", null, null),                                 // one space
+            R("Kq7#mZ2!pX9wRf8\$Lb4@Tn6^۷", PasswordKey.Problem.REPEATED, "7"),          // Persian 7 = 7
+            R("abcdefghijklmnopqrstuvwx", PasswordKey.Problem.WEAK, null),                // a run
+            R("گربهٔ‌سفیدمنZ7#qL!پژوکتاچ", null, null),
+        )
+        for (r in table) {
+            assertEquals(r.pw, r.want, PasswordKey.validate(r.pw.toCharArray()))
+            assertEquals(r.pw, r.repeat, PasswordKey.firstRepeat(r.pw.toCharArray()))
+        }
+        val live = PasswordKey.live("Kq7#K".toCharArray())
+        assertEquals(5, live.length); assertEquals("K", live.repeat); assertFalse(live.enough)
+        assertTrue(PasswordKey.live(good.toCharArray()).enough)
         assertNull(PasswordKey.cleanHint("   "))
         val long = PasswordKey.cleanHint("ب".repeat(200))!!
         assertTrue(long.toByteArray().size <= PasswordKey.MAX_HINT_BYTES)

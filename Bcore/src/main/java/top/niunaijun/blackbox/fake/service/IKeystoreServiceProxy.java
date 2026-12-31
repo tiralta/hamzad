@@ -246,7 +246,17 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
                             wrapSecurityLevel(ns, realLevel(sk.securityLevel), sk.securityLevel));
                 }
                 if (args.length > 0 && hiddenReal(args[0])) throw notFound("deleted");
-                return wrapEntry(ns, getKeyEntry(ns, base, method, args));
+                try {
+                    return wrapEntry(ns, getKeyEntry(ns, base, method, args));
+                } catch (RuntimeException e) {
+                    // 0.2.44: a restored copy asking for a key that came with neither the backup nor
+                    // this phone (it stayed in the old phone's chip): noted for the restore summary
+                    if (isKeyNotFound(e) && args.length > 0 && isApp(args[0]) && sPkg != null && FullRestore.isRestored(sSlot, sPkg)) {
+                        FullRestore.noteMissing(sSlot, sPkg, alias(args[0]));
+                        sMissedAt.put(alias(args[0]), System.currentTimeMillis());
+                    }
+                    throw e;
+                }
             }
             case "deleteKey":
                 if (deleteFullRestore(ns, base, args)) return null;
@@ -347,7 +357,10 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
             return call(method, base, new Object[]{withAlias(kd, ns.toReal(alias))});
         } catch (RuntimeException e) {
             if (!isKeyNotFound(e) || !ns.mayUseLegacy(alias, hidden())) throw e;
-            return call(method, base, new Object[]{kd}); // a key made before 0.2.9
+            Object r = call(method, base, new Object[]{kd}); // a key made before 0.2.9
+            // 0.2.44: this copy depends on a shared pre-0.2.9 key in the phone's chip (cannot be backed up)
+            if (sPkg != null) FullRestore.noteLegacy(sSlot, sPkg, alias);
+            return r;
         }
     }
 
@@ -509,10 +522,10 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
                 case "importKey": {
                     if (!isApp(a[0]) || a.length < 5) return PASS;
                     boolean on = fullRestoreOn();
-                    if (!on) return PASS;
                     List<Km.Param> params = SoftKeystoreBridge.params(a[2]);
-                    SoftKeyRouting.Decision d = SoftKeyRouting.forNewKey(true, params, a[1] != null);
+                    SoftKeyRouting.Decision d = SoftKeyRouting.forNewKey(on, params, a[1] != null);
                     String alias = alias(a[0]);
+                    route(alias, d, params, name);
                     if (!d.software()) {
                         Slog.w(TAG, "full restore: " + alias + " stays in the real keystore: " + d.reason);
                         return PASS;
@@ -535,8 +548,14 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
                 case "createOperation": {
                     SoftKey k = softKey(a[0]);
                     if (k == null) return PASS;
+                    // 0.2.44: a fingerprint / screen-lock bound (or unlocked-device-required) software
+                    // key works only while the phone is unlocked: Hamzad checks the lock itself
+                    if (SoftKeyRouting.needsUnlocked(k.authorizations) && phoneLocked()) {
+                        throw new Km.Error(Km.has(k.authorizations, Km.TAG_UNLOCKED_DEVICE_REQUIRED) && !Km.has(k.authorizations, Km.TAG_USER_SECURE_ID)
+                                ? Km.ERR_DEVICE_LOCKED : Km.ERR_KEY_USER_NOT_AUTHENTICATED, "phone locked");
+                    }
                     SoftCrypto.Op op = SoftCrypto.begin(k, SoftKeystoreBridge.params(a.length > 1 ? a[1] : null));
-                    return SoftKeystoreBridge.createOperationResponse(op);
+                    return SoftKeystoreBridge.createOperationResponse(op, SoftKeyRouting.authPerUse(k.authorizations));
                 }
                 default:
                     return PASS;
@@ -549,6 +568,30 @@ public class IKeystoreServiceProxy extends BinderInvocationStub {
             return PASS;
         }
     }
+
+    /** 0.2.44: the phone's lock screen is showing (KeyguardManager.isDeviceLocked); unknown = unlocked. */
+    static boolean phoneLocked() {
+        try {
+            android.app.KeyguardManager km = (android.app.KeyguardManager) BlackBoxCore.getContext()
+                    .getSystemService(android.content.Context.KEYGUARD_SERVICE);
+            return km != null && km.isDeviceLocked();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 0.2.44: every new key's routing, in the log (tag HzKeyRoute) and in the copy's routes.txt. */
+    private static void route(String alias, SoftKeyRouting.Decision d, List<Km.Param> params, String call) {
+        String pkg = sPkg;
+        android.util.Log.i("HzKeyRoute", (pkg == null ? "?" : pkg) + "@" + sSlot + " " + call + " alias=" + alias
+                + " -> " + d.target + " (" + d.reason + ") params=" + Km.describe(params));
+        if (pkg != null) FullRestore.recordRoute(sSlot, pkg, alias, d.target.name(), d.reason);
+        // looked for and then made at once: a brand-new key (check-then-create), not one that was lost
+        Long missed = alias == null ? null : sMissedAt.remove(alias);
+        if (pkg != null && missed != null && System.currentTimeMillis() - missed < 15_000L) FullRestore.unnoteMissing(sSlot, pkg, alias);
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> sMissedAt = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** A KeyMetadata naming the key by our real alias names it by the copy's alias again. */
     private static void fixMetadata(KeystoreNamespace ns, Object metadata) {

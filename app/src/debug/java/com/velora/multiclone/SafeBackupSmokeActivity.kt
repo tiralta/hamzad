@@ -56,8 +56,40 @@ class SafeBackupSmokeActivity : Activity() {
                     "backup" -> {
                         val o = SafeBackupService.backupNow(app, BackupManifest.KIND_MANUAL)
                         "copies=${o.manifest.clones.size} written=${o.sync.written.joinToString(",")} errors=${o.placeErrors.keys.joinToString(",")} " +
+                            "hw=${o.manifest.clones.joinToString(",", "[", "]") { "${it.key}:${it.hardwareKeys}:${it.hardwareKeyReasons.joinToString("|").replace(' ', '_')}" }} " +
                             "accounts=${o.manifest.clones.count { it.accounts }} files=${files(app)} " +
                             "services=${o.manifest.services.joinToString(",", "[", "]") { "${it.key}:acct=${it.accounts}:id=${it.identity}" }} format=${o.manifest.formatVersion}"
+                    }
+                    // 0.2.44: Hamzad's own «کلید پشتیبان» (generated), as the settings screen does it
+                    "genkey" -> {
+                        val key = com.velora.multiclone.core.backup.BackupKey.generate()
+                        val norm = com.velora.multiclone.core.backup.BackupKey.normalize(key.toCharArray())!!.toCharArray()
+                        SafePrefs.setDerived(app, PasswordKey.derive(norm, params = com.velora.multiclone.core.backup.BackupKey.PARAMS), null)
+                        SafeBackupWorker.sync(app)
+                        val q = java.util.concurrent.ArrayBlockingQueue<String>(1)
+                        activity.runOnUiThread {
+                            q.offer(runCatching {
+                                com.velora.multiclone.backup.SensitiveClip.copy(app, key)
+                                val cm = app.getSystemService(android.content.ClipboardManager::class.java)
+                                val clip = cm.primaryClip
+                                val same = clip?.getItemAt(0)?.text?.toString() == key
+                                val sens = clip?.description?.extras?.let { it.getBoolean("android.content.extra.IS_SENSITIVE", false) } ?: false
+                                "clip=${if (same) "ok" else "no"} sensitive=$sens"
+                            }.getOrElse { "clip=ERR:${it.javaClass.simpleName}" })
+                        }
+                        val clip = q.poll(10, java.util.concurrent.TimeUnit.SECONDS) ?: "clip=timeout"
+                        "key=$key $clip bits=${com.velora.multiclone.core.backup.BackupKey.BITS.toInt()} confirmLast=${com.velora.multiclone.core.backup.BackupKey.confirms(key, com.velora.multiclone.core.backup.BackupKey.lastGroup(key).lowercase().toCharArray())} ready=${SafeBackupWorker.ready(app)}"
+                    }
+                    // 0.2.44: no test folder: backups go to Documents/Hamzad by themselves (MediaStore)
+                    "autoplace" -> {
+                        SafePrefs.setTestDir(app, null)
+                        val p = SafeBackupService.folderPlace(app)
+                        "place=${p?.javaClass?.simpleName} folderExists=${com.velora.multiclone.backup.AutoFolderPlace.folderExists()} ready=${SafeBackupWorker.ready(app)}"
+                    }
+                    // 0.2.44: the last restore's summary and each copy's key state (one line)
+                    "keystate" -> {
+                        "risks=" + com.velora.multiclone.backup.RestoreSummary.loginRisks(app).joinToString(",") { "${it.first}:${it.second.joinToString("+")}" } +
+                            " state=" + com.velora.multiclone.backup.RestoreSummary.reportText(app).replace('\n', '|').replace(' ', '_').take(3000)
                     }
                     "list" -> {
                         val (all, errors) = SafeBackupService.list(app)
@@ -69,7 +101,7 @@ class SafeBackupSmokeActivity : Activity() {
                         val hint = SafeBackupService.hintOf(f)
                         val o = SafeBackupService.open(f, intent.getStringExtra("password")!!.toCharArray())
                         val out = "hint=${hint?.replace(' ', '_')} entries=" + o.manifest.clones.joinToString(",", "[", "]") {
-                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:id=${it.identity}"
+                            "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:id=${it.identity}:soft=${it.softKeys}:hw=${it.hardwareKeys}:files=${it.files}:bytes=${it.bytes}"
                         } + " services=" + o.manifest.services.joinToString(",", "[", "]") {
                             "${it.key}:acct=${it.accounts}:types=${it.accountTypes.joinToString("+")}:id=${it.identity}:files=${it.files}"
                         } + " format=${o.manifest.formatVersion} app=${o.manifest.appVersionName}(${o.manifest.appVersionCode})"

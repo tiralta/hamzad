@@ -42,6 +42,11 @@ class MultiCloneApp : Application() {
             })
         }
         step("onAfterMainApplicationAttach") { BlackBoxCore.get().onAfterMainApplicationAttach(this, base) }
+        // 0.2.44: the outer layer of «پشتیبان امن» files uses Hamzad's embedded app secret (native),
+        // read only when a backup is written or opened
+        com.velora.multiclone.core.backup.OuterSeal.secrets = { id ->
+            runCatching { top.niunaijun.blackbox.core.NativeCore.backupSealSecret(id) }.getOrNull()
+        }
     }
 
     override fun onCreate() {

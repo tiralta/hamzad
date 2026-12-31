@@ -174,9 +174,9 @@ class SafeBackupActivity : AppCompatActivity() {
         val folder = SafePrefs.folder(this)
         val folderHeld = folder != null && contentResolver.persistedUriPermissions.any { it.uri == folder && it.isWritePermission }
         row(getString(R.string.safe_password),
-            getString(if (SafePrefs.hasPassword(this)) R.string.safe_password_set else R.string.safe_password_unset)) { askNewPassword() }
+            getString(if (SafePrefs.hasPassword(this)) R.string.safe_password_set else R.string.safe_password_unset)) { chooseKeyKind() }
         row(getString(R.string.safe_folder), when {
-            folder == null -> getString(R.string.safe_folder_unset)
+            folder == null -> if (AutoFolderPlace.supported()) getString(R.string.safe_folder_unset) else getString(R.string.safe_folder_unset_old)
             !folderHeld -> getString(R.string.safe_folder_lost)
             else -> SafePrefs.folderName(this) ?: folder.toString()
         }) { pickFolder(REQ_FOLDER) }
@@ -227,6 +227,97 @@ class SafeBackupActivity : AppCompatActivity() {
         isSingleLine = true
     }
 
+    // ---- 0.2.44: «کلید پشتیبان» made by Hamzad (default), own passphrase as the advanced option ----
+
+    private fun chooseKeyKind() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.key_choose_title)
+            .setItems(arrayOf(getString(R.string.key_choose_generated), getString(R.string.key_choose_own))) { _, w ->
+                if (w == 0) showNewKey(com.velora.multiclone.core.backup.BackupKey.generate()) else askNewPassword()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show().window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
+    }
+
+    private fun keyView(key: String) = TextView(this).apply {
+        text = key
+        textSize = 19f
+        typeface = android.graphics.Typeface.MONOSPACE
+        textDirection = View.TEXT_DIRECTION_LTR
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        gravity = Gravity.CENTER
+        setTextColor(getColor(R.color.hz_gold_light))
+        setTextIsSelectable(true)
+        setPadding(0, dp(12), 0, dp(12))
+        contentDescription = key.toCharArray().joinToString(" ")
+    }
+
+    private fun showNewKey(key: String) {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        col.addView(text(getString(R.string.key_new_text), 13f, getColor(R.color.hz_text_dim)))
+        col.addView(keyView(key))
+        col.addView(text(getString(R.string.key_lose_warning), 12.5f, getColor(R.color.hz_gold)))
+        // optional: save in the password manager (Google Password Manager or the user's own)
+        col.addView(text(getString(R.string.key_vault_save), 14f, getColor(R.color.hz_gold_light), bold = true).apply {
+            setPadding(0, dp(12), 0, dp(2))
+            isClickable = true
+            setOnClickListener {
+                KeyVault.save(this@SafeBackupActivity, key) { ok, _ -> toast(getString(if (ok) R.string.key_vault_saved else R.string.key_vault_failed)) }
+            }
+        })
+        col.addView(text(getString(R.string.key_vault_note), 11.5f, getColor(R.color.hz_text_dim)))
+        val d = AlertDialog.Builder(this)
+            .setTitle(R.string.key_new_title)
+            .setView(col)
+            .setCancelable(false)
+            .setPositiveButton(R.string.key_saved_it, null)
+            .setNeutralButton(R.string.key_copy, null)
+            .setNegativeButton(R.string.cancel) { _, _ -> SensitiveClip.clearIfOurs(applicationContext, key) }
+            .show()
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+            SensitiveClip.copy(applicationContext, key)
+            toast(getString(R.string.key_copied))
+        }
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { d.dismiss(); confirmNewKey(key, wrong = false) }
+    }
+
+    /** Before the first backup: the user shows the key was saved (its last 5 characters, or the whole key pasted). */
+    private fun confirmNewKey(key: String, wrong: Boolean) {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        col.addView(text(getString(if (wrong) R.string.key_confirm_wrong else R.string.key_confirm_text), 13f, getColor(R.color.hz_text_dim)))
+        val f = field(R.string.key_confirm_field, false).apply {
+            textDirection = View.TEXT_DIRECTION_LTR
+            // lets a password manager offer to save it (Autofill)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
+            }
+        }
+        col.addView(f)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.key_confirm_title)
+            .setView(col)
+            .setCancelable(false)
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val typed = f.text.toString().toCharArray()
+                f.text.clear()
+                if (!com.velora.multiclone.core.backup.BackupKey.confirms(key, typed)) { confirmNewKey(key, wrong = true); return@setPositiveButton }
+                runCatching { if (android.os.Build.VERSION.SDK_INT >= 26) getSystemService(android.view.autofill.AutofillManager::class.java)?.commit() }
+                val norm = com.velora.multiclone.core.backup.BackupKey.normalize(key.toCharArray())!!.toCharArray()
+                work(getString(R.string.safe_pw_working), {
+                    SafePrefs.setDerived(applicationContext, PasswordKey.derive(norm, params = com.velora.multiclone.core.backup.BackupKey.PARAMS), null)
+                    norm.fill('\u0000')
+                    SafeBackupWorker.sync(applicationContext)
+                }) { r ->
+                    r.onSuccess { toast(getString(R.string.key_ready)) }
+                        .onFailure { message(getString(R.string.safe_backup_failed, it.message ?: it.javaClass.simpleName)) }
+                    show()
+                }
+            }
+            .setNegativeButton(R.string.key_show_again) { _, _ -> showNewKey(key) }
+            .show()
+    }
+
     private fun askNewPassword() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val msg = getString(R.string.safe_pw_text) +
@@ -235,7 +326,25 @@ class SafeBackupActivity : AppCompatActivity() {
         val a = field(R.string.safe_pw_hint_field, true)
         val b = field(R.string.safe_pw_repeat_field, true)
         val h = field(R.string.safe_pw_hint_label, false)
-        col.addView(a); col.addView(b); col.addView(h)
+        // 0.2.44: live hint: length out of 24 and the first repeated character
+        val live = text(getString(R.string.safe_pw_live, PersianDigits.toPersian(0)), 12.5f, getColor(R.color.hz_text_dim))
+        a.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, af: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, bf: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) {
+                val chars = CharArray(e?.length ?: 0).also { if (e != null) e.getChars(0, e.length, it, 0) }
+                val l = PasswordKey.live(chars)
+                chars.fill('\u0000')
+                val n = PersianDigits.toPersian(l.length)
+                live.text = when {
+                    l.repeat != null -> getString(R.string.safe_pw_live_repeat, n, l.repeat)
+                    l.enough -> getString(R.string.safe_pw_live_ok, n)
+                    else -> getString(R.string.safe_pw_live, n)
+                }
+                live.setTextColor(getColor(if (l.repeat != null) R.color.hz_gold else if (l.enough) R.color.hz_gold_light else R.color.hz_text_dim))
+            }
+        })
+        col.addView(a); col.addView(live); col.addView(b); col.addView(h)
         val d = AlertDialog.Builder(this)
             .setTitle(R.string.safe_pw_title)
             .setView(col)
@@ -247,12 +356,18 @@ class SafeBackupActivity : AppCompatActivity() {
             val rep = b.text.toString().toCharArray()
             val hint = h.text.toString().trim().ifEmpty { null }
             val problem = PasswordKey.validate(pw, rep, hint)
+            if (problem == PasswordKey.Problem.REPEATED) {
+                toast(getString(R.string.safe_pw_repeated, PasswordKey.firstRepeat(pw) ?: ""))
+                return@setOnClickListener
+            }
             if (problem != null) {
                 toast(getString(when (problem) {
                     PasswordKey.Problem.TOO_SHORT -> R.string.safe_pw_short
                     PasswordKey.Problem.TOO_LONG -> R.string.safe_pw_long
                     PasswordKey.Problem.MISMATCH -> R.string.safe_pw_mismatch
                     PasswordKey.Problem.HINT_IS_PASSWORD -> R.string.safe_pw_hint_bad
+                    PasswordKey.Problem.WEAK -> R.string.safe_pw_weak
+                    PasswordKey.Problem.REPEATED -> R.string.safe_pw_repeated
                 }))
                 return@setOnClickListener
             }
@@ -278,7 +393,9 @@ class SafeBackupActivity : AppCompatActivity() {
         )
         runCatching {
             i.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
+                // 0.2.44: straight at Hamzad's own folder (Documents/Hamzad), one tap «استفاده از این پوشه»
+                if (AutoFolderPlace.folderExists()) AutoFolderPlace.initialUri()
+                else DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents"))
         }
         runCatching { @Suppress("DEPRECATION") startActivityForResult(i, req) }
             .onFailure { message(getString(R.string.safe_backup_failed, it.message ?: "")) }
@@ -433,7 +550,7 @@ class SafeBackupActivity : AppCompatActivity() {
             if (all.isEmpty()) {
                 AlertDialog.Builder(this)
                     .setMessage(R.string.safe_none_found)
-                    .setPositiveButton(R.string.safe_pick_folder) { _, _ -> pickFolder(REQ_FOLDER_RESTORE) }
+                    .setPositiveButton(R.string.safe_open_folder) { _, _ -> pickFolder(REQ_FOLDER_RESTORE) }
                     .setNeutralButton(R.string.safe_pick_file) { _, _ -> pickFile() }
                     .setNegativeButton(R.string.cancel, null)
                     .show()
@@ -467,6 +584,12 @@ class SafeBackupActivity : AppCompatActivity() {
         col.addView(text(msg, 13f, getColor(R.color.hz_text_dim)))
         val f = field(R.string.safe_pw_hint_field, true)
         col.addView(f)
+        // 0.2.44: fill the key from the password manager (when the user saved it there)
+        col.addView(text(getString(R.string.key_vault_fill), 13.5f, getColor(R.color.hz_gold_light), bold = true).apply {
+            setPadding(0, dp(10), 0, 0)
+            isClickable = true
+            setOnClickListener { KeyVault.fill(this@SafeBackupActivity) { k -> if (k != null) f.setText(k) else toast(getString(R.string.key_vault_none)) } }
+        })
         AlertDialog.Builder(this)
             .setTitle(R.string.safe_pw_title)
             .setView(col)

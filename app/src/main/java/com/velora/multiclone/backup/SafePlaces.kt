@@ -130,3 +130,98 @@ class DrivePlace(private val drive: DriveClient) : SafeSync.Place {
 
     override fun delete(s: SafeBackup.Stored) = drive.delete(s.id)
 }
+
+/**
+ * 0.2.44 (owner 31 Dec): Hamzad saves and finds its backups by itself, no folder to pick: every
+ * «پشتیبان امن» file goes to the phone's Documents/Hamzad folder through MediaStore (Android 10+,
+ * no permission needed). The files stay when Hamzad is uninstalled and can be copied to another
+ * phone; they are encrypted under the backup password (and Hamzad's outer layer), so seeing them
+ * in storage reveals nothing.
+ *
+ * Finding them: this install sees the files it wrote. After a reinstall or on a new phone Android
+ * hides files another install wrote (scoped storage); then one system prompt opens straight at
+ * Documents/Hamzad («استفاده از این پوشه») and the folder becomes a [SafFolderPlace]. With
+ * all-files access (debug builds on CI only) the folder is read directly.
+ */
+@android.annotation.SuppressLint("NewApi") // only made on Android 10+ (create)
+class AutoFolderPlace private constructor(private val context: Context) : SafeSync.Place {
+    override val where = SafeBackup.Where.PHONE
+    private val cr get() = context.contentResolver
+
+    companion object {
+        const val RELATIVE = "Documents/Hamzad/"
+        fun supported() = android.os.Build.VERSION.SDK_INT >= 29
+        fun create(c: Context): AutoFolderPlace? = if (android.os.Build.VERSION.SDK_INT >= 29) AutoFolderPlace(c.applicationContext) else null
+
+        /** /sdcard/Documents/Hamzad (for the existence check and all-files access). */
+        fun dir(): File = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOCUMENTS), "Hamzad")
+
+        /** The folder exists on this phone (maybe with backups another install wrote, which this one cannot list). */
+        fun folderExists(): Boolean = runCatching { dir().isDirectory }.getOrDefault(false)
+
+        /** The SAF document of Documents/Hamzad, for the picker's EXTRA_INITIAL_URI. */
+        fun initialUri(): Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents/Hamzad")
+
+        private fun allFiles(): Boolean = android.os.Build.VERSION.SDK_INT >= 30 && runCatching { android.os.Environment.isExternalStorageManager() }.getOrDefault(false)
+    }
+
+    private val collection: Uri get() = android.provider.MediaStore.Files.getContentUri("external")
+
+    override fun list(): List<SafeBackup.Stored> {
+        val out = LinkedHashMap<String, SafeBackup.Stored>()
+        val cols = arrayOf(android.provider.BaseColumns._ID, android.provider.MediaStore.MediaColumns.DISPLAY_NAME, android.provider.MediaStore.MediaColumns.SIZE)
+        cr.query(collection, cols, "${android.provider.MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf(RELATIVE), null)?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val name = c.getString(1) ?: continue
+                SafeBackup.parseFile("ms:$id", name, if (c.isNull(2)) 0L else c.getLong(2))?.let { out[name] = it }
+            }
+        }
+        if (allFiles()) {
+            dir().listFiles()?.forEach { f ->
+                if (f.name !in out) SafeBackup.parseFile("file:" + f.name, f.name, f.length())?.let { out[f.name] = it }
+            }
+        }
+        return out.values.toList()
+    }
+
+    override fun put(file: File, createdAt: Long, installId: String, cloneCount: Int): SafeBackup.Stored {
+        val name = SafeBackup.fileName(createdAt, installId)
+        val v = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, RELATIVE)
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = cr.insert(collection, v) ?: throw FileNotFoundException("could not create $RELATIVE$name")
+        try {
+            (cr.openOutputStream(uri, "w") ?: throw FileNotFoundException("could not write $name")).use { out ->
+                file.inputStream().use { it.copyTo(out, 256 * 1024) }
+            }
+            cr.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        } catch (t: Throwable) {
+            runCatching { cr.delete(uri, null, null) }
+            throw t
+        }
+        // MediaStore may have renamed it ("name (1)") when the name was taken; read the real name back
+        val real = runCatching {
+            cr.query(uri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        }.getOrNull() ?: name
+        val id = "ms:" + android.content.ContentUris.parseId(uri)
+        return SafeBackup.parseFile(id, real, file.length()) ?: SafeBackup.Stored(id, real, where, createdAt, file.length(), null)
+    }
+
+    private fun uriOf(s: SafeBackup.Stored): Uri? =
+        if (s.id.startsWith("ms:")) android.content.ContentUris.withAppendedId(collection, s.id.removePrefix("ms:").toLong()) else null
+
+    override fun download(s: SafeBackup.Stored, out: OutputStream) {
+        val u = uriOf(s)
+        if (u != null) (cr.openInputStream(u) ?: throw FileNotFoundException(s.name)).use { it.copyTo(out, 256 * 1024) }
+        else File(dir(), s.id.removePrefix("file:")).inputStream().use { it.copyTo(out, 256 * 1024) }
+    }
+
+    override fun delete(s: SafeBackup.Stored) {
+        val u = uriOf(s)
+        if (u != null) cr.delete(u, null, null) else File(dir(), s.id.removePrefix("file:")).delete()
+    }
+}

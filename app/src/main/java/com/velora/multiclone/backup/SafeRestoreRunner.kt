@@ -540,7 +540,11 @@ object SafeRestoreRunner {
         val sb = StringBuilder()
         val notDone = j.items.count { it.state != RestoreJob.State.DONE }
         val lowData = j.items.count { i -> i.state == RestoreJob.State.DONE && (m?.clones?.firstOrNull { e -> e.key == i.key }?.files ?: 0L) > 0L && found[i.key] == 0L }
-        sb.append("restore finished: done=${j.doneCopies}/${j.items.size} notRestored=$notDone emptyAfterCommit=$lowData")
+        // 0.2.44: a letters-only tag of this job in the first line, so each restore gets its own report
+        // signature (digits/hex are normalized away; the hourly dedupe had folded the owner's second
+        // restore into the first one's report)
+        val tag = j.id.filter { it.isLetterOrDigit() }.takeLast(6).map { ch -> 'g' + (maxOf(0, Character.digit(ch, 36)) % 20) }.joinToString("")
+        sb.append("restore $tag finished: done=${j.doneCopies}/${j.items.size} notRestored=$notDone emptyAfterCommit=$lowData")
         sb.append("\nsource=${if (j.fromDrive) "drive:" + j.keyKind else "file"} backupApp=${m?.appVersionName}(${m?.appVersionCode}) backupKind=${m?.kind} format=${m?.formatVersion} layout=${m?.homeLayout != null}")
         for (i in j.items.sortedBy { it.archiveIndex }) {
             val e = m?.clones?.firstOrNull { it.key == i.key }
@@ -555,6 +559,11 @@ object SafeRestoreRunner {
                     .append(" acct=").append(if (e.accounts) 1 else 0)
                     .append(" id=").append(if (e.identity) "carried" else "new")
                     .append(" hwKeys=").append(e.hardwareKeys?.let { if (it) "yes" else "no" } ?: "?")
+                if (e.hardwareKeyReasons.isNotEmpty()) sb.append(" hwWhy=").append(e.hardwareKeyReasons.joinToString("|").replace(' ', '_').take(120))
+                if (i.state == RestoreJob.State.DONE) {
+                    val rs = com.velora.multiclone.core.backup.LoginRisk.reasons(e)
+                    if (rs.isNotEmpty()) sb.append(" mayNeedLogin=").append(rs.joinToString("+"))
+                }
             }
             if (i.appMissing) sb.append(if (i.error == "no_slot") " noSlot" else " appMissing:" + phoneAppState(c, i.packageName))
             if (!i.selected) sb.append(" notChosen")
@@ -572,6 +581,15 @@ object SafeRestoreRunner {
                     .append(" -> ").append(g[slot]?.substringAfter('>') ?: "not-reached")
             }
         }
+        val dev = m?.device
+        if (dev != null) sb.append("\nbackup device: ").append(dev.manufacturer).append(' ').append(dev.model).append(" api=").append(dev.sdkInt)
+            .append(" sameInstall=").append(dev.installId == BackupPrefs.installId(c))
+        // 0.2.44: kept for «گزارش خطا» (manual reports) and the post-restore sign-in list
+        val done = j.items.filter { it.state == RestoreJob.State.DONE }
+        RestoreSummary.save(c, sb.toString(), done.mapNotNull { i -> m?.clones?.firstOrNull { it.key == i.key } }) { e ->
+            done.firstOrNull { it.key == e.key }?.targetSlot
+        }
+        com.velora.multiclone.CrashLog.note(sb.toString().lineSequence().take(40).joinToString("\n"))
         com.velora.multiclone.NonFatal.report(c, com.velora.multiclone.core.ProblemReports.Event.SAFE_RESTORE_RESULT, sb.toString())
     }
 

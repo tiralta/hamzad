@@ -368,17 +368,76 @@ public class SoftKeystoreTest {
     }
 
     @Test
+    public void attestedKeyHasLocalChainWithChallenge() throws Exception {
+        List<Km.Param> p = new ArrayList<>();
+        p.add(Km.Param.of(Km.TAG_ALGORITHM, Km.ALG_EC));
+        p.add(Km.Param.of(Km.TAG_KEY_SIZE, 256));
+        p.add(Km.Param.of(Km.TAG_PURPOSE, Km.PURPOSE_SIGN));
+        p.add(Km.Param.of(Km.TAG_DIGEST, Km.DIGEST_SHA256));
+        byte[] challenge = "hamzad-challenge-44".getBytes();
+        p.add(Km.Param.bytes(Km.TAG_ATTESTATION_CHALLENGE, challenge));
+        SoftKey k = SoftCrypto.generate("att", p, Km.SL_TEE, 1_000L);
+        assertNotNull(k.certificateChain);
+        java.security.cert.CertificateFactory cf = java.security.cert.CertificateFactory.getInstance("X.509");
+        java.security.cert.X509Certificate leaf = (java.security.cert.X509Certificate) cf.generateCertificate(new java.io.ByteArrayInputStream(k.certificate));
+        java.security.cert.X509Certificate ca = (java.security.cert.X509Certificate) cf.generateCertificate(new java.io.ByteArrayInputStream(k.certificateChain));
+        leaf.verify(ca.getPublicKey());
+        ca.verify(ca.getPublicKey());
+        byte[] ext = leaf.getExtensionValue("1.3.6.1.4.1.11129.2.1.17");
+        assertNotNull("KeyDescription extension", ext);
+        assertTrue("challenge inside", indexOf(ext, challenge) >= 0);
+        assertFalse(Km.has(k.authorizations, Km.TAG_ATTESTATION_CHALLENGE));
+        assertEquals(SoftCrypto.publicKey(k), leaf.getPublicKey());
+    }
+
+    private static int indexOf(byte[] hay, byte[] needle) {
+        outer:
+        for (int i = 0; i + needle.length <= hay.length; i++) {
+            for (int j = 0; j < needle.length; j++) if (hay[i + j] != needle[j]) continue outer;
+            return i;
+        }
+        return -1;
+    }
+
+    @Test
+    public void describeHidesSecrets() {
+        List<Km.Param> p = new ArrayList<>(aesGcm(256));
+        p.add(Km.Param.of(Km.TAG_USER_SECURE_ID, 1234567));
+        p.add(Km.Param.bytes(Km.TAG_ATTESTATION_CHALLENGE, new byte[]{9, 9, 9}));
+        String d = Km.describe(p);
+        assertTrue(d, d.contains("userSecureId=*") && d.contains("attestChallenge=[3B]") && !d.contains("1234567"));
+    }
+
+    @Test
     public void routingRules() {
         assertFalse("off: real keystore as before", SoftKeyRouting.forNewKey(false, aesGcm(256), false).software());
         assertTrue(SoftKeyRouting.forNewKey(true, aesGcm(256), false).software());
         List<Km.Param> att = new ArrayList<>(aesGcm(256));
         att.add(Km.Param.bytes(Km.TAG_ATTESTATION_CHALLENGE, new byte[]{1}));
-        assertFalse(SoftKeyRouting.forNewKey(true, att, false).software());
-        assertFalse(SoftKeyRouting.forNewKey(true, aesGcm(256), true).software());
+        // 0.2.44: attestation-requested and user-auth-bound keys are made in software too (reason says so)
+        assertTrue(SoftKeyRouting.forNewKey(true, att, false).software());
+        assertTrue(SoftKeyRouting.forNewKey(true, att, false).reason.contains("attestation"));
+        assertTrue(SoftKeyRouting.forNewKey(true, aesGcm(256), true).software());
+        assertFalse("off: attestation still real", SoftKeyRouting.forNewKey(false, att, false).software());
+        List<Km.Param> dua = new ArrayList<>(att);
+        dua.add(Km.Param.bool(Km.TAG_DEVICE_UNIQUE_ATTESTATION));
+        assertFalse("device-unique attestation stays real", SoftKeyRouting.forNewKey(true, dua, false).software());
         List<Km.Param> bio = new ArrayList<>(aesGcm(256));
         bio.add(Km.Param.of(Km.TAG_USER_SECURE_ID, 42));
         bio.add(Km.Param.of(Km.TAG_USER_AUTH_TYPE, 2));
-        assertFalse("fingerprint-bound keys stay in hardware", SoftKeyRouting.forNewKey(true, bio, false).software());
+        SoftKeyRouting.Decision bd = SoftKeyRouting.forNewKey(true, bio, false);
+        assertTrue("fingerprint-bound keys in software, lock checked by Hamzad", bd.software());
+        assertTrue(bd.reason.contains("user-auth"));
+        assertTrue(SoftKeyRouting.needsUnlocked(bio));
+        assertTrue("no timeout: per-use", SoftKeyRouting.authPerUse(bio));
+        List<Km.Param> timed = new ArrayList<>(bio);
+        timed.add(Km.Param.of(Km.TAG_AUTH_TIMEOUT, 300));
+        assertFalse(SoftKeyRouting.authPerUse(timed));
+        assertFalse(SoftKeyRouting.needsUnlocked(aesGcm(256)));
+        List<Km.Param> rsaAtt = new ArrayList<>();
+        rsaAtt.add(Km.Param.of(Km.TAG_ALGORITHM, Km.ALG_3DES));
+        rsaAtt.add(Km.Param.bytes(Km.TAG_ATTESTATION_CHALLENGE, new byte[]{1}));
+        assertFalse("unemulated algorithm stays real even with attestation", SoftKeyRouting.forNewKey(true, rsaAtt, false).software());
         List<Km.Param> des = new ArrayList<>();
         des.add(Km.Param.of(Km.TAG_ALGORITHM, Km.ALG_3DES));
         assertFalse(SoftKeyRouting.forNewKey(true, des, false).software());

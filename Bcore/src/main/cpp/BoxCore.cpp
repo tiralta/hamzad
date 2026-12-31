@@ -223,11 +223,30 @@ jint resolveCallingUidForTest(JNIEnv *env, jclass clazz, jint orig, jint pid) {
     return BinderHook::resolveForTest(orig, pid);
 }
 
+
+// 0.2.44: Hamzad's embedded app secret for the outer layer of «پشتیبان امن» files (OuterSeal).
+// NEVER change or remove a shipped secret: backups sealed with it would no longer open. A new
+// secret gets a new id. Kept split (masked, mask stored reversed) only to keep it out of plain
+// string dumps; it is not a lock on its own (the backup password is).
+static const unsigned char kSeal1A[32] = {0x1e, 0xe4, 0x32, 0x82, 0x9f, 0xd0, 0x28, 0x6c, 0x4f, 0x6e, 0xab, 0xcf, 0xe0, 0xe0, 0x3a, 0xa2, 0x3b, 0xa9, 0xf6, 0x52, 0x9d, 0xab, 0x67, 0x60, 0x7b, 0xc9, 0xd4, 0xeb, 0xff, 0x2c, 0xa3, 0x2c};
+static const unsigned char kSeal1B[32] = {0xca, 0x6d, 0xe5, 0x05, 0x4c, 0x32, 0xc4, 0x78, 0xb6, 0x42, 0xef, 0x16, 0xd8, 0xd4, 0xfc, 0x27, 0x92, 0xb9, 0x9a, 0x2c, 0xf4, 0xbf, 0x12, 0x1d, 0x13, 0xff, 0x93, 0x0a, 0xf5, 0xfd, 0x50, 0x17};
+
+jbyteArray backupSealSecret(JNIEnv *env, jclass clazz, jint id) {
+    if (id != 1) return nullptr;
+    unsigned char out[32];
+    for (int i = 0; i < 32; i++) out[i] = kSeal1A[i] ^ kSeal1B[31 - i];
+    jbyteArray arr = env->NewByteArray(32);
+    if (arr != nullptr) env->SetByteArrayRegion(arr, 0, 32, reinterpret_cast<const jbyte *>(out));
+    for (int i = 0; i < 32; i++) ((volatile unsigned char *) out)[i] = 0;
+    return arr;
+}
+
 void setNetGuard(JNIEnv *env, jclass clazz, jboolean enabled, jboolean vpnUp);
 void setNetGuardBypass(JNIEnv *env, jclass clazz, jboolean on);
 
 static JNINativeMethod gMethods[] = {
         {"setUidState", "(IIIII)V",                            (void *) setUidState},
+        {"backupSealSecret", "(I)[B",                          (void *) backupSealSecret},
         {"putPidAppId", "(III)V",                              (void *) putPidAppId},
         {"putPackageAppId", "(Ljava/lang/String;I)V",          (void *) putPackageAppId},
         {"attachPidTable", "(II)Z",                            (void *) attachPidTable},

@@ -42,6 +42,8 @@ public class ProbeActivity extends Activity {
         sb.append(GoogleStandInProbe.run(this));
         // 0.2.22: fake signed-in mail login (prefs + SQLite + file) for the delete-data-wipe smoke.
         sb.append(LoginProbe.run(this));
+        // 0.2.44: attestation / lock-bound keys, WebView-like, user_de, no_backup, media (restore proof)
+        sb.append(VaultProbe.run(this));
         PackageManager pm = getPackageManager();
         sb.append(" gms=").append(version(pm, "com.google.android.gms"));
         sb.append(" vending=").append(version(pm, "com.android.vending"));

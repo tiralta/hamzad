@@ -41,6 +41,10 @@ object SafeRestoreOffer {
     @Volatile var driveEmail: String? = null
         private set
 
+    /** 0.2.44: Documents/Hamzad exists but this install cannot list it (reinstall / new phone). */
+    @Volatile var phoneFolderHidden: Boolean = false
+        private set
+
     /**
      * Counts the backups found without any screen (blocking; background thread). 0.2.39: in Drive
      * every Hamzad backup counts (password backups and the older automatic account backups,
@@ -51,7 +55,11 @@ object SafeRestoreOffer {
         val c = activity.applicationContext
         var found = 0
         driveEmail = null
+        phoneFolderHidden = false
         runCatching { SafeBackupService.folderPlace(c)?.list()?.size ?: 0 }.onSuccess { found += it }
+        // 0.2.44: Hamzad's own folder is there but Android hides another install's files from this
+        // one: offer it anyway; the restore opens the system prompt right at that folder
+        if (found == 0 && SafePrefs.folder(c) == null && AutoFolderPlace.folderExists()) { phoneFolderHidden = true; found = 1 }
         if (found == 0) {
             val email = SafePrefs.driveAccount(c) ?: BackupPrefs.account(c)
             GoogleAuth.silentDriveTokenBlocking(c, email)?.let { (token, who) ->
@@ -84,7 +92,8 @@ object SafeRestoreOffer {
                         SafePrefs.setOfferAnswered(c)
                         // 0.2.39: found in Drive → its list straight away (newest chosen)
                         val drive = driveEmail
-                        if (drive != null) DriveRestoreActivity.open(activity, drive)
+                        if (drive != null && !phoneFolderHidden) DriveRestoreActivity.open(activity, drive)
+                        else if (phoneFolderHidden) activity.startActivity(Intent(activity, SafeBackupActivity::class.java).putExtra(SafeBackupActivity.EXTRA_RESTORE_PHONE, true))
                         else activity.startActivity(Intent(activity, SafeBackupActivity::class.java).putExtra(SafeBackupActivity.EXTRA_RESTORE, true))
                     }
                     .setNegativeButton(R.string.safe_offer_later) { _, _ -> SafePrefs.setOfferAnswered(c) }

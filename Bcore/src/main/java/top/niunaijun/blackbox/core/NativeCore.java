@@ -30,6 +30,9 @@ public class NativeCore {
 
     public static native void enableIO();
 
+    /** 0.2.44: Hamzad's embedded app secret [id] for the outer layer of backup files (null: unknown id). */
+    public static native byte[] backupSealSecret(int id);
+
     /** 0.2.28 «فقط با VPN»: native guard of internet connects in a copy's process. */
     public static native void setNetGuard(boolean enabled, boolean vpnUp);
 
