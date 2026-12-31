@@ -1330,6 +1330,13 @@ res "uidgc (info) start=[${UG_START:-none}] done=[${UG_DONE:-none}] crash-lines=
 [ -n "$UG_START" ] || { echo "uidgc: the probe copy never started the stress"; OK=0; }
 [ -n "$UG_DONE" ] || { echo "uidgc: the probe copy did not finish the stress (died?)"; OK=0; }
 [ "$UG_CRASH" = 0 ] || { echo "uidgc: native crash during the stress"; OK=0; }
+# 0.2.43: the stress must really have run: getCallingUid calls and forced GCs while the hook was on.
+UG_CALLS=$(echo "$UG_DONE" | grep -oE "calls=[0-9]+" | cut -d= -f2)
+UG_GCS=$(echo "$UG_DONE" | grep -oE "gcs=[0-9]+" | cut -d= -f2)
+if [ -n "$UG_DONE" ]; then
+  [ "${UG_CALLS:-0}" -ge 100000 ] || { echo "uidgc: too few getCallingUid calls (${UG_CALLS:-0})"; OK=0; }
+  [ "${UG_GCS:-0}" -ge 20 ] || { echo "uidgc: too few forced GCs (${UG_GCS:-0})"; OK=0; }
+fi
 timeout 30 adb shell am force-stop $HOST
 go_home; sleep 2
 verdict uidgc $OK

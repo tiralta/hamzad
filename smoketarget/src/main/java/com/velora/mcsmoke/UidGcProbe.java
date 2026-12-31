@@ -38,7 +38,11 @@ final class UidGcProbe {
             return (i & 1) == 0 ? o : new Object[]{o};
         }
         String s = ("uidgc-" + (i & 1023)).intern();
-        Object big = (i & 15) == 0 ? new long[40_000] : null;
+        // 0.2.43: one large array per 256 calls (was 16). With 4 callers at 16 the probe made ~180 MB of
+        // large-object garbage every few ms: live heap stayed ~9 MB, but on API 31-33 ART a caller lost the
+        // race against the other callers right after its blocking GC and the probe copy died of a Java
+        // OutOfMemoryError in its own junk (E33 0.2.43 2/2, E31/E32 0.2.40), not of the hook.
+        Object big = (i & 255) == 0 ? new long[40_000] : null;
         Runtime.getRuntime().freeMemory();
         return big != null ? big : s;
     }
@@ -53,6 +57,7 @@ final class UidGcProbe {
         final AtomicLong calls = new AtomicLong();
         final AtomicLong gcs = new AtomicLong();
         final AtomicLong binder = new AtomicLong();
+        final AtomicLong oom = new AtomicLong();
         final int[] lastUid = {-1};
         Log.i(TAG, "UIDGC_START " + id + " seconds=" + seconds + " pid=" + android.os.Process.myPid());
         List<Thread> threads = new ArrayList<>();
@@ -66,7 +71,13 @@ final class UidGcProbe {
                     // and returns first, so the thread's last recorded managed frame is one that
                     // is gone when getCallingUid runs: the shape of the Play Store binder thread
                     // in #67 (app code -> runtime -> back -> getCallingUid).
-                    keep[i++ & 63] = deep(depth, i);
+                    try {
+                        keep[i++ & 63] = deep(depth, i);
+                    } catch (OutOfMemoryError e) {
+                        // The probe's own garbage outran the collector: drop it and go on (counted).
+                        java.util.Arrays.fill(keep, null);
+                        oom.incrementAndGet();
+                    }
                     int u = Binder.getCallingUid();
                     lastUid[0] = u;
                     calls.incrementAndGet();
@@ -90,8 +101,12 @@ final class UidGcProbe {
         }
         threads.add(new Thread(() -> {
             while (!stop.get()) {
-                byte[][] junk = new byte[256][];
-                for (int k = 0; k < junk.length; k++) junk[k] = new byte[1024 + (k & 255)];
+                try {
+                    byte[][] junk = new byte[256][];
+                    for (int k = 0; k < junk.length; k++) junk[k] = new byte[1024 + (k & 255)];
+                } catch (OutOfMemoryError e) {
+                    oom.incrementAndGet();
+                }
                 Runtime.getRuntime().gc();
                 gcs.incrementAndGet();
                 SystemClock.sleep(5);
@@ -108,6 +123,6 @@ final class UidGcProbe {
             }
         }
         Log.i(TAG, "UIDGC_DONE " + id + " calls=" + calls.get() + " gcs=" + gcs.get() + " binder=" + binder.get()
-                + " uid=" + lastUid[0] + " ms=" + (SystemClock.uptimeMillis() - t0));
+                + " uid=" + lastUid[0] + " oom=" + oom.get() + " ms=" + (SystemClock.uptimeMillis() - t0));
     }
 }
