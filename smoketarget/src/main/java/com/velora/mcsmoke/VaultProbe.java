@@ -61,6 +61,8 @@ final class VaultProbe {
         sb.append(",media:").append(media != null && media.length > 0 && media[0] != null
                 ? file(c, add, new File(media[0], "media-token.txt"), sum) : "nodir");
         sb.append(" vaultSum=").append(sha8(sum.toString()));
+        sb.append(" mediaDir=").append(media != null && media.length > 0 && media[0] != null
+                ? media[0].getAbsolutePath().replace(' ', '_') : "null");
         return sb.toString();
     }
 

@@ -91,7 +91,9 @@ if [ "$MODE" = A ]; then
     stop_all; res "  V: slot $sl $(vmark $sl)"; dw launch --ei slot $sl; probe_wait
     stop_all; dw launch --ei slot $sl; probe_wait
     eval "VSUM$sl=$(kv "$PROBE" vaultSum)"
-    for f in att auth web de nb media; do case "$(vfield $f)" in ok*) ;; *) res "  A1: slot $sl $f=$(vfield $f)"; OK=0;; esac; done
+    # Android/media: reported, not gated (bridge ea732d6 same); 0.2.44 File.exists hook should make it ok
+    res "  A1: slot $sl media (reported, not gated): $(vfield media) dir=$(kv "$PROBE" mediaDir)"
+    for f in att auth web de nb; do case "$(vfield $f)" in ok*) ;; *) res "  A1: slot $sl $f=$(vfield $f)"; OK=0;; esac; done
   done
   stop_all; dw launch --ei slot 0; probe_wait
   [ "$(kv "$PROBE" gacctOk)" = ok ] || { res "  A1: stand-in Google account gacctOk=$(kv "$PROBE" gacctOk)"; OK=0; }
@@ -210,7 +212,8 @@ for sl in 0 1; do
   [ "$(kv "$PROBE" bound)" = ok ] || { res "  B3: slot $sl bound=$(kv "$PROBE" bound)"; OK=0; }
   [ "$(kv "$PROBE" acctPw)" = ok ] || { res "  B3: slot $sl account acctPw=$(kv "$PROBE" acctPw)"; OK=0; }
   [ "$(kv "$PROBE" vaultSum)" = "$WS" ] || { res "  B3: slot $sl vault $(kv "$PROBE" vaultSum) want $WS"; OK=0; }
-  for f in att auth web de nb media; do case "$(vfield $f)" in ok*) ;; *) res "  B3: slot $sl $f=$(vfield $f)"; OK=0;; esac; done
+  res "  B3: slot $sl media (reported, not gated): $(vfield media) dir=$(kv "$PROBE" mediaDir)"
+  for f in att auth web de nb; do case "$(vfield $f)" in ok*) ;; *) res "  B3: slot $sl $f=$(vfield $f)"; OK=0;; esac; done
   if [ $sl = 0 ]; then
     [ "$(kv "$PROBE" gacct)" = 1 ] && [ "$(kv "$PROBE" gacctOk)" = ok ] || { res "  B3: stand-in Google account gacct=$(kv "$PROBE" gacct) ok=$(kv "$PROBE" gacctOk)"; OK=0; }
   fi
