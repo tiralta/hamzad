@@ -8,6 +8,7 @@ import com.velora.multiclone.CrashLog
 import com.velora.multiclone.Engine
 import com.velora.multiclone.CloneLook
 import com.velora.multiclone.core.Clone
+import com.velora.multiclone.core.GmsPolicy
 import com.velora.multiclone.core.backup.BackupArchive
 import com.velora.multiclone.core.backup.BackupCrypto
 import com.velora.multiclone.core.backup.BackupManifest
@@ -41,6 +42,7 @@ import top.niunaijun.blackbox.core.CloneLabels
 import top.niunaijun.blackbox.core.CloneStyles
 import top.niunaijun.blackbox.core.env.BEnvironment
 import top.niunaijun.blackbox.core.softks.FullRestore
+import top.niunaijun.blackbox.fake.device.CopyIdentity
 import top.niunaijun.blackbox.core.softks.SoftKeyStore
 import top.niunaijun.blackbox.fake.frameworks.BAccountManager
 import top.niunaijun.blackbox.utils.KeystoreNamespace
@@ -307,44 +309,80 @@ object BackupService {
     ): BackupManifest {
         progress.onProgress(Stage.PREPARING, 0, 0)
         val list = clones ?: listClones(context)
+        // bridge 0.2.36-b (owner 31 Dec): the Google services installed in the slots of these copies
+        // (com.google.android.gsf/.gms/com.android.vending) go into the backup with them
+        val googleInSlots: List<Pair<String, Int>> = runCatching {
+            engine {
+                list.map { it.slot }.distinct().sorted().flatMap { slot ->
+                    GmsPolicy.GOOGLE_PACKAGES.filter { runCatching { BlackBoxCore.get().isInstalled(it, slot) }.getOrDefault(false) }.map { it to slot }
+                }
+            }
+        }.onFailure { CrashLog.record("backup google services list", it) }.getOrDefault(emptyList())
         if (stopClones) {
             for (c in list) runCatching { engine { BlackBoxCore.get().stopPackage(c.packageName, c.slot) } }
+            for ((p, slot) in googleInSlots) runCatching { engine { BlackBoxCore.get().stopPackage(p, slot) } }
         }
         // 0.2.11: each copy's look (PR #9: color, «سنجاق») goes into its entry; the name already did
         val styleColors = runCatching { CloneStyles.all() }.getOrDefault(emptyMap())
         val stylePins = runCatching { CloneStyles.pins() }.getOrDefault(emptyMap())
+        // bridge: copies that still keep a key in the phone's hardware keystore (cannot be backed up)
+        val hardware = runCatching { copiesWithHardwareKeys(list).map { it.packageName to it.slot }.toSet() }
+            .onFailure { CrashLog.record("backup hardware keys check", it) }.getOrNull()
         val sources = list.map { c ->
             val (vn, vc) = versionOf(context, c.packageName)
-            val keys = runCatching { FullRestore.exportPlain(c.slot, c.packageName) }
-                .onFailure { CrashLog.record("backup software keys ${c.packageName}@${c.slot}", it) }.getOrNull()
-            // «بازیابی کامل»: the copy's own AccountManager accounts (sign-in of apps that keep it there)
-            val accounts = runCatching { engine { BAccountManager.get().exportAccounts(c.slot, c.packageName) } }
-                .onFailure { CrashLog.record("backup accounts ${c.packageName}@${c.slot}", it) }.getOrNull()
-            val blobs = LinkedHashMap<String, ByteArray>()
-            if (keys != null) blobs[BackupArchive.KEYS_FILE] = keys
-            if (accounts != null && accounts.isNotEmpty()) blobs[BackupArchive.ACCOUNTS_FILE] = accounts
+            // «بازیابی کامل»: software keys, the copy's own AccountManager accounts and (bridge) its ANDROID_ID
+            val blobs = signInBlobs(c.packageName, c.slot)
             BackupArchive.Source(
                 BackupManifest.Entry(
                     c.packageName, c.slot, c.appLabel, c.customName, vn, vc,
                     fullRestore = FullRestore.isOn(c.slot, c.packageName),
-                    softKeys = if (keys != null) FullRestore.liveKeys(c.slot, c.packageName) else 0,
+                    softKeys = if (blobs.containsKey(BackupArchive.KEYS_FILE)) FullRestore.liveKeys(c.slot, c.packageName) else 0,
                     accounts = blobs.containsKey(BackupArchive.ACCOUNTS_FILE),
                     color = styleColors[CloneStyles.key(c.packageName, c.slot)],
                     pinSeq = stylePins[CloneStyles.key(c.packageName, c.slot)],
                     // 0.2.22: the account types in the backup (manifest, informational)
                     accountTypes = accountTypes(blobs[BackupArchive.ACCOUNTS_FILE]),
+                    identity = blobs.containsKey(CopyIdentity.BLOB),
+                    hardwareKeys = hardware?.let { (c.packageName to c.slot) in it },
                 ),
                 parts(c.packageName, c.slot),
                 blobs,
             )
         }
+        // bridge: each slot's Google services with their data and the slot's Google accounts
+        // (accounts.bin of the GMS entry), ANDROID_ID and software keys; Play services' downloaded
+        // modules (app_chimera) are left out. Read by Tiralta Hamzad 0.2.43+.
+        val serviceSources = googleInSlots.mapNotNull { (p, slot) ->
+            runCatching {
+                val (vn, vc) = versionOf(context, p)
+                val blobs = signInBlobs(p, slot)
+                BackupArchive.Source(
+                    BackupManifest.Entry(
+                        p, slot, p, null, vn, vc,
+                        fullRestore = FullRestore.isOn(slot, p),
+                        softKeys = if (blobs.containsKey(BackupArchive.KEYS_FILE)) FullRestore.liveKeys(slot, p) else 0,
+                        accounts = blobs.containsKey(BackupArchive.ACCOUNTS_FILE),
+                        accountTypes = accountTypes(blobs[BackupArchive.ACCOUNTS_FILE]),
+                        identity = blobs.containsKey(CopyIdentity.BLOB),
+                    ),
+                    parts(p, slot),
+                    blobs,
+                    skipTop = if (p == GmsPolicy.GMS) BackupArchive.SERVICE_SKIP_TOP else emptyMap(),
+                )
+            }.onFailure { CrashLog.record("backup google services $p@$slot", it) }.getOrNull()
+        }
         val counted = sources.map { s ->
             val st = BackupArchive.scan(s)
-            BackupArchive.Source(s.entry.copy(files = st.files, bytes = st.bytes), s.parts, s.blobs)
+            BackupArchive.Source(s.entry.copy(files = st.files, bytes = st.bytes), s.parts, s.blobs, s.skipTop)
         }
+        val countedServices = serviceSources.map { s ->
+            val st = BackupArchive.scan(s)
+            BackupArchive.Source(s.entry.copy(files = st.files, bytes = st.bytes), s.parts, s.blobs, s.skipTop)
+        }
+        if (countedServices.isNotEmpty()) Log.i(TAG, "backup google services: " + countedServices.joinToString { "${it.entry.key} acct=${it.entry.accounts} files=${it.entry.files} bytes=${it.entry.bytes}" })
         val (appVn, appVc) = versionOf(context, context.packageName)
         val manifest = BackupManifest(
-            formatVersion = BackupManifest.versionFor(hasKeys = counted.any { it.blobs.isNotEmpty() }),
+            formatVersion = BackupManifest.versionFor(hasKeys = counted.any { it.blobs.isNotEmpty() }, hasServices = countedServices.isNotEmpty()),
             appVersionName = appVn ?: "?",
             appVersionCode = appVc ?: 0,
             createdAt = System.currentTimeMillis(),
@@ -355,12 +393,28 @@ object BackupService {
             homeLayout = runCatching {
                 HomeLayouts.restrictTo(HomeLayoutStore.get(context), counted.map { it.entry.key }.toSet()).takeIf { !it.isEmpty }
             }.onFailure { CrashLog.record("backup home layout", it) }.getOrNull(),
+            services = countedServices.map { it.entry },
         )
         val total = manifest.totalBytes
         BackupCrypto.encrypt(BufferedOutputStream(out, 256 * 1024), spec).use { enc ->
-            BackupArchive.write(enc, manifest, counted, onFile = { progress.onProgress(Stage.PACKING, it, total) })
+            BackupArchive.write(enc, manifest, counted + countedServices, onFile = { progress.onProgress(Stage.PACKING, it, total) })
         }
         return manifest
+    }
+
+    /** Software keys, AccountManager accounts and (bridge) ANDROID_ID of [pkg] in [slot] (backup blobs). */
+    private fun signInBlobs(pkg: String, slot: Int): LinkedHashMap<String, ByteArray> {
+        val keys = runCatching { FullRestore.exportPlain(slot, pkg) }
+            .onFailure { CrashLog.record("backup software keys $pkg@$slot", it) }.getOrNull()
+        val accounts = runCatching { engine { BAccountManager.get().exportAccounts(slot, pkg) } }
+            .onFailure { CrashLog.record("backup accounts $pkg@$slot", it) }.getOrNull()
+        val identity = runCatching { CopyIdentity.export(slot, pkg) }
+            .onFailure { CrashLog.record("backup identity $pkg@$slot", it) }.getOrNull()
+        val blobs = LinkedHashMap<String, ByteArray>()
+        if (keys != null) blobs[BackupArchive.KEYS_FILE] = keys
+        if (accounts != null && accounts.isNotEmpty()) blobs[BackupArchive.ACCOUNTS_FILE] = accounts
+        if (identity != null) blobs[CopyIdentity.BLOB] = identity
+        return blobs
     }
 
     private fun accountTypes(blob: ByteArray?): List<String> = if (blob == null) emptyList() else runCatching {

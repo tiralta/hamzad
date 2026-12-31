@@ -63,7 +63,19 @@ object BackupArchive {
      * One copy to back up: its manifest entry (without counts), its folders by part, and its
      * in-memory blobs (name -> bytes, part "keys").
      */
-    class Source(val entry: BackupManifest.Entry, val parts: Map<String, File>, val blobs: Map<String, ByteArray> = emptyMap())
+    class Source(
+        val entry: BackupManifest.Entry,
+        val parts: Map<String, File>,
+        val blobs: Map<String, ByteArray> = emptyMap(),
+        /** 0.2.43: more top-level folders left out of this source only (part -> names), e.g. GMS's downloaded modules. */
+        val skipTop: Map<String, Set<String>> = emptyMap(),
+    )
+
+    /**
+     * 0.2.43: Google Play services' own downloaded code modules (app_chimera: hundreds of MB per
+     * slot, fetched again by Play services) are not backed up with a slot's Google services.
+     */
+    val SERVICE_SKIP_TOP: Map<String, Set<String>> = mapOf(PART_DATA to setOf("app_chimera"))
 
     data class Stats(val files: Long, val bytes: Long)
 
@@ -74,14 +86,14 @@ object BackupArchive {
 
     private fun isLink(f: File) = Files.isSymbolicLink(f.toPath())
 
-    private fun walk(part: String, root: File, visit: (File, String) -> Unit) {
+    private fun walk(part: String, root: File, skip: Set<String> = emptySet(), visit: (File, String) -> Unit) {
         if (!root.isDirectory || isLink(root)) return
         fun rec(dir: File, rel: String) {
             val kids = dir.listFiles() ?: return
             kids.sortBy { it.name }
             for (k in kids) {
                 val r = if (rel.isEmpty()) k.name else "$rel/${k.name}"
-                if (isExcluded(part, r) || isLink(k)) continue
+                if (isExcluded(part, r) || isLink(k) || (skip.isNotEmpty() && r.substringBefore('/') in skip)) continue
                 if (Files.isDirectory(k.toPath(), LinkOption.NOFOLLOW_LINKS)) {
                     visit(k, "$r/")
                     rec(k, r)
@@ -97,13 +109,15 @@ object BackupArchive {
         var files = 0L
         var bytes = 0L
         for ((part, root) in source.parts) {
-            walk(part, root) { f, rel -> if (!rel.endsWith("/")) { files++; bytes += f.length() } }
+            walk(part, root, source.skipTop[part] ?: emptySet()) { f, rel -> if (!rel.endsWith("/")) { files++; bytes += f.length() } }
         }
         return Stats(files, bytes)
     }
 
     /**
      * Writes the archive. [manifest] is written as given (fill in counts with [scan] first).
+     * [sources] are written in [BackupManifest.archiveOrder] (0.2.43: a slot's Google services
+     * before its first copy), whatever order they come in.
      * [onFile] gets bytes written so far, for progress. [isCancelled] stops between files.
      */
     fun write(
@@ -120,11 +134,12 @@ object BackupArchive {
         zip.closeEntry()
         val buf = ByteArray(64 * 1024)
         var total = 0L
-        for (s in sources) {
+        val rank = manifest.archiveOrder().mapIndexed { i, e -> e.key to i }.toMap()
+        for (s in sources.sortedBy { rank[it.entry.key] ?: Int.MAX_VALUE }) {
             val base = CLONES + s.entry.key + "/"
             for (part in PARTS) {
                 val root = s.parts[part] ?: continue
-                walk(part, root) { f, rel ->
+                walk(part, root, s.skipTop[part] ?: emptySet()) { f, rel ->
                     if (isCancelled()) throw InterruptedException("cancelled")
                     val e = ZipEntry("$base$part/$rel")
                     e.time = f.lastModified()
@@ -204,6 +219,120 @@ object BackupArchive {
     }
 
     /**
+     * 0.2.38: reads the archive copy by copy (copies are stored one after another, in manifest
+     * order). [extractCopy] skips the entries of copies before the asked one, extracts its entries,
+     * and stops at the first entry of a later copy (kept for the next call), so asking in archive
+     * order reads the file once. A copy that lies behind the reader ([canReach] false) needs a new
+     * Reader from the start of the file. Same checks as [extract] (names, links, folders).
+     */
+    class Reader(input: InputStream) : java.io.Closeable {
+        private val zip = ZipInputStream(input)
+        val manifest: BackupManifest
+        private val index: Map<String, Int>
+        private var pending: Pair<ZipEntry, EntryName>? = null
+        /** Highest archive index of a copy whose entries were (at least partly) read. */
+        private var consumedMax = -1
+        private var lastIndex = -1
+        private var broken = false
+
+        init {
+            val first = zip.nextEntry ?: throw BadArchive("empty archive")
+            if (first.name != MANIFEST) throw BadArchive("manifest is not the first entry")
+            manifest = BackupManifest.parse(String(zip.readBytesLimited(1 shl 20), Charsets.UTF_8))
+            // 0.2.43: copies and the slots' Google services, in archive order
+            index = manifest.archiveOrder().mapIndexed { i, e -> e.key to i }.toMap()
+        }
+
+        fun indexOf(key: String): Int = index[key] ?: throw BadArchive("copy not in the manifest: $key")
+
+        /** True when none of [key]'s entries was read yet (they are all still ahead). */
+        fun canReach(key: String): Boolean = !broken && indexOf(key) > consumedMax
+
+        private fun nextEntry(): Pair<ZipEntry, EntryName>? {
+            pending?.let { pending = null; return it }
+            val e = zip.nextEntry ?: return null
+            val n = parseEntryName(e.name)
+            val i = index[n.cloneKey] ?: throw BadArchive("entry for a copy not in the manifest: ${n.cloneKey}")
+            if (i < lastIndex) throw BadArchive("copies out of order in the archive")
+            lastIndex = i
+            return e to n
+        }
+
+        /**
+         * Extracts copy [key]: files under [target] (part -> folder, null skips the part), blobs
+         * (keys/accounts) to [onBlob]. [onBytes] gets this copy's bytes written so far.
+         * [isCancelled] is checked between files and every 1 MB (InterruptedException); after an
+         * exception the reader must not be used again.
+         */
+        fun extractCopy(
+            key: String,
+            target: (part: String) -> File?,
+            onBytes: (Long) -> Unit = {},
+            onBlob: (name: String, bytes: ByteArray) -> Unit = { _, _ -> },
+            isCancelled: () -> Boolean = { false },
+        ): Long {
+            val my = indexOf(key)
+            check(canReach(key)) { "copy $key is behind the reader" }
+            broken = true // until this call returns normally
+            val buf = ByteArray(64 * 1024)
+            var total = 0L
+            var files = 0L
+            while (true) {
+                if (isCancelled()) throw InterruptedException("cancelled")
+                val (e, n) = nextEntry() ?: break
+                val i = index[n.cloneKey]!!
+                if (i > my) { pending = e to n; break }
+                if (i > consumedMax) consumedMax = i
+                if (i < my) continue
+                if (n.part == PART_KEYS) {
+                    val out = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val c = zip.read(buf)
+                        if (c < 0) break
+                        out.write(buf, 0, c)
+                        if (out.size() > MAX_BLOB) throw BadArchive("keys entry too large")
+                    }
+                    onBlob(n.relPath, out.toByteArray())
+                    continue
+                }
+                val root = target(n.part) ?: continue
+                val dest = File(root, n.relPath)
+                val rootPath = root.canonicalPath + File.separator
+                if (!dest.canonicalPath.startsWith(rootPath)) throw BadArchive("entry escapes its folder: ${e.name}")
+                if (n.isDir) {
+                    if (!dest.isDirectory && !dest.mkdirs() && !dest.isDirectory) throw IOException("mkdir $dest")
+                    continue
+                }
+                val parent = dest.parentFile!!
+                if (!parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) throw IOException("mkdir $parent")
+                if (isLink(dest)) throw BadArchive("refusing to write through a link: $dest")
+                var sinceCheck = 0L
+                FileOutputStream(dest).use { out ->
+                    while (true) {
+                        val c = zip.read(buf)
+                        if (c < 0) break
+                        out.write(buf, 0, c)
+                        total += c
+                        sinceCheck += c
+                        if (sinceCheck >= (1 shl 20)) {
+                            sinceCheck = 0
+                            onBytes(total)
+                            if (isCancelled()) throw InterruptedException("cancelled")
+                        }
+                    }
+                }
+                if (e.time > 0) dest.setLastModified(e.time)
+                files++
+                onBytes(total)
+            }
+            broken = false
+            return files
+        }
+
+        override fun close() = zip.close()
+    }
+
+    /**
      * Extracts the archive. [target] maps (cloneKey, part) to the folder that part goes to, or
      * null to skip it. Existing files with the same name are overwritten; nothing else in the
      * target is touched or removed. Returns the manifest and the files written per clone.
@@ -218,7 +347,7 @@ object BackupArchive {
         val first = zip.nextEntry ?: throw BadArchive("empty archive")
         if (first.name != MANIFEST) throw BadArchive("manifest is not the first entry")
         val manifest = BackupManifest.parse(String(zip.readBytesLimited(1 shl 20), Charsets.UTF_8))
-        val known = manifest.clones.mapTo(HashSet()) { it.key }
+        val known = manifest.archiveOrder().mapTo(HashSet()) { it.key }
         val written = HashMap<String, Long>()
         val buf = ByteArray(64 * 1024)
         var total = 0L
