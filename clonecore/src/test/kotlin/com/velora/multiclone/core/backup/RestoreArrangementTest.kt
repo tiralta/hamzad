@@ -103,4 +103,22 @@ class RestoreArrangementTest {
         val back = BackupManifest.parse(m.toJson())
         assertEquals(listOf(true, false, null), back.clones.map { it.favorite })
     }
+
+    /** 0.2.42: the copy's device identity flag and the hardware-key note travel in the manifest; old manifests read as before. */
+    @Test fun identityAndHardwareKeysTravelInTheManifest() {
+        val m = BackupManifest(
+            formatVersion = 2, appVersionName = "0.2.42", appVersionCode = 45, createdAt = 1_767_000_000_000,
+            device = BackupManifest.Device("samsung", "SM-A266B", 37, "i"), kind = BackupManifest.KIND_MANUAL,
+            clones = listOf(BackupManifest.Entry("com.hark.android", 0, "Hark", identity = true, hardwareKeys = false),
+                BackupManifest.Entry("com.facebook.aura", 7, "FB", identity = true, hardwareKeys = true),
+                BackupManifest.Entry("org.telegram.messenger", 1, "T")),
+        )
+        val back = BackupManifest.parse(m.toJson())
+        assertEquals(listOf(true, true, false), back.clones.map { it.identity })
+        assertEquals(listOf(false, true, null), back.clones.map { it.hardwareKeys })
+        val old = BackupManifest.parse(m.copy(clones = listOf(BackupManifest.Entry("com.hark.android", 0, "Hark"))).toJson()
+            .replace(",\"identity\":true", ""))
+        assertEquals(false, old.clones[0].identity)
+        assertEquals(null, old.clones[0].hardwareKeys)
+    }
 }

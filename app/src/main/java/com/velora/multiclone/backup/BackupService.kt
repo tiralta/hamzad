@@ -41,6 +41,7 @@ import top.niunaijun.blackbox.core.CloneLabels
 import top.niunaijun.blackbox.core.CloneStyles
 import top.niunaijun.blackbox.core.env.BEnvironment
 import top.niunaijun.blackbox.core.softks.FullRestore
+import top.niunaijun.blackbox.fake.device.CopyIdentity
 import top.niunaijun.blackbox.core.softks.SoftKeyStore
 import top.niunaijun.blackbox.fake.frameworks.BAccountManager
 import top.niunaijun.blackbox.utils.KeystoreNamespace
@@ -314,6 +315,9 @@ object BackupService {
         val styleColors = runCatching { CloneStyles.all() }.getOrDefault(emptyMap())
         val stylePins = runCatching { CloneStyles.pins() }.getOrDefault(emptyMap())
         val favorites = runCatching { com.velora.multiclone.FavoriteStore.all(context) }.getOrNull()
+        // 0.2.42: copies that still keep a key in the phone's hardware keystore (cannot be backed up)
+        val hardware = runCatching { copiesWithHardwareKeys(list).map { it.packageName to it.slot }.toSet() }
+            .onFailure { CrashLog.record("backup hardware keys check", it) }.getOrNull()
         val sources = list.map { c ->
             val (vn, vc) = versionOf(context, c.packageName)
             val keys = runCatching { FullRestore.exportPlain(c.slot, c.packageName) }
@@ -321,9 +325,13 @@ object BackupService {
             // «بازیابی کامل»: the copy's own AccountManager accounts (sign-in of apps that keep it there)
             val accounts = runCatching { engine { BAccountManager.get().exportAccounts(c.slot, c.packageName) } }
                 .onFailure { CrashLog.record("backup accounts ${c.packageName}@${c.slot}", it) }.getOrNull()
+            // 0.2.42: the ANDROID_ID the copy sees goes with it (apps tie sign-ins to it)
+            val identity = runCatching { CopyIdentity.export(c.slot, c.packageName) }
+                .onFailure { CrashLog.record("backup identity ${c.packageName}@${c.slot}", it) }.getOrNull()
             val blobs = LinkedHashMap<String, ByteArray>()
             if (keys != null) blobs[BackupArchive.KEYS_FILE] = keys
             if (accounts != null && accounts.isNotEmpty()) blobs[BackupArchive.ACCOUNTS_FILE] = accounts
+            if (identity != null) blobs[CopyIdentity.BLOB] = identity
             BackupArchive.Source(
                 BackupManifest.Entry(
                     c.packageName, c.slot, c.appLabel, c.customName, vn, vc,
@@ -336,6 +344,8 @@ object BackupService {
                     accountTypes = accountTypes(blobs[BackupArchive.ACCOUNTS_FILE]),
                     // 0.2.41 (owner): «مورد علاقه» comes back with the copy (it orders the grid too)
                     favorite = favorites?.let { c.packageName in it },
+                    identity = identity != null,
+                    hardwareKeys = hardware?.let { (c.packageName to c.slot) in it },
                 ),
                 parts(c.packageName, c.slot),
                 blobs,
@@ -543,6 +553,9 @@ object BackupService {
                     if (s != null && name == BackupArchive.KEYS_FILE) {
                         // before the copy's first start: its keys, re-encrypted for this install
                         FullRestore.importPlain(s.targetSlot, s.entry.packageName, bytes, "restore-$stamp")
+                    } else if (s != null && name == CopyIdentity.BLOB) {
+                        // 0.2.42: the copy keeps its ANDROID_ID (before its first start)
+                        restoreIdentity(s.targetSlot, s.entry.packageName, bytes, s.entry.key)
                     } else if (s != null && name == BackupArchive.ACCOUNTS_FILE) {
                         // its AccountManager accounts, into the slot it is restored to
                         val n = runCatching { engine { BAccountManager.get().importAccounts(s.targetSlot, s.entry.packageName, bytes) } }
@@ -656,6 +669,11 @@ object BackupService {
             FullRestore.importPlain(slot, entry.packageName, f.readBytes(), "restore-$jobId")
             f.delete()
         }
+        // 0.2.42: and its ANDROID_ID, before the first start (apps tie their sign-in to it)
+        File(keysDir, CopyIdentity.BLOB).takeIf { it.isFile }?.let { f ->
+            restoreIdentity(slot, entry.packageName, f.readBytes(), entry.key)
+            f.delete()
+        }
         if (entry.fullRestore) {
             runCatching { FullRestore.setOn(slot, entry.packageName, true) }
                 .onFailure { CrashLog.record("restore full-restore flag ${entry.key}", it) }
@@ -683,6 +701,15 @@ object BackupService {
         val found = real.values.sumOf { countFiles(it) }
         Log.i(TAG, "commit ${entry.key} -> slot $slot: files in backup=${entry.files} found=$found")
         return found
+    }
+
+    /** 0.2.42: writes the copy's own ANDROID_ID from its backup blob; a bad blob is noted, never fatal. */
+    private fun restoreIdentity(slot: Int, pkg: String, blob: ByteArray, key: String) {
+        val id = CopyIdentity.decode(blob)
+        if (id == null) { CrashLog.note("restore identity $key: unreadable"); return }
+        runCatching { CopyIdentity.write(slot, pkg, id) }
+            .onSuccess { Log.i(TAG, "restore identity $key -> slot $slot") }
+            .onFailure { CrashLog.record("restore identity $key", it) }
     }
 
     /** Regular files under [root] (links not followed), as the backup counts them. */

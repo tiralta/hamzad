@@ -60,6 +60,17 @@ data class BackupManifest(
         val accountTypes: List<String> = emptyList(),
         /** 0.2.41: its app was starred («مورد علاقه») in the backed-up Hamzad (null = not recorded: older backups). */
         val favorite: Boolean? = null,
+        /**
+         * 0.2.42: the copy's device identity (the ANDROID_ID it saw) is in the backup and comes back
+         * with it (false: older backups; the restored copy gets a new id).
+         */
+        val identity: Boolean = false,
+        /**
+         * 0.2.42: when backed up the copy still had a key in the phone's hardware keystore (made
+         * before «بازگردانی کامل» or one software cannot stand in for). Such a key cannot leave the
+         * phone/app, so that app signs in once after a restore. null = not recorded (older backups).
+         */
+        val hardwareKeys: Boolean? = null,
     ) {
         val key: String get() = BackupArchive.cloneKey(packageName, slot)
     }
@@ -96,6 +107,8 @@ data class BackupManifest(
                     it.pinSeq?.let { p -> put("pin", p) }
                     if (it.accountTypes.isNotEmpty()) put("accountTypes", it.accountTypes)
                     it.favorite?.let { f -> put("favorite", f) }
+                    if (it.identity) put("identity", true)
+                    it.hardwareKeys?.let { h -> put("hardwareKeys", h) }
                 }
             },
         ).apply {
@@ -157,6 +170,8 @@ data class BackupManifest(
                     pinSeq = c.long("pin"),
                     accountTypes = (c["accountTypes"] as? List<Any?>)?.mapNotNull { (it as? String)?.take(200) }?.take(32) ?: emptyList(),
                     favorite = c["favorite"] as? Boolean,
+                    identity = c["identity"] == true,
+                    hardwareKeys = c["hardwareKeys"] as? Boolean,
                 )
             }
             return BackupManifest(

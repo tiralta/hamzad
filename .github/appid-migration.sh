@@ -99,6 +99,7 @@ echo "======== P prepare (old app $OLD)"
 HOST=$OLD
 dw prepare; probe_wait
 TOK0=$(tok); A0=$(kv "$PROBE" acct)
+AID0=$(kv "$PROBE" aid); PB0=$(kv "$PROBE" bound)
 stop_all
 dw launch --ei slot 1; probe_wait
 TOK1=$(tok); A1=$(kv "$PROBE" acct)
@@ -158,8 +159,13 @@ OK=1
 [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  K: live=$(kv "$LINE" live)"; OK=0; }
 [ "$(kv "$LINE" hasPassword)" = true ] || { res "  K: password not remembered"; OK=0; }
 launch_check 0 "$TOK0"; [ $CHK = 1 ] || OK=0
+KA0=$(kv "$PROBE" aid); KB0=$(kv "$PROBE" bound)
 launch_check 1 "$TOK1"; [ $CHK = 1 ] || OK=0
 verdict K-new-app-restores-copies-with-logins $OK
+# 0.2.42 (info): a 0.2.36 backup carries no device identity, so a session tied to ANDROID_ID cannot survive it
+res "  M: slot 0 ANDROID_ID old app $AID0 -> new app $KA0; device-bound session before=$PB0 after=$KB0"
+info M-old-backup-keeps-android-id $([ -n "$AID0" ] && [ "$KA0" = "$AID0" ] && echo 1 || echo 0)
+info M-old-backup-keeps-keystore-session $(echo "$KB0" | grep -qE '^(ok|FAIL:aid_changed)$' && echo 1 || echo 0)
 
 # ---- O
 echo "======== O old app's copies untouched"

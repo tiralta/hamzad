@@ -516,6 +516,14 @@ object SafeRestoreRunner {
             if (i.state == RestoreJob.State.DONE) sb.append(" slot=").append(i.targetSlot).append(" files=").append(found[i.key] ?: "?").append("/").append(e?.files ?: "?")
             else sb.append(" files=").append(e?.files ?: "?")
             sb.append(" bytes=").append(e?.bytes ?: "?")
+            // 0.2.42: what of the copy's sign-in could come back: software keys, accounts, its
+            // ANDROID_ID, and whether a key stayed in the old phone/app's hardware keystore
+            if (e != null) {
+                sb.append(" softKeys=").append(e.softKeys).append(" fr=").append(if (e.fullRestore) 1 else 0)
+                    .append(" acct=").append(if (e.accounts) 1 else 0)
+                    .append(" id=").append(if (e.identity) "carried" else "new")
+                    .append(" hwKeys=").append(e.hardwareKeys?.let { if (it) "yes" else "no" } ?: "?")
+            }
             if (i.appMissing) sb.append(if (i.error == "no_slot") " noSlot" else " appMissing:" + phoneAppState(c, i.packageName))
             if (!i.selected) sb.append(" notChosen")
             if (i.key in retried) sb.append(" retried")

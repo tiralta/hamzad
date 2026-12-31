@@ -16,6 +16,9 @@
 #   K  right pw : restore -> both copies back in slots 0/1 with login token, account and
 #                 password; the password is remembered for the automatic backup          (gate)
 #   K2 0.2.41   : the grid order, folder, pin and «مورد علاقه» of the copies come back as in the backup (gate)
+#   K3 0.2.42   : after uninstall + restore each copy has the ANDROID_ID it had before the backup and
+#                 its device-bound session (Keystore AES token + ANDROID_ID check) still opens; the
+#                 copy restored into another slot (F) keeps its own id too                 (gate)
 #   F  again    : restoring slot 0 again lands in the free slot 2; slot 0 is untouched    (gate)
 #   A  auto     : the automatic backup (SafeBackupWorker) writes a new file with 3 copies using
 #                 the remembered key, without asking for the password                    (gate)
@@ -106,9 +109,12 @@ final() {
 echo "======== P prepare"
 dw prepare; probe_wait
 TOK0=$(tok); A0=$(kv "$PROBE" acct)
+AID0=$(kv "$PROBE" aid); PB0=$(kv "$PROBE" bound)
 stop_all
 dw launch --ei slot 1; probe_wait
 TOK1=$(tok); A1=$(kv "$PROBE" acct)
+AID1=$(kv "$PROBE" aid); PB1=$(kv "$PROBE" bound)
+res "  P: aid slot0=$AID0 bound=$PB0  slot1=$AID1 bound=$PB1"
 OK=1
 [ -n "$TOK0" ] && [ -n "$TOK1" ] && [ "$TOK0" != "$TOK1" ] || { res "  login tokens: '$TOK0' / '$TOK1'"; OK=0; }
 [ "${A0%%:*}" = 1 ] && [ "${A1%%:*}" = 1 ] || { res "  account not created in both copies (acct=$A0 / $A1)"; OK=0; }
@@ -204,7 +210,10 @@ OK=1
 [ "$(kv "$LINE" hasPassword)" = true ] || { res "  K: password not remembered for the automatic backup"; OK=0; }
 launch_check 0 "$TOK0"; [ $CHK = 1 ] || OK=0
 R0=$(kv "$PROBE" runs)
+KA0=$(kv "$PROBE" aid); KB0=$(kv "$PROBE" bound)
 launch_check 1 "$TOK1"; [ $CHK = 1 ] || OK=0
+KA1=$(kv "$PROBE" aid); KB1=$(kv "$PROBE" bound)
+res "  K: aid slot0 $AID0 -> $KA0 bound=$KB0  slot1 $AID1 -> $KA1 bound=$KB1"
 verdict K-restore-both-copies $OK
 sb lookstate
 LOOK1=$(echo "$LINE" | sed 's/^.*step=lookstate //')
@@ -221,11 +230,22 @@ OK=1
 [ "$(kv "$LINE" slots)" = "$PKG@0>2" ] || { res "  F: target slots=$(kv "$LINE" slots), expected $PKG@0>2"; OK=0; }
 [ "$(kv "$LINE" live)" = "[0,1,2]" ] || { res "  F: live=$(kv "$LINE" live)"; OK=0; }
 launch_check 2 "$TOK0"; [ $CHK = 1 ] || OK=0
+FA2=$(kv "$PROBE" aid); FB2=$(kv "$PROBE" bound)
+res "  F: slot 2 (restored copy of slot 0) aid=$FA2 bound=$FB2 (slot 0 had $AID0)"
 launch_check 0 "$TOK0"; [ $CHK = 1 ] || OK=0
 # slot 0 kept its own data: its run counter went on (a restored copy would show the backup's count)
 R0b=$(kv "$PROBE" runs)
 [ -n "$R0" ] && [ -n "$R0b" ] && [ "$R0b" -gt "$R0" ] 2>/dev/null || { res "  F: slot 0 runs $R0 -> $R0b (overwritten?)"; OK=0; }
 verdict F-restore-again-free-slot $OK
+
+# ---- K3 (0.2.42, owner: after a restore the apps ask to sign in again)
+OK=1
+echo "$AID0" | grep -qE '^[0-9a-f]{16}$' && echo "$AID1" | grep -qE '^[0-9a-f]{16}$' || { res "  K3: ANDROID_ID before backup not readable: '$AID0' / '$AID1'"; OK=0; }
+[ "$PB0" = ok ] && [ "$PB1" = ok ] || { res "  K3: device-bound session not made before backup: $PB0 / $PB1"; OK=0; }
+[ "$KA0" = "$AID0" ] && [ "$KA1" = "$AID1" ] || { res "  K3: ANDROID_ID changed by the restore: $AID0 -> $KA0, $AID1 -> $KA1"; OK=0; }
+[ "$KB0" = ok ] && [ "$KB1" = ok ] || { res "  K3: session after restore: slot0 $KB0 slot1 $KB1"; OK=0; }
+[ "$FA2" = "$AID0" ] && [ "$FB2" = ok ] || { res "  K3: copy restored into slot 2: aid $FA2 (want $AID0) bound=$FB2"; OK=0; }
+verdict K3-restore-keeps-device-identity-and-session $OK
 
 # ---- A
 echo "======== A automatic backup with the remembered key"

@@ -139,7 +139,34 @@ public final class DeviceSpoofManager {
         } catch (Throwable e) {
             userId = 0;
         }
+        // 0.2.42: a restored copy keeps the ANDROID_ID it had before the backup (CopyIdentity)
+        String own = copyOwnAndroidId(userId);
+        if (own != null) return own;
         return getProfile(userId).androidId;
+    }
+
+    private static volatile String sOwnKey;
+    private static volatile String sOwnValue;
+    private static volatile long sOwnCheckedAt;
+
+    /** The running copy's own id (restored with it), cached; null outside a copy or when it has none. */
+    private static String copyOwnAndroidId(int userId) {
+        String pkg;
+        try {
+            if (BActivityThread.getAppConfig() == null) return null;
+            pkg = BActivityThread.getAppPackageName();
+        } catch (Throwable e) {
+            return null;
+        }
+        if (pkg == null) return null;
+        String key = userId + ":" + pkg;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (key.equals(sOwnKey) && (sOwnValue != null || now - sOwnCheckedAt < 10_000L)) return sOwnValue;
+        String v = CopyIdentity.read(userId, pkg);
+        sOwnValue = v;
+        sOwnCheckedAt = now;
+        sOwnKey = key;
+        return v;
     }
 
     public static boolean isValidAndroidId(String value) {
