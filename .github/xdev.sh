@@ -194,7 +194,9 @@ OK=1
 sbx restore --es password "$(echo "$KEY" | tr 'A-Z' 'a-z' | sed 's/.$/2/')"
 [ "$(kv "$LINE" wrong)" = true ] || { res "  B2: a wrong key was not refused"; OK=0; }
 MANGLED=" $(echo "$KEY" | tr 'A-Z' 'a-z' | sed 's/-/ - /g') "
-sbx restore --es password "$MANGLED"
+# adb shell joins the arguments into one device-shell line: quote the pasted key so its spaces stay inside
+# the extra (unquoted, am got "-" as an option and never started the activity: run 53028959041 phone B)
+sbx restore --es password "'$MANGLED'"
 KLINE=$LINE
 [ "$(kv "$LINE" restored)" = 2 ] || { res "  B2: restored=$(kv "$LINE" restored) failed=$(kv "$LINE" failed) error=$(kv "$LINE" error)"; OK=0; }
 echo "$(kv "$KLINE" google)" | grep -q "0>0_ok" || { res "  B2: Google services of slot 0 not restored: $(kv "$KLINE" google)"; OK=0; }
