@@ -10,6 +10,7 @@ import com.velora.multiclone.CrashLog
 import com.velora.multiclone.core.backup.BackupArchive
 import com.velora.multiclone.core.backup.BackupCrypto
 import com.velora.multiclone.core.backup.BackupManifest
+import com.velora.multiclone.core.backup.BackupPlanner
 import com.velora.multiclone.core.backup.DriveRestore
 import com.velora.multiclone.core.backup.Keyring
 import com.velora.multiclone.core.backup.PasswordKey
@@ -376,6 +377,8 @@ object SafeRestoreRunner {
         runCatching { wake.acquire(6 * 60 * 60 * 1000L) }
         var reader: BackupArchive.Reader? = null
         var download: Thread? = null
+        val retried = HashSet<String>()
+        val filesFound = HashMap<String, Long>()
         try {
             val j = job ?: return
             // after a restart: copies cut off mid-extraction start again from nothing
@@ -450,19 +453,34 @@ object SafeRestoreRunner {
                         if (!go) { BackupService.dropStaging(j.id, item.key); changed(c, force = true); continue }
                     }
                     try {
-                        SafeBackupService.exclusive { BackupService.commitStaged(c, m, entry, item.targetSlot, j.id) }
+                        val found = SafeBackupService.exclusive { BackupService.commitStaged(c, m, entry, item.targetSlot, j.id) }
                         synchronized(lock) { j.markDone(item); save(c) }
-                        Log.i(TAG, "restored ${item.key} -> slot ${item.targetSlot}")
+                        filesFound[item.key] = found
+                        Log.i(TAG, "restored ${item.key} -> slot ${item.targetSlot} files=$found of ${entry.files}")
+                        // 0.2.41: layout, pins and favorites of every copy restored so far, in the backup's order
+                        val done = synchronized(lock) { j.doneInArchiveOrder() }
+                        val steps = done.mapNotNull { d -> m.clones.firstOrNull { it.key == d.key }?.let { BackupPlanner.Step(it, d.targetSlot, replace = false) } }
+                        runCatching { BackupService.restorePresentation(c, m, steps) }.onFailure { CrashLog.record("safe restore layout", it) }
                     } catch (t: Throwable) {
                         CrashLog.record("safe restore commit ${item.key}", t)
                         synchronized(lock) { j.markFailed(item, t.message ?: t.javaClass.simpleName); save(c) }
                     }
                     changed(c, force = true)
+                    // 0.2.41: once the queue is empty, copies that failed for a passing reason get one more try
+                    if (synchronized(lock) { j.committing() == null && j.next() == null }) {
+                        val again = synchronized(lock) {
+                            j.items.filter { it.state == RestoreJob.State.FAILED && it.key !in retried && RestoreJob.retryable(it.error) }
+                                .onEach { retried += it.key; Log.i(TAG, "retry ${it.key} after: ${it.error}"); j.requeue(it) }
+                                .also { if (it.isNotEmpty()) save(c) }
+                        }
+                        if (again.isNotEmpty()) { runCatching { reader?.close() }; reader = null; Thread.sleep(3000) }
+                    }
                 }
             }
             driveStop.set(true)
             synchronized(lock) { j.finish(System.currentTimeMillis()); save(c) }
             Log.i(TAG, "finished done=${j.doneCopies} failed=${j.count(RestoreJob.State.FAILED)} cancelled=${j.count(RestoreJob.State.CANCELLED)}")
+            runCatching { reportResult(c, j, manifest, filesFound, retried) }.onFailure { CrashLog.record("safe restore result report", it) }
             // the job's file and key are not needed any more; the result stays until dismissed
             runCatching { download?.join(10_000) }
             backupFile(c).delete()
@@ -479,6 +497,45 @@ object SafeRestoreRunner {
             SafeJobService.finished(c)
         }
     }
+
+    /**
+     * 0.2.41 (owner: copies missing / without their data after a restore, and no way to see why on
+     * our side): one automatic report per finished restore with every copy's outcome (restored, its
+     * files found against the backup's, failed and why, skipped for a missing app, not chosen).
+     * Package names and counts only; no file names, no account names.
+     */
+    private fun reportResult(c: Context, j: RestoreJob, m: BackupManifest?, found: Map<String, Long>, retried: Set<String>) {
+        val sb = StringBuilder()
+        val notDone = j.items.count { it.state != RestoreJob.State.DONE }
+        val lowData = j.items.count { i -> i.state == RestoreJob.State.DONE && (m?.clones?.firstOrNull { e -> e.key == i.key }?.files ?: 0L) > 0L && found[i.key] == 0L }
+        sb.append("restore finished: done=${j.doneCopies}/${j.items.size} notRestored=$notDone emptyAfterCommit=$lowData")
+        sb.append("\nsource=${if (j.fromDrive) "drive:" + j.keyKind else "file"} backupApp=${m?.appVersionName}(${m?.appVersionCode}) backupKind=${m?.kind} format=${m?.formatVersion} layout=${m?.homeLayout != null}")
+        for (i in j.items.sortedBy { it.archiveIndex }) {
+            val e = m?.clones?.firstOrNull { it.key == i.key }
+            sb.append("\n").append(i.key).append(" -> ").append(i.state.name)
+            if (i.state == RestoreJob.State.DONE) sb.append(" slot=").append(i.targetSlot).append(" files=").append(found[i.key] ?: "?").append("/").append(e?.files ?: "?")
+            else sb.append(" files=").append(e?.files ?: "?")
+            sb.append(" bytes=").append(e?.bytes ?: "?")
+            if (i.appMissing) sb.append(if (i.error == "no_slot") " noSlot" else " appMissing:" + phoneAppState(c, i.packageName))
+            if (!i.selected) sb.append(" notChosen")
+            if (i.key in retried) sb.append(" retried")
+            i.error?.let { sb.append(" error=").append(it.take(160)) }
+        }
+        com.velora.multiclone.NonFatal.report(c, com.velora.multiclone.core.ProblemReports.Event.SAFE_RESTORE_RESULT, sb.toString())
+    }
+
+    /** For the result report: why a copy's app counts as missing (not installed, archived, disabled). */
+    private fun phoneAppState(c: Context, pkg: String): String = runCatching {
+        val pm = c.packageManager
+        val ai = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+        when {
+            ai != null -> if (ai.enabled) "installed" else "disabled"
+            android.os.Build.VERSION.SDK_INT >= 35 && runCatching {
+                pm.getApplicationInfo(pkg, android.content.pm.PackageManager.ApplicationInfoFlags.of(1L shl 32))
+            }.isSuccess -> "archived"
+            else -> "not-installed"
+        }
+    }.getOrDefault("?")
 
     // ---- «پشتیبان‌گیری الان» ----
 

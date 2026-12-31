@@ -286,6 +286,8 @@ object ProblemReports {
         const val DELETE_FAILED = "copy-delete-failed"
         /** 0.2.34: Hamzad's uid (= every copy) could not reach Google after a copy launch (NetCheck). */
         const val NETWORK_FAILED = "copy-network-failed"
+        /** 0.2.41: a «بازیابی از پشتیبان» job finished: every copy's outcome (restored / files found / failed / skipped). */
+        const val SAFE_RESTORE_RESULT = "safe-restore-result"
     }
 
     /** The pending report of a non-fatal event ([detail]: first line = what happened, rest = context). */

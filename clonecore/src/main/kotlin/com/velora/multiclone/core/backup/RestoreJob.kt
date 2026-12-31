@@ -152,6 +152,21 @@ class RestoreJob(
         i.state = State.FAILED; i.error = error; i.doneBytes = 0
     }
 
+    /**
+     * 0.2.41 (owner: some copies did not come back at all): a copy that failed for a reason that may
+     * pass (the engine busy or restarting, an install or file error) goes back to the end of the
+     * queue. The runner does this once per copy; reasons that cannot pass ([retryable]) are final.
+     */
+    fun requeue(i: Item): Boolean {
+        if (phase != Phase.RUNNING || i.state != State.FAILED || !retryable(i.error)) return false
+        i.state = State.QUEUED; i.error = null; i.doneBytes = 0
+        order.remove(i.key); order += i.key
+        return true
+    }
+
+    /** The copies restored so far, in the backup's order (for the layout, pins and favorites). */
+    fun doneInArchiveOrder(): List<Item> = items.filter { it.state == State.DONE }.sortedBy { it.archiveIndex }
+
     fun progress(i: Item, bytes: Long) { if (i.state == State.RUNNING) i.doneBytes = bytes.coerceIn(0, i.bytes.coerceAtLeast(bytes)) }
 
     val isFinished: Boolean get() = phase == Phase.RUNNING && items.none { it.state.active } || phase == Phase.FINISHED
@@ -225,6 +240,10 @@ class RestoreJob(
     ))
 
     companion object {
+        /** Failure reasons that a second try cannot change (no key, file unreadable, Drive gone, no slot). */
+        private val FINAL_ERRORS = setOf("key", "open", "missing", "drive", "drive_consent", "no_slot")
+        fun retryable(error: String?): Boolean = error != null && error !in FINAL_ERRORS
+
         const val KEY_PASSWORD = "password"
         const val KEY_RING = "ring"
 

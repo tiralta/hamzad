@@ -345,6 +345,24 @@ object HomeLayouts {
         return normalize(HomeLayout(top, folders))
     }
 
+    /**
+     * 0.2.41 (owner: the copies must come back in the old layout): [restore] for a restore that
+     * places its copies again each time one more is done ([map] = every copy of this restore so far).
+     * The places they had (also the folders an earlier step made for them and that are now empty)
+     * are taken away first, so the result is the backup's arrangement whatever order the copies
+     * were committed in. The phone's own copies and non-empty folders never move.
+     */
+    fun restoreAgain(current: HomeLayout, backup: HomeLayout?, map: Map<String, String>): HomeLayout {
+        if (backup == null || map.isEmpty()) return restore(current, backup, map)
+        var l = normalize(current)
+        for (k in map.values) l = remove(l, k)
+        val b = normalize(backup)
+        val names = b.folders.filter { f -> f.members.any { it in map } }.mapTo(HashSet()) { it.name }
+        val drop = l.folders.filter { it.members.isEmpty() && it.name in names }.mapTo(HashSet()) { it.id }
+        if (drop.isNotEmpty()) l = HomeLayout(l.top.filter { e -> folderIdOf(e)?.let { it !in drop } ?: true }, l.folders.filter { it.id !in drop })
+        return restore(l, backup, map)
+    }
+
     // ---- storage: {"v":1,"top":[...],"folders":[{"id":..,"name":..,"members":[..]}]} ----
 
     fun toMap(layout: HomeLayout): Map<String, Any?> = linkedMapOf(

@@ -58,6 +58,8 @@ data class BackupManifest(
         val pinSeq: Long? = null,
         /** 0.2.22: the account types of its AccountManager accounts in the backup (informational). */
         val accountTypes: List<String> = emptyList(),
+        /** 0.2.41: its app was starred («مورد علاقه») in the backed-up Hamzad (null = not recorded: older backups). */
+        val favorite: Boolean? = null,
     ) {
         val key: String get() = BackupArchive.cloneKey(packageName, slot)
     }
@@ -93,6 +95,7 @@ data class BackupManifest(
                     it.color?.let { c -> put("color", c) }
                     it.pinSeq?.let { p -> put("pin", p) }
                     if (it.accountTypes.isNotEmpty()) put("accountTypes", it.accountTypes)
+                    it.favorite?.let { f -> put("favorite", f) }
                 }
             },
         ).apply {
@@ -153,6 +156,7 @@ data class BackupManifest(
                     color = c.int("color"),
                     pinSeq = c.long("pin"),
                     accountTypes = (c["accountTypes"] as? List<Any?>)?.mapNotNull { (it as? String)?.take(200) }?.take(32) ?: emptyList(),
+                    favorite = c["favorite"] as? Boolean,
                 )
             }
             return BackupManifest(

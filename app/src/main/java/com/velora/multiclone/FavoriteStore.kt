@@ -29,6 +29,15 @@ object FavoriteStore {
         pkg in next
     }
 
+    /** 0.2.41: a restore stars the apps that were starred in the backup (never unstars one). */
+    fun addAll(context: Context, pkgs: Set<String>) = synchronized(this) {
+        val now = all(context)
+        if (now.containsAll(pkgs)) return@synchronized
+        val next = now + pkgs
+        prefs(context).edit().putString(KEY, Favorites.encode(next)).apply()
+        cache = next
+    }
+
     /** «فقط مورد علاقه» on «کلون‌های من». */
     fun onlyFavorites(context: Context): Boolean = prefs(context).getBoolean(KEY_ONLY, false)
 

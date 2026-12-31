@@ -15,6 +15,7 @@
 #   W  wrong pw : restore with a wrong password -> nothing restored, no password kept     (gate)
 #   K  right pw : restore -> both copies back in slots 0/1 with login token, account and
 #                 password; the password is remembered for the automatic backup          (gate)
+#   K2 0.2.41   : the grid order, folder, pin and «مورد علاقه» of the copies come back as in the backup (gate)
 #   F  again    : restoring slot 0 again lands in the free slot 2; slot 0 is untouched    (gate)
 #   A  auto     : the automatic backup (SafeBackupWorker) writes a new file with 3 copies using
 #                 the remembered key, without asking for the password                    (gate)
@@ -122,6 +123,12 @@ sb setup --es password "$PW" --es hint 'tala'
 OK=1
 [ "$(kv "$LINE" hasPassword)" = true ] || OK=0
 [ "$(kv "$LINE" ready)" = true ] || { res "  S: not ready after setup (dir not usable?)"; OK=0; }
+# 0.2.41 (owner): the copies' arrangement must come back as it was: slot 1 first and pinned, slot 0 in a
+# folder «HZ», the app starred. The restore commits slot 0 before slot 1, so placing each copy as it is
+# committed (0.2.38-0.2.40) gives a different grid.
+sb look --es order "1,0" --es pin 1 --es folder 0
+LOOK0=$(echo "$LINE" | sed 's/^.*step=look //')
+echo "$LOOK0" | grep -q "^top=\[$PKG@1,folder:HZ\] folders=\[HZ=$PKG@0\] pins=\[$PKG@1\] favorite=true" || { res "  S: test arrangement not set: $LOOK0"; OK=0; }
 sb backup
 [ "$(kv "$LINE" copies)" = 2 ] || { res "  S: copies=$(kv "$LINE" copies) error=$(kv "$LINE" error)"; OK=0; }
 [ "$(kv "$LINE" accounts)" = 2 ] || { res "  S: accounts in the backup: $(kv "$LINE" accounts)"; OK=0; }
@@ -199,6 +206,11 @@ launch_check 0 "$TOK0"; [ $CHK = 1 ] || OK=0
 R0=$(kv "$PROBE" runs)
 launch_check 1 "$TOK1"; [ $CHK = 1 ] || OK=0
 verdict K-restore-both-copies $OK
+sb lookstate
+LOOK1=$(echo "$LINE" | sed 's/^.*step=lookstate //')
+OK=1
+[ -n "$LOOK0" ] && [ "$LOOK1" = "$LOOK0" ] || { res "  K2: arrangement before backup: $LOOK0"; res "  K2: after restore:          $LOOK1"; OK=0; }
+verdict K2-restore-keeps-arrangement $OK
 
 # ---- F
 echo "======== F restore slot 0 again (slot 0 is live) -> free slot"

@@ -313,6 +313,7 @@ object BackupService {
         // 0.2.11: each copy's look (PR #9: color, «سنجاق») goes into its entry; the name already did
         val styleColors = runCatching { CloneStyles.all() }.getOrDefault(emptyMap())
         val stylePins = runCatching { CloneStyles.pins() }.getOrDefault(emptyMap())
+        val favorites = runCatching { com.velora.multiclone.FavoriteStore.all(context) }.getOrNull()
         val sources = list.map { c ->
             val (vn, vc) = versionOf(context, c.packageName)
             val keys = runCatching { FullRestore.exportPlain(c.slot, c.packageName) }
@@ -333,6 +334,8 @@ object BackupService {
                     pinSeq = stylePins[CloneStyles.key(c.packageName, c.slot)],
                     // 0.2.22: the account types in the backup (manifest, informational)
                     accountTypes = accountTypes(blobs[BackupArchive.ACCOUNTS_FILE]),
+                    // 0.2.41 (owner): «مورد علاقه» comes back with the copy (it orders the grid too)
+                    favorite = favorites?.let { c.packageName in it },
                 ),
                 parts(c.packageName, c.slot),
                 blobs,
@@ -558,10 +561,11 @@ object BackupService {
             }
             CloneLabels.set(s.entry.packageName, s.targetSlot, s.entry.customName)
             runCatching { engine { Engine.syncGoogleServices(context.applicationContext, s.targetSlot) } }
+            // 0.2.41: a process the install woke up before the files arrived must not keep its empty state
+            runCatching { engine { BlackBoxCore.get().stopPackage(s.entry.packageName, s.targetSlot) } }
             restored += s.entry.customName ?: s.entry.appLabel
         }
-        restoreLook(ready.values.toList())
-        restoreHomeLayout(context, opened.manifest, ready.values.toList())
+        restorePresentation(context, opened.manifest, ready.values.toList())
         return RestoreResult(restored, failed, missingApps)
     }
 
@@ -619,20 +623,26 @@ object BackupService {
     }
 
     /**
-     * Puts a fully staged copy into [slot]: installs it there (unless that slot already has it: the
-     * end of an interrupted commit), moves its files in, imports its keys and accounts, its name,
-     * look and home place. Repeatable after a restart (blobs are deleted once imported).
+     * Puts a fully staged copy into [slot]. Repeatable after a restart (blobs are deleted once
+     * imported, moving the staged files is repeatable, install is skipped when the slot has it).
+     *
+     * 0.2.41 (owner, phone: "the apps came back but not their data"): the files are moved into the
+     * copy's folders BEFORE the copy is installed, and the copy is stopped again at the end. Before,
+     * the copy was installed first: from that moment the engine registers its receivers, so a
+     * broadcast (or Google services in the slot) could start the app on EMPTY folders while its
+     * files were still being moved in; that process kept running with its fresh state (open
+     * databases, in-memory settings it writes back) and overwrote the restored sign-in. Now the
+     * first process of a restored copy can only ever see the restored files.
+     * Returns the files found in the copy's folders afterwards (checked against the backup).
      */
-    fun commitStaged(context: Context, manifest: BackupManifest, entry: BackupManifest.Entry, slot: Int, jobId: String) {
+    fun commitStaged(context: Context, manifest: BackupManifest, entry: BackupManifest.Entry, slot: Int, jobId: String): Long {
         val staged = stagingParts(jobId, entry.key)
-        engine {
+        val wasInstalled = engine {
             runCatching { BlackBoxCore.get().createUser(slot) }
-            if (!BlackBoxCore.get().isInstalled(entry.packageName, slot)) {
-                val r = BlackBoxCore.get().installPackageAsUser(entry.packageName, slot)
-                if (r == null || !r.success) throw IOException(r?.msg ?: "install failed")
-                CloneLabels.clear(entry.packageName, slot)
-            }
-            runCatching { BlackBoxCore.get().stopPackage(entry.packageName, slot) }
+            val has = BlackBoxCore.get().isInstalled(entry.packageName, slot)
+            // the end of an interrupted commit: nothing may run while the rest of the files move in
+            if (has) runCatching { BlackBoxCore.get().stopPackage(entry.packageName, slot) }
+            has
         }
         val real = parts(entry.packageName, slot)
         for ((part, dir) in staged) {
@@ -641,9 +651,21 @@ object BackupService {
             mergeMove(dir, to)
         }
         val keysDir = staged[BackupArchive.PART_KEYS]!!
+        // software keys before the first start too (the copy's keystore reads them at start)
         File(keysDir, BackupArchive.KEYS_FILE).takeIf { it.isFile }?.let { f ->
             FullRestore.importPlain(slot, entry.packageName, f.readBytes(), "restore-$jobId")
             f.delete()
+        }
+        if (entry.fullRestore) {
+            runCatching { FullRestore.setOn(slot, entry.packageName, true) }
+                .onFailure { CrashLog.record("restore full-restore flag ${entry.key}", it) }
+        }
+        engine {
+            if (!wasInstalled && !BlackBoxCore.get().isInstalled(entry.packageName, slot)) {
+                val r = BlackBoxCore.get().installPackageAsUser(entry.packageName, slot)
+                if (r == null || !r.success) throw IOException(r?.msg ?: "install failed")
+                CloneLabels.clear(entry.packageName, slot)
+            }
         }
         File(keysDir, BackupArchive.ACCOUNTS_FILE).takeIf { it.isFile }?.let { f ->
             val n = runCatching { engine { BAccountManager.get().importAccounts(slot, entry.packageName, f.readBytes()) } }
@@ -652,16 +674,43 @@ object BackupService {
             Log.i(TAG, "restore accounts ${entry.key} -> slot $slot: $n")
             f.delete()
         }
-        if (entry.fullRestore) {
-            runCatching { FullRestore.setOn(slot, entry.packageName, true) }
-                .onFailure { CrashLog.record("restore full-restore flag ${entry.key}", it) }
-        }
         CloneLabels.set(entry.packageName, slot, entry.customName)
         runCatching { engine { Engine.syncGoogleServices(context.applicationContext, slot) } }
-        val step = BackupPlanner.Step(entry, slot, replace = false)
-        restoreLook(listOf(step))
-        restoreHomeLayout(context, manifest, listOf(step))
+        // anything the install woke up was started on the restored files; still, the user's first
+        // start is a clean one
+        runCatching { engine { BlackBoxCore.get().stopPackage(entry.packageName, slot) } }
         dropStaging(jobId, entry.key)
+        val found = real.values.sumOf { countFiles(it) }
+        Log.i(TAG, "commit ${entry.key} -> slot $slot: files in backup=${entry.files} found=$found")
+        return found
+    }
+
+    /** Regular files under [root] (links not followed), as the backup counts them. */
+    fun countFiles(root: File): Long {
+        if (!root.isDirectory || java.nio.file.Files.isSymbolicLink(root.toPath())) return 0
+        var n = 0L
+        for (k in root.listFiles() ?: emptyArray()) {
+            if (java.nio.file.Files.isSymbolicLink(k.toPath())) continue
+            if (k.isDirectory) { if (k.name !in setOf("cache", "code_cache", "lib", "no_backup")) n += countFiles(k) }
+            else if (k.isFile) n++
+        }
+        return n
+    }
+
+    /**
+     * 0.2.41 (owner: the copies must come back in the old Hamzad's layout): the look (color, pin),
+     * favorites and home place of EVERY copy this job restored so far, applied together. Before,
+     * each copy was placed when it was committed, so the grid and the pins followed the restore's
+     * order instead of the backup's. [steps] in any order; the backup's order decides.
+     */
+    fun restorePresentation(context: Context, manifest: BackupManifest, steps: List<BackupPlanner.Step>) {
+        if (steps.isEmpty()) return
+        restoreLook(steps)
+        runCatching {
+            val stars = steps.filter { it.entry.favorite == true }.map { it.entry.packageName }.toSet()
+            if (stars.isNotEmpty()) com.velora.multiclone.FavoriteStore.addAll(context, stars)
+        }.onFailure { CrashLog.record("restore favorites", it) }
+        restoreHomeLayout(context, manifest, steps)
     }
 
     /** Slots of [pkg] that hold a copy now (live list + copies on disk the engine did not load). */
@@ -680,7 +729,7 @@ object BackupService {
         if (steps.isEmpty()) return
         runCatching {
             val map = steps.associate { it.entry.key to CloneStyles.key(it.entry.packageName, it.targetSlot) }
-            val after = HomeLayoutStore.update(context) { HomeLayouts.restore(it, manifest.homeLayout, map) }
+            val after = HomeLayoutStore.update(context) { HomeLayouts.restoreAgain(it, manifest.homeLayout, map) }
             Log.i(TAG, "restore home layout: inBackup=${manifest.homeLayout != null} folders=${after.folders.size}")
         }.onFailure { CrashLog.record("restore home layout", it) }
     }

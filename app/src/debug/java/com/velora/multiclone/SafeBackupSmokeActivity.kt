@@ -1,5 +1,6 @@
 package com.velora.multiclone
 
+import top.niunaijun.blackbox.core.CloneStyles
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
@@ -146,6 +147,28 @@ class SafeBackupSmokeActivity : Activity() {
                     }
                     "openrestore" -> { startActivity(android.content.Intent(app, com.velora.multiclone.backup.SafeRestoreActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "opened=true" }
                     "jobdismiss" -> { SafeRestoreRunner.dismiss(app); "phase=${SafeRestoreRunner.job(app)?.phase ?: "NONE"}" }
+                    // 0.2.41 (owner: restored copies in the old layout): a test arrangement of <pkg>'s copies:
+                    // grid order --es order "1,0" (slots), copy --es pin <slot> pinned, the app starred,
+                    // copy --es folder <slot> in a folder named «HZ». "lookstate" prints it back.
+                    "look" -> {
+                        val order = intent.getStringExtra("order")!!.split(',').map { "$pkg@${it.trim()}" }
+                        val folderSlot = intent.getStringExtra("folder")?.toIntOrNull()
+                        val pinSlot = intent.getStringExtra("pin")?.toIntOrNull()
+                        com.velora.multiclone.HomeLayoutStore.update(app) {
+                            val folderKey = folderSlot?.let { "$pkg@$it" }
+                            val top = order.filter { it != folderKey }.toMutableList()
+                            val folders = ArrayList<com.velora.multiclone.core.HomeFolder>()
+                            if (folderKey != null) { folders += com.velora.multiclone.core.HomeFolder("f1", "HZ", listOf(folderKey)); top += com.velora.multiclone.core.HomeLayouts.folderRef("f1") }
+                            com.velora.multiclone.core.HomeLayout(top, folders)
+                        }
+                        CloneStyles.pins().keys.filter { it.startsWith("$pkg@") }.forEach { k ->
+                            CloneStyles.setPin(pkg, k.substringAfter('@').toInt(), null)
+                        }
+                        pinSlot?.let { CloneStyles.setPin(pkg, it, 1L) }
+                        if (!FavoriteStore.isFavorite(pkg, app)) FavoriteStore.toggle(app, pkg)
+                        lookState(pkg)
+                    }
+                    "lookstate" -> lookState(pkg)
                     "auto" -> {
                         val before = SafePrefs.lastBackupAt(app)
                         val req = androidx.work.OneTimeWorkRequestBuilder<SafeBackupWorker>().build()
@@ -166,6 +189,14 @@ class SafeBackupSmokeActivity : Activity() {
             Log.i(TAG, "SAFESMOKE step=$step $line")
             runOnUiThread { finish() }
         }, "hamzad-safe-smoke").start()
+    }
+
+    private fun lookState(pkg: String): String {
+        val l = com.velora.multiclone.core.HomeLayouts.normalize(com.velora.multiclone.HomeLayoutStore.get(applicationContext))
+        val top = l.top.joinToString(",") { e -> com.velora.multiclone.core.HomeLayouts.folderIdOf(e)?.let { id -> "folder:" + (l.folder(id)?.name ?: "?") } ?: e }
+        val folders = l.folders.joinToString(";") { it.name + "=" + it.members.joinToString("+") }
+        val pins = CloneStyles.pins().filterKeys { it.startsWith("$pkg@") }.entries.sortedBy { it.value }.joinToString(",") { it.key }
+        return "top=[$top] folders=[$folders] pins=[$pins] favorite=${FavoriteStore.isFavorite(pkg, applicationContext)}"
     }
 
     private fun live(pkg: String) = runCatching {
