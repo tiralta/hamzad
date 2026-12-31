@@ -205,7 +205,7 @@ jobs:
         env:
           MODE: B
         with:
-          api-level: 37.0
+          api-level: '37.0'
           arch: x86_64
           target: google_apis
           profile: pixel_6
