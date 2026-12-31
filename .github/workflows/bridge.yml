@@ -109,8 +109,9 @@ jobs:
           $AAPT dump badging apks/host-bridge.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='42'"
           $AAPT dump badging apks/host-new.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='47'"
           $AAPT dump badging apks/host-new45.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='48'"
-          # the bridge changes nothing but the backup: same manifest (components, permissions, providers)
-          for a in host host-bridge; do $AAPT dump xmltree --file AndroidManifest.xml apks/$a.apk | grep -vE 'versionCode|versionName|platformBuildVersion|compileSdkVersion' > $a-manifest.txt; done
+          # the bridge changes nothing but the backup: same manifest (components, permissions, providers);
+          # 0.2.36d: app resource ids (labels) shift with new strings, so they are compared as @app-resource
+          for a in host host-bridge; do $AAPT dump xmltree --file AndroidManifest.xml apks/$a.apk | grep -vE 'versionCode|versionName|platformBuildVersion|compileSdkVersion' | sed -E 's/=@0x7f[0-9a-f]{6}/=@app-resource/' > $a-manifest.txt; done
           diff host-manifest.txt host-bridge-manifest.txt && echo "manifest: identical to 0.2.36 (version aside)"
       - uses: actions/upload-artifact@v4
         with:
