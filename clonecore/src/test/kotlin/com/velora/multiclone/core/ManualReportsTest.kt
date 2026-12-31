@@ -58,6 +58,7 @@ class ManualReportsTest {
 
     @Test fun sanitizeTable() {
         val log = listOf(
+            "12-23 23:04:00.000  200  201 W Telegram: old secret line",
             "12-23 23:14:48.100  100  101 W MultiCloneEngine: account ali.rezaei@gmail.com failed",
             "12-23 23:14:48.200  200  201 W Telegram: secret chat text",
             "12-23 23:14:48.300  100  101 I MultiCloneLink: url https://example.com/u/123?token=abc",
@@ -68,9 +69,10 @@ class ManualReportsTest {
             "[email]" to "ali.rezaei@gmail.com",
             "Account {name=[account]" to "ali@x.ir",
             "https://example.com/[…]" to "token=abc",
-            "MultiCloneLink" to "secret chat text",
+            "MultiCloneLink" to "old secret line",
+            "Telegram: secret chat text" to "\u0001", // 0.2.44: a copy's own lines of the last minutes stay (redacted)
             "1 log lines of other apps or copies removed" to "+989121234567",
-            "org.telegram.messenger" to "Telegram: secret",   // package names stay, copy log lines go
+            "org.telegram.messenger" to "Telegram: old secret",   // package names stay, older copy log lines go
             "== علت‌های توقف ==" to "\u0000",
         )
         for ((has, hasNot) in t) {
@@ -82,8 +84,16 @@ class ManualReportsTest {
             val m = it.lastIndexOf("== خطاهای ثبت‌شده ==")
             it.substring(0, m) + ErrorReport.TRIM_MARK + "\n" + log
         })
-        assertFalse(cut, cut.contains("secret chat text"))
+        assertFalse(cut, cut.contains("old secret line"))
         assertTrue(cut, cut.contains("MultiCloneLink"))
+        // 0.2.44: sign-in / keystore errors are kept from any time
+        val (k2, d2) = ManualReports.filterLogcat(listOf(
+            "12-23 22:00:00.000  300  301 E Hark: javax.crypto.AEADBadTagException",
+            "12-23 22:00:01.000  300  301 I Hark: chat text",
+            "12-23 23:00:00.000  300  301 I Hark: newest",
+        ).joinToString("\n"), recentMinutes = 6)
+        assertTrue(k2, k2.contains("AEADBadTag") && k2.contains("newest") && !k2.contains("chat text"))
+        assertEquals(1, d2)
         // no logcat section: only redaction
         assertEquals("[email] x", ManualReports.sanitize("a@b.com x"))
     }

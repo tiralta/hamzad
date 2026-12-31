@@ -28,6 +28,8 @@ object ManualReports {
     /** Where the report's log part starts (ErrorReport.build's section titles). */
     const val LOG_PART_TITLE = "== خطاهای ثبت‌شده =="
     const val LOGCAT_TITLE = "== logcat =="
+    /** 0.2.44: minutes of the newest log kept whole (the copies' own lines too, redacted). */
+    const val RECENT_MINUTES = 6
 
     /** Logcat tags kept in a sent report: Hamzad's own (ErrorReport.LOG_TAGS) and system process/package lines. */
     val KEEP_TAGS: Set<String> = (ErrorReport.LOG_TAGS + listOf(
@@ -47,16 +49,40 @@ object ManualReports {
      * every other line (other tags, unparsable lines) is dropped. Returns the kept text and the
      * number of dropped lines.
      */
-    fun filterLogcat(text: String, keep: Set<String> = KEEP_TAGS): Pair<String, Int> {
+    fun filterLogcat(text: String, keep: Set<String> = KEEP_TAGS, recentMinutes: Int = 0): Pair<String, Int> {
         var dropped = 0
         val out = ArrayList<String>()
-        for (l in text.lines()) {
+        val lines = text.lines()
+        // 0.2.44 (owner, report #76: a sign-out was not diagnosable): every line of the last
+        // [recentMinutes] (the copies' own lines too) and sign-in / keystore errors at any time
+        val newest = if (recentMinutes > 0) lines.asReversed().firstNotNullOfOrNull { timeOf(it) } else null
+        val from = newest?.let { it - recentMinutes * 60_000L }
+        for (l in lines) {
             if (l.isBlank()) continue
             if (l.startsWith("--------- beginning of")) { out += l; continue }
             val tag = tagOf(l)
-            if (tag != null && tag in keep) out += l else dropped++
+            val recent = from != null && (timeOf(l) ?: Long.MIN_VALUE) >= from
+            if ((tag != null && tag in keep) || recent || (tag != null && SIGN_IN_PROBLEM.containsMatchIn(l))) out += l else dropped++
         }
         return out.joinToString("\n") to dropped
+    }
+
+    /** 0.2.44: keystore / account errors that sign an app out (kept from any process, any time). */
+    val SIGN_IN_PROBLEM = Regex(
+        "KeyPermanentlyInvalidated|AEADBadTag|BadPaddingException|UserNotAuthenticated|KeyStoreException|" +
+            "InvalidKeyException|UnrecoverableKey|KEY_NOT_FOUND|Key not found|HzKeyRoute|KeystoreNs|AccountManager|" +
+            "invalid_grant|refresh.?token|token.?(expired|revoked|invalid)|unauthori[sz]ed|signed.?out|sign.?out|log.?out|logged.?out|session (expired|invalid|revoked)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val TIME = Regex("""^\s*(\d\d)-(\d\d)\s+(\d\d):(\d\d):(\d\d)\.(\d+)""")
+
+    /** A threadtime line's time as ms within the year (enough to compare lines of one log), or null. */
+    fun timeOf(line: String): Long? {
+        val m = TIME.find(line) ?: return null
+        val g = m.groupValues
+        val day = (g[1].toInt() - 1) * 31 + (g[2].toInt() - 1)
+        return ((day * 24L + g[3].toInt()) * 60 + g[4].toInt()) * 60_000L + g[5].toInt() * 1000L + g[6].take(3).padEnd(3, '0').toInt()
     }
 
     /** The report as it is sent: logcat filtered to [KEEP_TAGS], then everything redacted. */
@@ -71,7 +97,7 @@ object ManualReports {
             else -> -1
         }
         val text = if (start < 0) report else {
-            val (kept, dropped) = filterLogcat(report.substring(start))
+            val (kept, dropped) = filterLogcat(report.substring(start), recentMinutes = RECENT_MINUTES)
             val note = if (dropped > 0) "\n($dropped log lines of other apps or copies removed)" else ""
             report.substring(0, start) + "\n" + kept.ifEmpty { "(empty)" } + note + "\n"
         }

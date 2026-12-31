@@ -157,6 +157,27 @@ class SafeRestoreActivity : AppCompatActivity() {
      * chip, the old shared key, a key looked for in vain after the restore); or that all came back.
      */
     private fun addLoginList(j: RestoreJob) {
+        addOldAppWarning()
+        addLoginList2(j)
+    }
+
+    /**
+     * 0.2.44 (owner 31 Dec: every restored copy was signed out ~40 min after the restore): the old
+     * Hamzad still installed runs the SAME copies (same device identity, same saved sessions).
+     * When both use one session, servers that rotate sessions see it twice and sign both out.
+     */
+    private fun addOldAppWarning() {
+        if (demo != null || !RestoreSummary.oldAppInstalled(this)) return
+        head.addView(text(getString(R.string.restore_old_app_warning), 13f, getColor(R.color.hz_gold), bold = true), lp(10))
+        head.addView(pill(getString(R.string.restore_old_app_remove), gold = false) {
+            runCatching {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", RestoreSummary.OLD_APP, null)))
+            }
+        }, lp(6))
+    }
+
+    private fun addLoginList2(j: RestoreJob) {
         val risks = runCatching { if (demo != null) emptyList() else RestoreSummary.loginRisks(this) }.getOrDefault(emptyList())
         val done = j.items.filter { it.state == RestoreJob.State.DONE }
         val mine = risks.mapNotNull { (key, rs) ->
@@ -175,6 +196,7 @@ class SafeRestoreActivity : AppCompatActivity() {
                     com.velora.multiclone.core.backup.LoginRisk.Reason.CHIP, com.velora.multiclone.core.backup.LoginRisk.Reason.FULL_RESTORE_OFF -> R.string.restore_login_chip
                     com.velora.multiclone.core.backup.LoginRisk.Reason.LEGACY -> R.string.restore_login_legacy
                     com.velora.multiclone.core.backup.LoginRisk.Reason.MISSING -> R.string.restore_login_missing
+                    com.velora.multiclone.core.backup.LoginRisk.Reason.DUPLICATE -> R.string.restore_login_duplicate
                 })
             }
             head.addView(text("• \u2068${item.name}\u2069: $why", 12.5f, Color.WHITE), lp(4))

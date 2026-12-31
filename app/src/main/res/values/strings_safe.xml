@@ -122,4 +122,7 @@
     <string name="key_vault_failed">ذخیره در مدیر رمز انجام نشد؛ کلید را کپی کنید و جای امنی نگه دارید.</string>
     <string name="key_vault_fill">پر کردن از مدیر رمز</string>
     <string name="key_vault_none">کلیدی در مدیر رمز پیدا نشد.</string>
+    <string name="restore_login_duplicate">همین نسخه با همان حساب در جای دیگری هم اجرا می‌شود؛ سرور آن را دو دستگاه می‌بیند و از هر دو خارج می‌کند</string>
+    <string name="restore_old_app_warning">همزاد قدیمی هنوز روی گوشی است و نسخه‌هایش با همان حساب‌ها کار می‌کنند. اگر هر دو باز شوند، برنامه‌ها از حساب خارج می‌شوند. بعد از بازیابی، همزاد قدیمی را حذف کنید (یا دیگر بازش نکنید).</string>
+    <string name="restore_old_app_remove">حذف همزاد قدیمی</string>
 </resources>

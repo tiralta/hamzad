@@ -221,4 +221,31 @@ res "  B3: Play services data $GD (want $GT x3, no app_chimera), Play services A
 sbx keystate
 res "  B3: $(echo "$LINE" | cut -c1-700)"
 verdict B3-same-data-keys-identity-google-on-another-phone $OK
+
+echo "======== B4 nothing changes later: engine killed, Hamzad updated, phone app updated, copies relaunched"
+OK=1
+KS1=$(echo "$LINE" | grep -oE "$PKG@[01]_softKeys=[0-9]+" | sort | tr '\n' ' ')
+snap() { timeout 120 adb shell "run-as $HOST sh -c 'cd blackbox && for s in 0 1; do echo slot\$s; cat keystore/\$s/$PKG/android_id 2>/dev/null; echo; for f in data/user/\$s/$PKG/shared_prefs/mail_login.xml data/user/\$s/$PKG/files/session.txt data/user/\$s/$PKG/files/bound-session.bin data/user/\$s/$PKG/files/bound-aid.txt data/user/\$s/$PKG/files/auth-session.bin data/user/\$s/$PKG/files/att-pub.txt data/user/\$s/$PKG/files/acct-expected data/user/\$s/$PKG/app_webview/Default/Cookies data/user/\$s/$PKG/app_chrome/Default/History data/user/\$s/$PKG/no_backup/nb-token.txt data/user_de/\$s/$PKG/shared_prefs/de_login.xml; do md5sum \$f 2>/dev/null || echo missing \$f; done; done'" 2>/dev/null | tr -d '\r'; }
+stop_all; S1=$(snap)
+for round in kill update phoneapp; do
+  case $round in
+    kill) P=$(timeout 30 adb shell pidof $HOST:black | tr -d '\r'); [ -n "$P" ] && timeout 20 adb shell "run-as $HOST kill -9 $P" >/dev/null 2>&1; timeout 30 adb shell am force-stop $HOST ;;
+    update) res "  B4: reinstall Hamzad over itself: $(timeout 240 adb install -r apks/host.apk 2>&1 | tr -d '\r' | tail -1)" ;;
+    phoneapp) res "  B4: phone app updated: $(timeout 120 adb install -r apks/probe-v2.apk 2>&1 | tr -d '\r' | tail -1)" ;;
+  esac
+  sleep 5
+  for sl in 0 1; do
+    eval "WT=\$TOK$sl; WA=\$AID$sl; WS=\$VSUM$sl"
+    stop_all; dw launch --ei slot $sl; probe_wait
+    [ "$(tok)" = "$WT" ] && [ "$(kv "$PROBE" aid)" = "$WA" ] && [ "$(kv "$PROBE" bound)" = ok ] && [ "$(kv "$PROBE" vaultSum)" = "$WS" ] \
+      || { res "  B4: after $round slot $sl changed: token=$(tok) aid=$(kv "$PROBE" aid) bound=$(kv "$PROBE" bound) vault=$(kv "$PROBE" vaultSum)"; OK=0; }
+  done
+done
+stop_all; S2=$(snap)
+[ "$S1" = "$S2" ] || { res "  B4: copy files / identity changed: $(diff <(echo "$S1") <(echo "$S2") | head -8 | tr '\n' ' ')"; OK=0; }
+sbx keystate
+KS2=$(echo "$LINE" | grep -oE "$PKG@[01]_softKeys=[0-9]+" | sort | tr '\n' ' ')
+res "  B4: software keys before $KS1 after $KS2"
+[ "$KS1" = "$KS2" ] || OK=0
+verdict B4-stable-after-engine-kill-and-updates $OK
 final

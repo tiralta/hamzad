@@ -43,9 +43,27 @@ object RestoreSummary {
             if (FullRestore.missing(slot, pkg).isNotEmpty()) {
                 saved[k] = (saved[k].orEmpty() + LoginRisk.Reason.MISSING).distinct()
             }
+            if (duplicateSlots(pkg, slot).isNotEmpty()) {
+                saved[k] = (saved[k].orEmpty() + LoginRisk.Reason.DUPLICATE).distinct()
+            }
         }
         return saved.entries.map { it.key to it.value }.sortedBy { it.first }
     }
+
+    /** Other slots where a copy of [pkg] has the same own device identity (the same copy restored twice). */
+    fun duplicateSlots(pkg: String, slot: Int): List<Int> = runCatching {
+        val id = top.niunaijun.blackbox.fake.device.CopyIdentity.read(slot, pkg) ?: return@runCatching emptyList<Int>()
+        FullRestore.root().listFiles()?.mapNotNull { it.name.toIntOrNull() }?.filter { s ->
+            s != slot && top.niunaijun.blackbox.fake.device.CopyIdentity.read(s, pkg) == id &&
+                top.niunaijun.blackbox.core.env.BEnvironment.getDataDir(pkg, s).isDirectory
+        }.orEmpty()
+    }.getOrDefault(emptyList())
+
+    const val OLD_APP = "com.velora.multiclone"
+
+    /** The old Hamzad (other app id) is still installed: its copies are the same copies, signed in to the same accounts. */
+    fun oldAppInstalled(c: Context): Boolean = c.packageName != OLD_APP &&
+        runCatching { c.packageManager.getApplicationInfo(OLD_APP, 0); true }.getOrDefault(false)
 
     private fun restoredKeys(c: Context): List<String> = runCatching {
         val root = FullRestore.root()
@@ -58,6 +76,7 @@ object RestoreSummary {
     fun reportText(c: Context): String {
         val sb = StringBuilder()
         sb.append(runCatching { file(c).takeIf { it.isFile }?.readText() }.getOrNull() ?: "(بازیابی‌ای ثبت نشده)")
+        sb.append("\nold app (com.velora.multiclone) installed: ").append(oldAppInstalled(c))
         val risks = loginRisks(c)
         if (risks.isNotEmpty()) {
             sb.append("\nmay need one sign-in: ").append(risks.joinToString("; ") { "${it.first}=${it.second.joinToString("+")}" })

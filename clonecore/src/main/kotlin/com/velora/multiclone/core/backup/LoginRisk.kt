@@ -12,7 +12,12 @@ package com.velora.multiclone.core.backup
  * No reason = everything the copy keeps came back (data, software keys, identity, accounts).
  */
 object LoginRisk {
-    enum class Reason { CHIP, LEGACY, MISSING, FULL_RESTORE_OFF }
+    /**
+     * DUPLICATE (0.2.44, owner 31 Dec 22:54): the same copy (same device identity, same session)
+     * now runs twice: in another slot here, or in the old app still installed on this phone. A
+     * server that rotates sessions sees one device twice and signs both out.
+     */
+    enum class Reason { CHIP, LEGACY, MISSING, FULL_RESTORE_OFF, DUPLICATE }
 
     const val LEGACY_REASON = "shared key from before 0.2.9"
 
