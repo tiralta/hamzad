@@ -49,8 +49,15 @@ res() { echo "$*" | tee -a $OUT/result.txt; }
 verdict() { if [ "$2" = 1 ]; then res "CASE $1 PASS"; else res "CASE $1 FAIL"; RESULT=1; fi; }
 LINE=""
 # dw <step> [extra am args...] : runs one DeleteWipeSmokeActivity step, LINE = its DWSMOKE line
+PSLOT=""
 dw() {
   local step=$1; shift
+  # 0.2.47: the copy a probe line must come from (run 53154204134 API 33: after «launch slot 1» probe_wait
+  # took a TARGET_STARTED of slot 0, so P kept slot 0's token for slot 1 and D/D2 failed on it)
+  case "$step" in
+    prepare) PSLOT=0 ;;
+    launch) PSLOT=$(echo " $* " | grep -oE -- "--ei slot [0-9]+" | grep -oE "[0-9]+$") ;;
+  esac
   adb logcat -c >/dev/null 2>&1 || true
   timeout 30 adb shell am start -f 0x18000000 -n $HOST/$CLS.DeleteWipeSmokeActivity --es pkg $PKG --es step $step "$@" >/dev/null 2>&1
   LINE=""
@@ -91,7 +98,7 @@ PROBE=""
 probe_wait() {
   PROBE=""
   for i in $(seq 1 ${1:-30}); do
-    PROBE=$(timeout 30 adb logcat -d -s MCSMOKE:I 2>/dev/null | grep "TARGET_STARTED" | tail -1)
+    PROBE=$(timeout 30 adb logcat -d -s MCSMOKE:I 2>/dev/null | grep "TARGET_STARTED" | grep -E "filesDir=[^ ]*blackbox/data/user/${PSLOT:-[0-9]+}/" | tail -1)
     [ -n "$PROBE" ] && break
     sleep 3
   done
