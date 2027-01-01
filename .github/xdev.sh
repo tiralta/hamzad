@@ -72,22 +72,33 @@ final() {
 ( timeout 3300 adb logcat -v threadtime > $OUT/all-logcat.txt 2>/dev/null & )
 timeout 30 adb shell svc power stayon true >/dev/null 2>&1 || true
 timeout 30 adb shell settings put system screen_off_timeout 1800000 >/dev/null 2>&1 || true
-res "  PIN: $(timeout 30 adb shell locksettings set-pin 1234 2>&1 | tr -d '\r' | head -1)"
-# 0.2.48 (audit of the phone B B3/B4 "not_authenticated" flake): Hamzad's answer is right, the emulator's
-# lock screen was up (IKeystoreServiceProxy.phoneLocked = KeyguardManager.isDeviceLocked: with the PIN set,
-# a boot / wake keyguard that was never dismissed counts as locked). Wake, dismiss and enter the PIN before
-# every phase that uses a screen-lock bound key, and log the state.
+# 0.2.48 (audit): the phone A A1/A2 and phone B B3/B4 flakes ("auth:FAIL:not_authenticated", "clipboard
+# clip=no") are the emulator's lock screen, not app code: IKeystoreServiceProxy.phoneLocked() is
+# KeyguardManager.isDeviceLocked(), and Android lets only the focused app read the clipboard. The boot
+# keyguard was never dismissed before the PIN was set (run 53163817369: isKeyguardShowing=true), so it
+# became a PIN lock screen. Now: dismiss the boot keyguard first, then set the PIN; before each phase
+# that needs an unlocked phone, wake, show the bouncer, type the PIN, and check (3 tries, logged).
+keyguard_up() { timeout 20 adb shell dumpsys window 2>/dev/null | grep -qE "mKeyguardShowing=true|isKeyguardShowing=true|mShowingLockscreen=true"; }
 unlock_phone() {
-  timeout 20 adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
-  timeout 20 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
-  sleep 2
-  if timeout 20 adb shell dumpsys window 2>/dev/null | grep -qE "mKeyguardShowing=true|isKeyguardShowing=true|mShowingLockscreen=true|mDreamingLockscreen=true"; then
-    timeout 20 adb shell input text 1234 >/dev/null 2>&1 || true
-    timeout 20 adb shell input keyevent 66 >/dev/null 2>&1 || true
+  local i
+  for i in 1 2 3; do
+    timeout 20 adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+    keyguard_up || break
+    timeout 20 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+    timeout 20 adb shell input keyevent 82 >/dev/null 2>&1 || true
     sleep 2
-  fi
-  res "  unlock ($1): keyguard=$(timeout 20 adb shell dumpsys window 2>/dev/null | grep -oE 'mKeyguardShowing=(true|false)|isKeyguardShowing=(true|false)' | head -1)"
+    if [ "${PIN_SET:-0}" = 1 ]; then
+      timeout 20 adb shell input text 1234 >/dev/null 2>&1 || true
+      timeout 20 adb shell input keyevent 66 >/dev/null 2>&1 || true
+      sleep 3
+    fi
+  done
+  if keyguard_up; then res "  unlock ($1): lock screen STILL showing after 3 tries"; else res "  unlock ($1): unlocked"; fi
 }
+PIN_SET=0
+unlock_phone boot
+res "  PIN: $(timeout 30 adb shell locksettings set-pin 1234 2>&1 | tr -d '\r' | head -1)"
+PIN_SET=1
 unlock_phone start
 
 if [ "$MODE" = A ]; then
