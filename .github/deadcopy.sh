@@ -32,7 +32,11 @@ wait_started() { # wait_started <seconds>
 alive() { [ -n "$1" ] && [ "$(timeout 20 adb shell "[ -d /proc/$1 ] && echo y || echo n" | tr -d '\r')" = y ]; }
 focus() { timeout 20 adb shell dumpsys window 2>/dev/null | grep -m1 -E "mCurrentFocus" | tr -d '\r' | sed 's/^ *//'; }
 recents() { timeout 30 adb shell dumpsys activity recents 2>/dev/null | grep -E "Recent #|realActivity|affinity=top.niunaijun" | grep -B1 -A1 "$HOST" | tr -d '\r' | head -12; }
-launch() { timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity --es pkg $PKG "$@" >/dev/null 2>&1; }
+# A unique -d per start: without it the 2nd start only brought Hamzad's old SmokeActivity task to the
+# front (ActivityTaskManager "result code=2" = START_TASK_TO_FRONT, the same intent as the task's base
+# intent), SmokeActivity never ran and the engine was never asked (probe run 53179799980, API 33/35/37).
+LAUNCH_N=0
+launch() { LAUNCH_N=$((LAUNCH_N + 1)); timeout 30 adb shell am start -n $HOST/$CLS.SmokeActivity -d "hzdeadcopy://start/$LAUNCH_N/$(date +%s)" --es pkg $PKG "$@" >/dev/null 2>&1; }
 killpid() { timeout 20 adb shell su 0 kill -9 $1 >/dev/null 2>&1 || timeout 20 adb shell run-as $HOST kill -9 $1 >/dev/null 2>&1; sleep 2; ! alive $1; }
 
 # 1. first start (creates the copy when there is none)
