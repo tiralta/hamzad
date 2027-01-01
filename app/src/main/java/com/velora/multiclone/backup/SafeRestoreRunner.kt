@@ -562,10 +562,10 @@ object SafeRestoreRunner {
             val e = m?.clones?.firstOrNull { it.key == i.key }
             sb.append("\n").append(i.key).append(" -> ").append(i.state.name)
             if (i.state == RestoreJob.State.DONE) sb.append(" slot=").append(i.targetSlot).append(" files=").append(found[i.key] ?: "?").append("/").append(e?.files ?: "?")
+            else sb.append(" files=").append(e?.files ?: "?")
             // 0.2.46: into the copy already on the phone (and how it was recognised), or a new one
             if (i.matched) sb.append(if (i.replace) " into=" else " newBeside=").append(i.matchSlot).append(":").append(i.matchHow)
             BackupService.lastKeyIssues[i.key]?.let { sb.append(" keyIssues=").append(it) }
-            else sb.append(" files=").append(e?.files ?: "?")
             sb.append(" bytes=").append(e?.bytes ?: "?")
             // 0.2.42: what of the copy's sign-in could come back: software keys, accounts, its
             // ANDROID_ID, and whether a key stayed in the old phone/app's hardware keystore
