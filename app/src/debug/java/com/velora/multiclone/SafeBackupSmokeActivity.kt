@@ -183,6 +183,13 @@ class SafeBackupSmokeActivity : Activity() {
                             return@runCatching "wrong=true restored=0 live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)} head=${SafeRestoreRunner.backupFile(app).length()}"
                         }
                         val head = SafeRestoreRunner.backupFile(app).length()
+                        // 0.2.46: copies already on the phone: as in "restore" (default here: new copies, as offdevice D expects)
+                        when (intent.getStringExtra("onmatch") ?: "new") {
+                            "new" -> for (i in job.items) if (i.matched) SafeRestoreRunner.setReplace(app, i.key, false)
+                            "replace" -> for (i in job.items) if (i.matched) SafeRestoreRunner.setReplace(app, i.key, true)
+                            "skip" -> for (i in job.items) if (i.matched) SafeRestoreRunner.select(app, i.key, false)
+                            else -> Unit
+                        }
                         SafeRestoreRunner.debugSlowMs = intent.getLongExtra("slow", 0L)
                         val started = SafeRestoreRunner.start(app)
                         if (step == "driverestorebg") return@runCatching "wrong=false started=$started total=${job.totalCopies} size=${b.size} head=$head drive=${job.fromDrive}"
