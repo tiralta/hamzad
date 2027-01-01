@@ -133,6 +133,9 @@ unlock_phone A1
 
   echo "======== A2 generated key, sensitive clipboard, automatic place"
   stop_all
+  # Android lets only the focused app (unlocked phone) read the clipboard: run 53182014119 attempt 1
+  # had clip=no with no unlock between A1 and A2.
+  unlock_phone A2
   sbx genkey
   KEY=$(kv "$LINE" key)
   OK=1
@@ -188,10 +191,17 @@ PY
     timeout 60 adb push /tmp/tampered.hmzb "/sdcard/Documents/HamzadTamper/$F" >/dev/null 2>&1
     step SafeBackupSmokeActivity SAFESMOKE restore --es password "$KEY" --es dir /sdcard/Documents/HamzadTamper
     R=$(kv "$LINE" restored)
-    res "  A4: flip at $pos%: restored=$R errors=$(kv "$LINE" errors) live=$(kv "$LINE" live)"
-    [ "${R:-0}" = 0 ] || { res "  A4: tampered file ($pos%) restored $R copies"; OK=0; }
-    echo "$(kv "$LINE" errors)" | grep -qE "^\[(damaged|open)\]$" || { res "  A4: tampered file ($pos%) not refused as damaged: $(kv "$LINE" errors)"; OK=0; }
-    [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  A4: tampered file ($pos%) changed the copies: live=$(kv "$LINE" live)"; OK=0; }
+    res "  A4: flip at $pos%: restored=$R errors=$(kv "$LINE" errors) error=$(kv "$LINE" error) live=$(kv "$LINE" live)"
+    if [ -n "$(kv "$LINE" error)" ]; then
+      # Refused before any copy with the «damaged» message (BackupService.Msg.DAMAGED): a small file
+      # (copies' Google services not yet grown, run 53182014119 attempt 2: 25 KB instead of 22 MB) has
+      # every flip inside the header / first sealed chunks. Nothing restored; the copies are checked by fp below.
+      echo "$(kv "$LINE" error)" | grep -q "خراب" || { res "  A4: tampered file ($pos%) refused, but not as damaged: $(kv "$LINE" error)"; OK=0; }
+    else
+      [ "${R:-0}" = 0 ] || { res "  A4: tampered file ($pos%) restored $R copies"; OK=0; }
+      echo "$(kv "$LINE" errors)" | grep -qE "^\[(damaged|open)\]$" || { res "  A4: tampered file ($pos%) not refused as damaged: $(kv "$LINE" errors)"; OK=0; }
+      [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  A4: tampered file ($pos%) changed the copies: live=$(kv "$LINE" live)"; OK=0; }
+    fi
   done
   sbx fp; [ "$(kv "$LINE" fp)" = "$FPA4" ] || { res "  A4: the phone's copies changed after the tampered restores"; OK=0; }
   sbx autoplace
