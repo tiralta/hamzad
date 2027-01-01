@@ -120,7 +120,7 @@ sb mklegacy --es alias "hamzad:2:$PKG:mcsmoke_own2"
 dw prepare; probe_wait
 stop_all
 dw reclone
-[ "$(kv "$LINE" created)" = 1 ] || { res "  P: third copy not made"; OK=0; }
+[ "$(kv "$LINE" created)" = "[2]" ] || { res "  P: third copy not made in slot 2"; OK=0; }
 for sl in 0 1; do
   stop_all
   res "  P: slot $sl $(hwmark $OLD $sl)"
@@ -213,6 +213,12 @@ E=$(kv "$LINE" entries); res "  D: $E"
 for sl in 0 1 2; do
   echo "$E" | grep -qE "$PKG@$sl:[^,]*:hw=true:hwops=[1-9]" || { res "  D: slot $sl without recorded operations in the backup"; OK=0; }
 done
+# the value each copy re-encrypted last in the old app (its last automatic open)
+for sl in 0 1 2; do
+  RW=$(tr -d '\r' < $ALL | grep "TARGET_STARTED" | grep "/user/$sl/$PKG/files" | tail -1 | grep -oE 'hwrotNew=[^ ]*' | cut -d= -f2)
+  res "  D: slot $sl last value in the old app: ${RW:-unknown}"
+  eval "RW$sl=\$RW"
+done
 verdict D-backup-carries-records-of-all $OK
 
 # ---- R
@@ -231,7 +237,12 @@ for sl in 0 1 2; do
   eval "WANT=\${H$sl:-x}"
   launch $to
   [ "$(kv "$PROBE" hwtok)" = "ok:$WANT" ] || { res "  R: slot $sl (now $to) session: hwtok=$(kv "$PROBE" hwtok) want ok:$WANT err=$(kv "$PROBE" hwerr)"; OK=0; }
-  echo "$(kv "$PROBE" hwrot)" | grep -q '^ok:' || { res "  R: slot $sl last re-encrypted value: hwrot=$(kv "$PROBE" hwrot)"; OK=0; }
+  eval "WR=\${RW$sl:-}"
+  if [ -n "$WR" ]; then
+    [ "$(kv "$PROBE" hwrot)" = "ok:$WR" ] || { res "  R: slot $sl last re-encrypted value: hwrot=$(kv "$PROBE" hwrot) want ok:$WR"; OK=0; }
+  else
+    echo "$(kv "$PROBE" hwrot)" | grep -q '^ok:' || { res "  R: slot $sl last re-encrypted value: hwrot=$(kv "$PROBE" hwrot)"; OK=0; }
+  fi
   [ "$(kv "$PROBE" hwgen)" = 0 ] || { res "  R: slot $sl made a new key"; OK=0; }
   echo "$ROUTES" | grep -q "$PKG@$to replay alias=$ALIAS" || { res "  R: slot $sl: no answer from the records in the log"; OK=0; }
 done
