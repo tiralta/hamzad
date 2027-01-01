@@ -167,6 +167,10 @@ jobs:
   xdev-b:
     name: Cross-device phone B (API 37, pixel_6, fresh)
     needs: xdev-a
+    # 0.2.46: phone B's cases (same data, ANDROID_ID and install ids on another phone) do not depend on
+    # phone A's own gates (its clipboard / screen-lock checks failed on the emulator in runs 53130499814 and
+    # 53132133166 while its backup file was made); B runs whenever A left its file
+    if: always() && needs.xdev-a.result != 'cancelled' && needs.xdev-a.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
