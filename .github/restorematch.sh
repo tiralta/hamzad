@@ -127,10 +127,13 @@ grant
 sb setup --es password "$PW"
 stop_all
 sb backup --ez legacyids true
-FPB=$(kv "$LINE" fp); IDS=$(kv "$LINE" ids)
+FPB=$(kv "$LINE" fp); IDS=$(kv "$LINE" ids); BF=$(kv "$LINE" file)
+# the automatic backup (SafeBackupWorker) keeps writing newer backups (and prunes old ones): every restore
+# below reads a kept copy of THIS backup
+timeout 30 adb shell "cp $DIR/$BF $DIR/pinned-p.keep && ls -l $DIR/pinned-p.keep" 2>&1 | tr -d '\r' | sed 's/^/  P: /' | tee -a $OUT/result.txt
 OK=1
 [ -n "$TOK0" ] && [ -n "$TOK1" ] && [ "$TOK0" != "$TOK1" ] && [ -n "$FID0" ] && [ "$FID0" != "$FID1" ] || { res "  P: probe values missing"; OK=0; }
-[ "$(kv "$LINE" copies)" = 2 ] || OK=0
+[ "$(kv "$LINE" copies)" = 2 ] && [ -n "$BF" ] || OK=0
 echo "$IDS" | grep -q "$PKG@0:-:hwops=1" && echo "$IDS" | grep -q "$PKG@1:-:hwops=1" || { res "  P: backup ids/records: $IDS (want no ids, 1 record each)"; OK=0; }
 res "  P: backup fingerprints $FPB"
 verdict P-prepare-legacy-backup $OK
@@ -149,7 +152,7 @@ res "  C: slot 0 runs=$RUNS_C after-backup file=$(hasfile 0 after-backup.txt) fp
 # ---- U
 echo "======== U the dialog"
 stop_all
-sb restore --es password "$PW" --es onmatch default --ez draftonly true
+sb restore --es file pinned-p.keep --es password "$PW" --es onmatch default --ez draftonly true
 OK=1
 echo "$(kv "$LINE" matched)" | grep -q "$PKG@0>0:slot_name" && echo "$(kv "$LINE" matched)" | grep -q "$PKG@1>1:slot_name" || { res "  U: matched=$(kv "$LINE" matched)"; OK=0; }
 sb openrestore; sleep 4
@@ -171,7 +174,7 @@ echo "======== M restore into the existing copies (default choice), slot 0 runni
 stop_all
 dw launch --ei slot 0; sleep 6   # the copy is running: the restore must force-stop it before writing
 LC0=$(wc -l < $OUT/all-logcat.txt 2>/dev/null || echo 0)
-sb restore --es password "$PW" --es onmatch default
+sb restore --es file pinned-p.keep --es password "$PW" --es onmatch default
 OK=1
 [ "$(kv "$LINE" restored)" = 2 ] || { res "  M: restored=$(kv "$LINE" restored) failed=$(kv "$LINE" failed) error=$(kv "$LINE" error)"; OK=0; }
 [ "$(kv "$LINE" replaced)" = "[$PKG@0>0,$PKG@1>1]" ] || { res "  M: replaced=$(kv "$LINE" replaced)"; OK=0; }
@@ -195,7 +198,7 @@ verdict M-restore-into-existing-copies-no-duplicates $OK
 echo "======== S «رد کردن» for all"
 stop_all
 sb fp; FPS0=$(kv "$LINE" fp)
-sb restore --es password "$PW" --es onmatch skip
+sb restore --es file pinned-p.keep --es password "$PW" --es onmatch skip
 OK=1
 [ "$(kv "$LINE" restored)" = 0 ] && [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  S: restored=$(kv "$LINE" restored) live=$(kv "$LINE" live)"; OK=0; }
 sb fp; [ "$(kv "$LINE" fp)" = "$FPS0" ] || { res "  S: data changed"; OK=0; }
@@ -205,7 +208,7 @@ verdict S-skip-changes-nothing $OK
 # ---- N
 echo "======== N «ساخت نسخهٔ جدید» for slot 1, then the merge tool"
 stop_all
-sb restore --es password "$PW" --es onmatch new --es only "$PKG@1"
+sb restore --es file pinned-p.keep --es password "$PW" --es onmatch new --es only "$PKG@1"
 OK=1
 NS=$(kv "$LINE" slots | sed -n "s/^$PKG@1>\([0-9]*\)$/\1/p")
 [ -n "$NS" ] && [ "$NS" != 0 ] && [ "$NS" != 1 ] && [ "$(kv "$LINE" live)" = "[0,1,$NS]" ] || { res "  N: slots=$(kv "$LINE" slots) live=$(kv "$LINE" live)"; OK=0; NS=9; }
@@ -221,7 +224,7 @@ verdict N-new-copy-choice-and-delete-duplicate $OK
 echo "======== L every key import fails: all local data still comes back"
 launch 0; launch 0
 stop_all
-sb restore --es password "$PW" --es onmatch replace --ez failkeys true
+sb restore --es file pinned-p.keep --es password "$PW" --es onmatch replace --ez failkeys true
 OK=1
 [ "$(kv "$LINE" restored)" = 2 ] && [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  L: restored=$(kv "$LINE" restored) failed=$(kv "$LINE" failed) live=$(kv "$LINE" live)"; OK=0; }
 echo "$(kv "$LINE" keyIssues)" | grep -q "$PKG@0:keys" || { res "  L: the key failure was not noted: $(kv "$LINE" keyIssues)"; OK=0; }
@@ -242,15 +245,15 @@ stop_all
 res "  uninstall: $(timeout 120 adb uninstall $HOST 2>&1 | tr -d '\r' | tail -1)"
 res "  install: $(timeout 180 adb install -r apks/host.apk 2>&1 | tr -d '\r' | tail -1)"
 grant
-sb restore --es password "$PW" --es onmatch new --ez like045 true
+sb restore --es file pinned-p.keep --es password "$PW" --es onmatch new --ez like045 true
 OK=1
 [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  B: first restore live=$(kv "$LINE" live)"; OK=0; }
 launch 0; launch 0
 stop_all
 sleep 2
-sb restore --es password "$PW" --es onmatch new --ez like045 true
+sb restore --es file pinned-p.keep --es password "$PW" --es onmatch new --ez like045 true
 [ "$(kv "$LINE" live)" = "[0,1,2,3]" ] || { res "  B: the bug was not reproduced: live=$(kv "$LINE" live)"; OK=0; }
-for s in 0 1 2 3; do sb origin --ei slot $s; [ "$(kv "$LINE" id)" = - ] || OK=0; done
+for s in 0 1 2 3; do sb origin --ei slot $s; done   # info: no sources recorded (0.2.45); ids may exist from the automatic backup
 sb dups
 [ "$(kv "$LINE" pairs)" = "[0>2:guess,1>3:guess]" ] || { res "  B: pairs=$(kv "$LINE" pairs)"; OK=0; }
 sb opendups; sleep 6

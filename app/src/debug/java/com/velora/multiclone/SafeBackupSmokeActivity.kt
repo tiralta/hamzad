@@ -61,7 +61,7 @@ class SafeBackupSmokeActivity : Activity() {
                             "hw=${o.manifest.clones.joinToString(",", "[", "]") { "${it.key}:${it.hardwareKeys}:${it.hardwareKeyReasons.joinToString("|").replace(' ', '_')}" }} " +
                             "accounts=${o.manifest.clones.count { it.accounts }} files=${files(app)} " +
                             "services=${o.manifest.services.joinToString(",", "[", "]") { "${it.key}:acct=${it.accounts}:id=${it.identity}" }} format=${o.manifest.formatVersion}" +
-                            " ids=${o.manifest.clones.joinToString(",", "[", "]") { "${it.key}:${it.cloneId ?: "-"}:hwops=${it.hwOps}" }}" +
+                            " ids=${o.manifest.clones.joinToString(",", "[", "]") { "${it.key}:${it.cloneId ?: "-"}:hwops=${it.hwOps}" }} file=${SafeBackup.fileName(o.manifest.createdAt, com.velora.multiclone.backup.BackupPrefs.installId(app))}" +
                             " fp=${o.manifest.clones.filter { it.packageName == pkg }.joinToString(",", "[", "]") { e -> BackupService.dataFingerprint(e.packageName, e.slot).let { "${e.slot}:${it.first}:${it.second}" } }}"
                     }
                     // 0.2.44: Hamzad's own «کلید پشتیبان» (generated), as the settings screen does it
@@ -120,8 +120,11 @@ class SafeBackupSmokeActivity : Activity() {
                     "restore", "restorebg" -> {
                         // 0.2.38: the same path as the screen: draft, start, background runner
                         SafeRestoreRunner.job(app)?.let { if (it.phase != RestoreJob.Phase.RUNNING) SafeRestoreRunner.dismiss(app) }
-                        val s = SafeBackupService.list(app).first.first()
-                        val f = SafeBackupService.fetch(app, s)
+                        // 0.2.46 restorematch: --es file <name in dir> = that file (a kept copy: the automatic backup
+                        // writes newer backups and prunes older ones)
+                        val pinned = intent.getStringExtra("file")
+                        val f = if (pinned != null) File(app.cacheDir, "pinned-${System.currentTimeMillis()}.hmzb").also { File(SafePrefs.testDir(app)!!, pinned).copyTo(it, overwrite = true) }
+                            else SafeBackupService.fetch(app, SafeBackupService.list(app).first.first())
                         val pw = intent.getStringExtra("password")!!.toCharArray()
                         val (opened, derived) = try {
                             SafeBackupService.openForJob(f, pw)
