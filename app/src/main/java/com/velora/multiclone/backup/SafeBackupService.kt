@@ -87,7 +87,10 @@ object SafeBackupService {
         try {
             val manifest = FileOutputStream(tmp).use { out ->
                 BackupService.writeBackup(
-                    c, out, BackupCrypto.KeySpec.PasswordKey(derived, null, perFile = true), kind, clones, stopClones = false,
+                    // 0.2.48 (audit): «پشتیبان‌گیری الان» closes the copies first (as exportTo always did): a copy
+                    // writing its database while it is read gives a backup whose database and journal do not
+                    // match. The automatic backup still reads running copies (it must not close them).
+                    c, out, BackupCrypto.KeySpec.PasswordKey(derived, null, perFile = true), kind, clones, stopClones = kind == BackupManifest.KIND_MANUAL,
                     progress = progress ?: BackupService.ProgressListener { _, _, _ -> },
                 )
             }

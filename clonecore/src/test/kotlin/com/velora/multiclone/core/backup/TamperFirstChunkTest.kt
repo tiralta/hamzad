@@ -57,3 +57,18 @@ class TamperFirstChunkTest {
         }
     }
 }
+
+/** 0.2.48 audit: pruning keeps the newest 5 AND the newest backup at least 3 days older than the newest. */
+class PruneKeepsOlderTest {
+    @Test fun burstOfBackupsNeverPrunesTheLastOlderOne() {
+        val day = 24L * 60 * 60 * 1000
+        val good = SafeBackup.Stored("good", "g", SafeBackup.Where.PHONE, 10 * day, 1, "aaaaaaaa")
+        val older = SafeBackup.Stored("older", "o", SafeBackup.Where.PHONE, 9 * day, 1, "aaaaaaaa")
+        // a bad day: 7 automatic backups within hours
+        val burst = (1..7).map { SafeBackup.Stored("b$it", "b$it", SafeBackup.Where.PHONE, 20 * day + it * 3_600_000L, 1, "aaaaaaaa") }
+        val gone = SafeBackup.toPrune(burst + good + older, "aaaaaaaa-x", keep = 5).map { it.id }.toSet()
+        assertFalse("the last good backup was pruned", "good" in gone)
+        assertTrue("older" in gone && "b1" in gone && "b2" in gone)
+        assertFalse("b7" in gone)
+    }
+}

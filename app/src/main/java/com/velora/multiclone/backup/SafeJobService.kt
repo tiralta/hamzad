@@ -41,6 +41,17 @@ class SafeJobService : Service() {
         return START_STICKY
     }
 
+    /**
+     * 0.2.48 (audit): Android 15+ gives «dataSync» foreground services 6 hours per day; at the limit it
+     * calls this and crashes the app (ForegroundServiceDidNotStopInTimeException) unless the service
+     * stops within seconds. A very large restore / Drive download could reach it. The service stops
+     * (the runner's thread goes on while the process lives; a killed restore resumes at the next start).
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        CrashLog.note("پشتیبان/بازیابی: سقف زمان سرویس پیش‌زمینه‌ی اندروید رسید؛ کار در پس‌زمینه ادامه دارد")
+        stopNow()
+    }
+
     private fun stopNow() {
         runCatching { if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true) }
         stopSelf()

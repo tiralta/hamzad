@@ -77,8 +77,17 @@ object SafeBackup {
      */
     fun toPrune(list: List<Stored>, installId: String, keep: Int = KEEP_PER_INSTALL): List<Stored> {
         val tag = installTag(installId)
-        return list.filter { it.installTag == tag }.sortedByDescending { it.createdAt }.drop(keep)
+        val mine = list.filter { it.installTag == tag }.sortedByDescending { it.createdAt }
+        // 0.2.48 (audit): automatic backups after changes can run several times a day, so the newest 5
+        // could all be of a phone that just went wrong (copies signed out, data lost) and the last good
+        // backup was pruned. The newest backup at least [OLD_KEEP_MS] older than the newest one is kept too.
+        val newest = mine.firstOrNull()?.createdAt ?: return emptyList()
+        val older = mine.firstOrNull { newest - it.createdAt >= OLD_KEEP_MS }
+        return mine.drop(keep).filter { it !== older }
     }
+
+    /** 0.2.48: age gap of the extra backup [toPrune] always keeps. */
+    const val OLD_KEEP_MS = 3L * 24 * 60 * 60 * 1000
 
     /** Both places in one list, newest first. */
     fun merged(phone: List<Stored>, drive: List<Stored>): List<Stored> =
