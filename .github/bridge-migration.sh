@@ -188,7 +188,7 @@ stop_all
 res "  install bridge 0.2.36c: $(timeout 180 adb install -r apks/host-bridge.apk 2>&1 | tr -d '\r' | tail -1)"
 VC=$(vcode $OLD); res "  versionCode now: $VC"
 OK=1
-[ "$VC" = 42 ] || { res "  U2: versionCode $VC (want 42)"; OK=0; }
+[ "$VC" = 43 ] || { res "  U2: versionCode $VC (want 43)"; OK=0; }
 launch_check 0 "$TOK0"; [ $CHK = 1 ] || OK=0
 [ "$(kv "$PROBE" aid)" = "$AID0" ] && [ "$(kv "$PROBE" bound)" = ok ] || { res "  U2: slot 0 aid/bound changed"; OK=0; }
 launch_check 1 "$TOK1"; [ $CHK = 1 ] || OK=0
@@ -290,7 +290,7 @@ res "  K4: format=$(kv "$LINE" format)"
 OK=1
 # format 4 only when a copy has Android/media or obb files (media is reported, not gated: see V)
 echo "$(kv "$LINE" format)" | grep -qE '^[34]$' || { res "  K4: format $(kv "$LINE" format)"; OK=0; }
-echo "$(kv "$LINE" app)" | grep -q '(42)' || { res "  K4: not the 0.2.36c backup: app=$(kv "$LINE" app)"; OK=0; }
+echo "$(kv "$LINE" app)" | grep -q '(43)' || { res "  K4: not the 0.2.36c backup: app=$(kv "$LINE" app)"; OK=0; }
 sb restore --es password "$PW"
 K4LINE=$LINE
 [ "$(kv "$LINE" restored)" = 2 ] || { res "  K4: restored=$(kv "$LINE" restored) failed=$(kv "$LINE" failed) error=$(kv "$LINE" error)"; OK=0; }

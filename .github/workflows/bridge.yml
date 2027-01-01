@@ -106,7 +106,7 @@ jobs:
           for a in host host-bridge-b host-bridge host-new host-new45; do echo "$a: $($AAPT dump badging apks/$a.apk | sed -n 1p)"; done
           $AAPT dump badging apks/host.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='39'"
           $AAPT dump badging apks/host-bridge-b.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='40'"
-          $AAPT dump badging apks/host-bridge.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='42'"
+          $AAPT dump badging apks/host-bridge.apk | sed -n 1p | grep -q "^package: name='com.velora.multiclone' versionCode='43'"
           $AAPT dump badging apks/host-new.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='47'"
           $AAPT dump badging apks/host-new45.apk | sed -n 1p | grep -q "^package: name='com.tiralta.hamzad' versionCode='48'"
           # the bridge changes nothing but the backup: same manifest (components, permissions, providers);
@@ -167,7 +167,10 @@ jobs:
   rekey:
     # bridge 0.2.36d (owner 1 Jan 2027): chip keys of copies made before 0.2.9 — «ضبط کلید» (no sign-in,
     # restored into 0.2.45) and «ساخت دوباره‌ی کلیدهای ورود» (one sign-in in the old app, restored into 0.2.44)
-    name: Chip keys (capture / re-key) API ${{ matrix.api }}
+    # bridge 0.2.36e (owner 1 Jan 2027): «پشتیبان‌گیری الان» does «ضبط کلید» by itself for every copy with chip
+    # keys (opens each a few seconds, one at a time), pauses on a signed-out copy until the owner signs in,
+    # then writes the backup; 0.2.45 restores all of them signed in (.github/bridge-auto.sh)
+    name: Chip keys (${{ matrix.case }}) API ${{ matrix.api }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -175,6 +178,12 @@ jobs:
       fail-fast: false
       matrix:
         api: ['37.0']
+        case: ['capture-rekey', 'automatic']
+        include:
+          - case: capture-rekey
+            script: bridge-rekey.sh
+          - case: automatic
+            script: bridge-auto.sh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -193,7 +202,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Emulator API ${{ matrix.api }} + chip keys -> capture / re-key -> Safe Backup -> 0.2.44 / 0.2.45 restore
+      - name: Emulator API ${{ matrix.api }} + chip keys (${{ matrix.case }}) -> Safe Backup -> 0.2.44 / 0.2.45 restore
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -203,11 +212,11 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
           disable-animations: true
-          script: bash .github/bridge-rekey.sh
+          script: bash .github/${{ matrix.script }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bridge-rekey-api${{ matrix.api }}
+          name: bridge-chipkeys-${{ matrix.case }}-api${{ matrix.api }}
           path: smoke-out
           retention-days: 14
 
@@ -253,8 +262,8 @@ jobs:
           echo "signer SHA-256: $GOT"
           test "$GOT" = "$WANT" || { echo "signing certificate mismatch (want $WANT)"; exit 1; }
           RB=$("$ANDROID_HOME/build-tools/$BT/aapt2" dump badging "$APK" | sed -n 1p); echo "$RB"
-          echo "$RB" | grep -q "^package: name='com.velora.multiclone' versionCode='42'" \
-            || { echo "bridge APK must be com.velora.multiclone vc42 (over the phone's vc41 / vc40 / vc39)"; exit 1; }
+          echo "$RB" | grep -q "^package: name='com.velora.multiclone' versionCode='43'" \
+            || { echo "bridge APK must be com.velora.multiclone vc43 (over the phone's vc42 / vc41 / vc40 / vc39)"; exit 1; }
           ls -l "$APK"; sha256sum "$APK"
           echo "path=$APK" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

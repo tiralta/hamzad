@@ -85,6 +85,15 @@ object KeyMove {
         }
     }
 
+    /** Stops every process of [c] (waits up to 60 s). Off the UI thread. */
+    fun stopCopy(c: Clone) = stop(c)
+
+    /** bridge 0.2.36e: changes whenever the copy records a chip operation (the records file is rewritten). */
+    fun recordStamp(c: Clone): String {
+        val f = File(FullRestore.dir(c.slot, c.packageName), HwOpCache.FILE)
+        return if (f.isFile) "${f.lastModified()}:${f.length()}" else "-"
+    }
+
     private fun stop(c: Clone) {
         check(Looper.myLooper() != Looper.getMainLooper()) { "key move on the UI thread" }
         val latch = CountDownLatch(1)

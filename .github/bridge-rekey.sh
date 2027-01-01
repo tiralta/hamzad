@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bridge 0.2.36d (owner 1 Jan 2027): copies whose sign-in key sits in the phone's chip (Hark copies made
 # before 0.2.9 use one shared, un-namespaced key there) must move to Tiralta Hamzad signed in.
-# apks/host-bridge.apk = this branch, bridge 0.2.36d (com.velora.multiclone vc42)
+# apks/host-bridge.apk = this branch, bridge 0.2.36e (com.velora.multiclone vc43; chip-key code of 0.2.36d)
 # apks/host-new.apk    = Tiralta Hamzad 0.2.44 (com.tiralta.hamzad vc47, NEWREF)
 # apks/host-new45.apk  = Tiralta Hamzad 0.2.45 (vc48, NEW45REF: answers recorded chip operations)
 # apks/probe.apk       = smoke probe (NEW45REF): HwTokenProbe keeps a session token under the AES-GCM key
@@ -102,7 +102,7 @@ final() {
 echo "======== L shared pre-0.2.9 chip key + own chip keys; both copies store their session under the shared key"
 res "  bridge versionCode: $(vcode $OLD)"
 OK=1
-[ "$(vcode $OLD)" = 42 ] || { res "  L: bridge versionCode $(vcode $OLD) (want 42)"; OK=0; }
+[ "$(vcode $OLD)" = 43 ] || { res "  L: bridge versionCode $(vcode $OLD) (want 43)"; OK=0; }
 sb mklegacy --es alias $ALIAS
 [ "$(kv "$LINE" exists)" = true ] || OK=0
 sb mklegacy --es alias "hamzad:0:$PKG:mcsmoke_own0"

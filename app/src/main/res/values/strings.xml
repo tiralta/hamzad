@@ -420,4 +420,26 @@ https://github.com/Black00Z/Blacks-BlackBox
     <string name="prep_move_empty">هیچ نسخه‌ای کلید سخت‌افزاری ندارد؛ «پشتیبان امن» همه را با ورودشان می‌برد.</string>
     <string name="prep_capture">ضبط کلید (بدون ورود دوباره)</string>
     <string name="prep_rekey">ساخت دوباره‌ی کلیدهای ورود</string>
+    <!-- bridge 0.2.36e: automatic «ضبط کلید» inside «پشتیبان‌گیری الان» (SafeBackupActivity / AutoCapture) -->
+    <string name="auto_checking">در حال بررسی کلیدهای نسخه‌ها…</string>
+    <string name="auto_title">ضبط خودکار کلیدها و پشتیبان امن</string>
+    <string name="auto_count">نسخهٔ %1$s از %2$s</string>
+    <string name="auto_recording">این نسخه چند ثانیه خودکار باز می‌شود تا کارهای کلیدش ضبط شود، بعد بسته می‌شود. لطفاً به گوشی دست نزنید.</string>
+    <string name="auto_signed_out">این نسخه خارج شده، وارد شو و بعد «ادامه» رو بزن</string>
+    <string name="auto_signed_out_note">«باز کردن نسخه» را بزنید، وارد حساب شوید، به همزاد برگردید و «ادامه» را بزنید. اگر نسخه وارد حساب است، فقط «ادامه» را بزنید.</string>
+    <string name="auto_open_copy">باز کردن نسخه</string>
+    <string name="auto_continue">ادامه</string>
+    <string name="auto_skip">رد کردن این نسخه</string>
+    <string name="auto_cancel">لغو</string>
+    <string name="auto_keep_going">ادامهٔ کار</string>
+    <string name="auto_cancel_confirm">کار متوقف شود؟ پشتیبانی گرفته نمی‌شود.</string>
+    <string name="auto_cancelled">لغو شد؛ پشتیبانی گرفته نشد.</string>
+    <string name="auto_done_next">تمام شد. از این به بعد برنامهٔ قدیمی همزاد را باز نکنید. حالا در تیرالتا همزاد ۰٫۲٫۴۵ «بازیابی از پشتیبان» را بزنید.</string>
+    <string name="auto_close">بستن</string>
+    <string name="auto_res_recorded">کلید ضبط شد</string>
+    <string name="auto_res_nochip">کلید سخت‌افزاری نداشت</string>
+    <string name="auto_res_signed_in">بعد از ورود شما ادامه داده شد</string>
+    <string name="auto_res_skipped">رد شد</string>
+    <string name="auto_res_launch_failed">باز نشد</string>
+    <string name="auto_res_waiting">در انتظار</string>
 </resources>

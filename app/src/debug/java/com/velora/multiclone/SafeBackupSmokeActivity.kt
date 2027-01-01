@@ -34,6 +34,12 @@ import java.io.File
  *                                                     recorded operations, capture on; the phone's aliases
  *   --es step capture --ei slot N --ez on B         : «ضبط کلید» on/off for <pkg>@N (KeyMove.setCapture)
  *   --es step rekey --ei slot N                     : «ساخت دوباره‌ی کلیدهای ورود» for <pkg>@N (KeyMove.rekey)
+ * bridge 0.2.36e (automatic «ضبط کلید», .github/bridge-auto.sh):
+ *   --es step press                                 : opens «پشتیبان‌گیری و بازیابی» and runs the
+ *                                                     «پشتیبان‌گیری الان» handler (no toggles before)
+ *   --es step autocap [--es action continue|skip|cancel|open] : the run's state; an action is what the
+ *                                                     screen's «ادامه» / «رد کردن این نسخه» / «لغو» /
+ *                                                     «باز کردن نسخه» do
  */
 class SafeBackupSmokeActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,6 +135,22 @@ class SafeBackupSmokeActivity : Activity() {
                         val c = BackupService.listClones(app).first { it.packageName == pkg && it.slot == slot }
                         val r = com.velora.multiclone.backup.KeyMove.rekey(c)
                         "slot=$slot deleted=${r.deleted} hidden=${r.hidden} failed=${r.failed} fullRestore=${top.niunaijun.blackbox.core.softks.FullRestore.isOn(slot, pkg)}"
+                    }
+                    "press" -> {
+                        startActivity(android.content.Intent(app, com.velora.multiclone.backup.SafeBackupActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            .putExtra(com.velora.multiclone.backup.SafeBackupActivity.EXTRA_PRESS, "safe_now"))
+                        "pressed=true"
+                    }
+                    "autocap" -> {
+                        when (intent.getStringExtra("action")) {
+                            "continue" -> com.velora.multiclone.backup.AutoCapture.act(com.velora.multiclone.backup.AutoCapture.Action.CONTINUE)
+                            "skip" -> com.velora.multiclone.backup.AutoCapture.act(com.velora.multiclone.backup.AutoCapture.Action.SKIP)
+                            "cancel" -> com.velora.multiclone.backup.AutoCapture.act(com.velora.multiclone.backup.AutoCapture.Action.CANCEL)
+                            "open" -> com.velora.multiclone.backup.AutoCapture.openForSignIn(app)
+                        }
+                        val st = com.velora.multiclone.backup.AutoCapture.state
+                        "phase=${st.phase} index=${st.index + 1} of=${st.items.size} copy=${st.current?.let { "${it.clone.packageName}@${it.clone.slot}" } ?: "-"}"
                     }
                     "auto" -> {
                         val before = SafePrefs.lastBackupAt(app)

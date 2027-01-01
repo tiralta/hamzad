@@ -53,11 +53,23 @@ class SafeBackupActivity : AppCompatActivity() {
             addView(box)
         })
         if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_RESTORE, false)) box.post { startRestore() }
+        // debug builds only (CI .github/bridge-auto.sh): the same handler as tapping «پشتیبان‌گیری الان»
+        if (com.velora.multiclone.BuildConfig.DEBUG && savedInstanceState == null && intent.getStringExtra(EXTRA_PRESS) == "safe_now") {
+            box.post { backupNow() }
+        }
     }
+
+    private val autoListener: () -> Unit = { if (!isFinishing && !isDestroyed) show() }
 
     override fun onResume() {
         super.onResume()
+        AutoCapture.listen(autoListener)
         show()
+    }
+
+    override fun onPause() {
+        AutoCapture.unlisten(autoListener)
+        super.onPause()
     }
 
     override fun onDestroy() {
@@ -73,6 +85,7 @@ class SafeBackupActivity : AppCompatActivity() {
 
     private fun show() {
         box.removeAllViews()
+        if (AutoCapture.state.phase != AutoCapture.Phase.IDLE) { showAuto(); return }
         val title = text(getString(R.string.safe_title), 17f, getColor(R.color.hz_gold), bold = true)
         box.addView(title)
         HzGold.goldText(title)
@@ -286,8 +299,23 @@ class SafeBackupActivity : AppCompatActivity() {
 
     // ---- backup now ----
 
+    /**
+     * bridge 0.2.36e: copies with keys in the phone's chip get «ضبط کلید» by themselves first
+     * (AutoCapture: each is opened a few seconds, recorded, stopped), then the backup is written.
+     * Without such copies the backup is the same as before.
+     */
     private fun backupNow() {
         if (!SafePrefs.hasPassword(this)) { message(getString(R.string.safe_need_password)); return }
+        if (AutoCapture.running) { show(); return }
+        if (!SafeBackupWorker.ready(this)) { message(getString(R.string.safe_need_place)); return }
+        work(getString(R.string.auto_checking), { AutoCapture.candidates(applicationContext) }) { r ->
+            val list: List<com.velora.multiclone.core.Clone> = r.getOrElse { emptyList() }
+            if (list.isEmpty()) plainBackup()
+            else { AutoCapture.start(applicationContext, list); show() }
+        }
+    }
+
+    private fun plainBackup() {
         work(getString(R.string.safe_backing_up), {
             SafeBackupService.backupNow(applicationContext, BackupManifest.KIND_MANUAL)
         }) { r ->
@@ -415,6 +443,87 @@ class SafeBackupActivity : AppCompatActivity() {
         return lines.joinToString("\n\n").ifEmpty { getString(R.string.safe_restore_nothing) }
     }
 
+    // ---- bridge 0.2.36e: automatic «ضبط کلید» before the backup ----
+
+    private fun button(label: String, primary: Boolean, onClick: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 15f
+        setTextColor(if (primary) getColor(R.color.hz_gold_light) else Color.WHITE)
+        setTypeface(typeface, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        minimumHeight = dp(52)
+        setPadding(dp(14), dp(10), dp(14), dp(10))
+        background = GoldEdgeDrawable(radiusDp = 16f)
+        isClickable = true; isFocusable = true
+        contentDescription = label
+        setOnClickListener { onClick() }
+    }
+
+    private fun outcomeText(o: AutoCapture.Outcome?): String = getString(when (o) {
+        AutoCapture.Outcome.RECORDED -> R.string.auto_res_recorded
+        AutoCapture.Outcome.NO_CHIP -> R.string.auto_res_nochip
+        AutoCapture.Outcome.SIGNED_IN -> R.string.auto_res_signed_in
+        AutoCapture.Outcome.SKIPPED -> R.string.auto_res_skipped
+        AutoCapture.Outcome.LAUNCH_FAILED -> R.string.auto_res_launch_failed
+        null -> R.string.auto_res_waiting
+    })
+
+    private fun showAuto() {
+        val s = AutoCapture.state
+        val title = text(getString(R.string.auto_title), 17f, getColor(R.color.hz_gold), bold = true)
+        box.addView(title)
+        HzGold.goldText(title)
+        val cur = s.current
+        val n = PersianDigits.toPersian(s.index + 1)
+        val m = PersianDigits.toPersian(s.items.size)
+        when (s.phase) {
+            AutoCapture.Phase.RECORDING, AutoCapture.Phase.SIGN_IN -> {
+                box.addView(text(getString(R.string.auto_count, n, m), 13f, getColor(R.color.hz_text_dim)), lp(8))
+                box.addView(text(cur?.clone?.displayName ?: "", 20f, Color.WHITE, bold = true), lp(4))
+                if (s.phase == AutoCapture.Phase.RECORDING) {
+                    box.addView(text(getString(R.string.auto_recording), 14f, getColor(R.color.hz_gold_light)), lp(10))
+                } else {
+                    box.addView(text(getString(R.string.auto_signed_out), 16f, getColor(R.color.hz_gold_light), bold = true), lp(10))
+                    box.addView(text(getString(R.string.auto_signed_out_note), 13f, getColor(R.color.hz_text_dim)), lp(6))
+                    box.addView(button(getString(R.string.auto_open_copy), false) { AutoCapture.openForSignIn(this) }, lp(14))
+                    box.addView(button(getString(R.string.auto_continue), true) { AutoCapture.act(AutoCapture.Action.CONTINUE) }, lp(10))
+                }
+                box.addView(button(getString(R.string.auto_skip), false) { AutoCapture.act(AutoCapture.Action.SKIP) }, lp(10))
+                box.addView(button(getString(R.string.auto_cancel), false) {
+                    AlertDialog.Builder(this)
+                        .setMessage(R.string.auto_cancel_confirm)
+                        .setPositiveButton(R.string.auto_cancel) { _, _ -> AutoCapture.act(AutoCapture.Action.CANCEL) }
+                        .setNegativeButton(R.string.auto_keep_going, null)
+                        .show()
+                }, lp(10))
+            }
+            AutoCapture.Phase.BACKING_UP -> box.addView(text(getString(R.string.safe_backing_up), 15f, getColor(R.color.hz_gold_light), bold = true), lp(10))
+            AutoCapture.Phase.DONE -> {
+                val o = s.backup
+                if (o != null) {
+                    val where = o.sync.written.joinToString("، ") { whereName(it) }
+                    var msg = getString(R.string.safe_backup_done, PersianDigits.toPersian(o.manifest.clones.size), where)
+                    for ((w, t) in o.placeErrors) msg += "\n" + getString(R.string.safe_backup_partial, whereName(w), reason(t))
+                    box.addView(text(msg, 14f, Color.WHITE, bold = true), lp(10))
+                }
+                box.addView(text(getString(R.string.auto_done_next), 15f, getColor(R.color.hz_gold_light), bold = true), lp(12))
+            }
+            AutoCapture.Phase.CANCELLED -> box.addView(text(getString(R.string.auto_cancelled), 15f, Color.WHITE, bold = true), lp(10))
+            AutoCapture.Phase.FAILED -> box.addView(text(getString(R.string.safe_backup_failed,
+                s.error?.let { reason(it) } ?: ""), 15f, Color.WHITE, bold = true), lp(10))
+            AutoCapture.Phase.IDLE -> {}
+        }
+        // every copy of the run with its result so far
+        val lines = s.items.mapIndexed { i, item ->
+            val mark = if (i == s.index && item.outcome == null && AutoCapture.running) "◀ " else "• "
+            mark + item.clone.displayName + " — " + outcomeText(item.outcome)
+        }
+        if (lines.isNotEmpty()) box.addView(text(lines.joinToString("\n"), 13f, getColor(R.color.hz_text_dim)), lp(16))
+        if (!AutoCapture.running) {
+            box.addView(button(getString(R.string.auto_close), true) { AutoCapture.dismiss(); show() }, lp(16))
+        }
+    }
+
     // ---- bridge 0.2.36d «آماده‌سازی برای انتقال» ----
 
     private fun prepareMove() {
@@ -501,6 +610,8 @@ class SafeBackupActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_RESTORE = "safe_restore"
+        /** Debug builds only: "safe_now" runs the «پشتیبان‌گیری الان» handler (CI). */
+        const val EXTRA_PRESS = "hz_press"
         private const val REQ_FOLDER = 7101
         private const val REQ_FOLDER_RESTORE = 7102
         private const val REQ_FILE = 7103
