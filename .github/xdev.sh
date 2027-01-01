@@ -73,12 +73,29 @@ final() {
 timeout 30 adb shell svc power stayon true >/dev/null 2>&1 || true
 timeout 30 adb shell settings put system screen_off_timeout 1800000 >/dev/null 2>&1 || true
 res "  PIN: $(timeout 30 adb shell locksettings set-pin 1234 2>&1 | tr -d '\r' | head -1)"
+# 0.2.48 (audit of the phone B B3/B4 "not_authenticated" flake): Hamzad's answer is right, the emulator's
+# lock screen was up (IKeystoreServiceProxy.phoneLocked = KeyguardManager.isDeviceLocked: with the PIN set,
+# a boot / wake keyguard that was never dismissed counts as locked). Wake, dismiss and enter the PIN before
+# every phase that uses a screen-lock bound key, and log the state.
+unlock_phone() {
+  timeout 20 adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+  timeout 20 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+  sleep 2
+  if timeout 20 adb shell dumpsys window 2>/dev/null | grep -qE "mKeyguardShowing=true|isKeyguardShowing=true|mShowingLockscreen=true|mDreamingLockscreen=true"; then
+    timeout 20 adb shell input text 1234 >/dev/null 2>&1 || true
+    timeout 20 adb shell input keyevent 66 >/dev/null 2>&1 || true
+    sleep 2
+  fi
+  res "  unlock ($1): keyguard=$(timeout 20 adb shell dumpsys window 2>/dev/null | grep -oE 'mKeyguardShowing=(true|false)|isKeyguardShowing=(true|false)' | head -1)"
+}
+unlock_phone start
 
 if [ "$MODE" = A ]; then
   adb install -r apks/probe.apk 2>&1 | tail -1
   adb install -r apks/host.apk 2>&1 | tail -1
   timeout 30 adb shell "rm -rf $AUTO" || true
   echo "======== A1 copies, logins, vault, stand-in Google sign-in"
+unlock_phone A1
   dw prepare; probe_wait
   TOK0=$(tok); AID0=$(kv "$PROBE" aid); FID0=$(kv "$PROBE" fid); IID0=$(kv "$PROBE" iid); UUID0=$(kv "$PROBE" uuid)
   stop_all; dw launch --ei slot 1; probe_wait
@@ -222,6 +239,7 @@ echo "$(kv "$KLINE" google)" | grep -q "0>0_ok" || { res "  B2: Google services 
 verdict B2-key-only-restore $OK
 
 echo "======== B3 everything identical to phone A"
+unlock_phone B3
 OK=1
 GD=$(gs_read $HOST 0); GA=$(gs_aid $HOST 0)
 for sl in 0 1; do
@@ -263,6 +281,7 @@ done
 verdict B3b-same-android-id-and-install-ids-on-another-phone $OK
 
 echo "======== B4 nothing changes later: engine killed, Hamzad updated, phone app updated, copies relaunched"
+unlock_phone B4
 OK=1
 KS1=$(echo "$LINE" | grep -oE "$PKG@[01]_softKeys=[0-9]+" | sort | tr '\n' ' ')
 snap() { timeout 120 adb shell "run-as $HOST sh -c 'cd blackbox && for s in 0 1; do echo slot\$s; cat keystore/\$s/$PKG/android_id 2>/dev/null; echo; for f in data/user/\$s/$PKG/shared_prefs/mail_login.xml data/user/\$s/$PKG/files/session.txt data/user/\$s/$PKG/files/bound-session.bin data/user/\$s/$PKG/files/bound-aid.txt data/user/\$s/$PKG/files/auth-session.bin data/user/\$s/$PKG/files/att-pub.txt data/user/\$s/$PKG/files/acct-expected data/user/\$s/$PKG/app_webview/Default/Cookies data/user/\$s/$PKG/app_chrome/Default/History data/user/\$s/$PKG/no_backup/nb-token.txt data/user_de/\$s/$PKG/shared_prefs/de_login.xml; do md5sum \$f 2>/dev/null || echo missing \$f; done; done'" 2>/dev/null | tr -d '\r'; }
@@ -274,6 +293,7 @@ for round in kill update phoneapp; do
     phoneapp) res "  B4: phone app updated: $(timeout 120 adb install -r apks/probe-v2.apk 2>&1 | tr -d '\r' | tail -1)" ;;
   esac
   sleep 5
+  unlock_phone B4-$round
   for sl in 0 1; do
     eval "WT=\$TOK$sl; WA=\$AID$sl; WS=\$VSUM$sl"
     stop_all; dw launch --ei slot $sl; probe_wait

@@ -49,7 +49,12 @@ object TrashService {
             val m = LinkedHashMap<String, File>()
             m[CloneTrash.PART_DATA] = BEnvironment.getDataDir(pkg, slot)
             m[CloneTrash.PART_DE] = BEnvironment.getDeDataDir(pkg, slot)
-            if (BEnvironment.getExternalVirtualRoot() != null) m[CloneTrash.PART_EXT] = BEnvironment.getExternalDataDir(pkg, slot)
+            if (BEnvironment.getExternalVirtualRoot() != null) {
+                m[CloneTrash.PART_EXT] = BEnvironment.getExternalDataDir(pkg, slot)
+                // 0.2.48: Android/media and Android/obb go into the trash with the copy (the uninstall deleted obb)
+                m[CloneTrash.PART_MEDIA] = File(BEnvironment.getExternalUserDir(slot), "Android/media/$pkg")
+                m[CloneTrash.PART_OBB] = BEnvironment.getExternalObbDir(pkg, slot)
+            }
             return m
         }
 

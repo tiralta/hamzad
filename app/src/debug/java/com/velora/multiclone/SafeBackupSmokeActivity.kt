@@ -136,6 +136,8 @@ class SafeBackupSmokeActivity : Activity() {
                         // --ez failkeys true = every software-key import fails (the data must still come back)
                         com.velora.multiclone.backup.CloneOrigin.debugLikeOld = intent.getBooleanExtra("like045", false)
                         BackupService.debugFailKeyImport = intent.getBooleanExtra("failkeys", false)
+                        // 0.2.48 restorematch F: --ez failcommit true = every «جایگزینی» commit fails after the files went in
+                        BackupService.debugFailCommit = intent.getBooleanExtra("failcommit", false)
                         BackupService.lastKeyIssues.clear()
                         val job = SafeRestoreRunner.createDraft(app, f, opened.manifest, derived)
                         val only = intent.getStringExtra("only")
@@ -162,6 +164,7 @@ class SafeBackupSmokeActivity : Activity() {
                         val j = SafeRestoreRunner.job(app)!!
                         com.velora.multiclone.backup.CloneOrigin.debugLikeOld = false
                         BackupService.debugFailKeyImport = false
+                        BackupService.debugFailCommit = false
                         val line = "wrong=false restored=${j.doneCopies} matched=$matchedBefore replaced=${j.items.filter { it.state == RestoreJob.State.DONE && it.replace }.joinToString(",", "[", "]") { "${it.key}>${it.targetSlot}" }}" +
                             " keyIssues=${BackupService.lastKeyIssues.entries.joinToString(",", "[", "]") { "${it.key}:${it.value}" }}" +
                             " slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +

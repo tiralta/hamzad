@@ -23,6 +23,9 @@
 #   S  shifted : reinstall, 0.2.45 twice, the first set (0/1) deleted, slot 3 renamed «Work (2)» -> restore
 #                goes into 2/3, zero new copies, data = backup, signed in                           (gate)
 #   N  new     : only one copy left -> one filled + one new; no copy of the app -> all new          (gate)
+#   F  fail    : 0.2.48: a «جایگزینی» whose commit fails for good (twice) puts the copy's own data back (gate)
+#   T  trash   : 0.2.48: «حذف» takes Android/media + Android/obb into «کلون‌های حذف‌شده» (the engine's
+#                uninstall deleted obb, media stayed in the slot) and «بازیابی» brings them back     (gate)
 set -u
 OUT=smoke-out; mkdir -p $OUT
 . "$(dirname "$0")/adb-retry.sh"
@@ -251,6 +254,19 @@ launch 0
 [ "$(tok)" = "$TOK0" ] && [ "$(kv "$PROBE" fid)" = "$FID0" ] && [ "$(kv "$PROBE" aid)" = "$AID0" ] || { res "  L: data/identity not there after a start"; OK=0; }
 verdict L-data-back-even-when-keys-fail $OK
 
+# ---- F
+echo "======== F a replace that fails for good puts the copy's own data back"
+launch 0; launch 1
+stop_all
+sb fp; FPF0=$(kv "$LINE" fp)
+sb restore --es file pinned-p.keep --es password "$PW" --es onmatch default --ez failcommit true
+OK=1
+[ "$(kv "$LINE" restored)" = 0 ] && [ "$(kv "$LINE" failed)" = 2 ] && [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  F: restored=$(kv "$LINE" restored) failed=$(kv "$LINE" failed) live=$(kv "$LINE" live) errors=$(kv "$LINE" errors)"; OK=0; }
+sb fp; FPF1=$(kv "$LINE" fp)
+for s in 0 1; do [ "$(fpof "$FPF1" $s)" = "$(fpof "$FPF0" $s)" ] || { res "  F: slot $s data $(fpof "$FPF1" $s) != its own before $(fpof "$FPF0" $s)"; OK=0; }; done
+sb jobdismiss
+verdict F-failed-replace-rolled-back $OK
+
 # reinstall + 0.2.45's two restores (duplicates): [0,1,2,3]
 make_045_dups() {
   stop_all
@@ -339,5 +355,20 @@ sb fp; FPN2=$(kv "$LINE" fp)
 for s in 0 1; do fp_eq $s $s "$FPN2" || { res "  N2: slot $s data differs from the backup"; OK=0; }; done
 check_copy 0 "$TOK0" "$AID0" "$FID0"; [ $CHK = 1 ] || OK=0
 verdict N-new-copies-only-where-needed $OK
+
+# ---- T
+echo "======== T delete keeps Android/media + obb in the trash, restore brings them back"
+stop_all
+sb mediawrite --ei slot 1 --es tag trashT
+OK=1
+[ "$(kv "$LINE" wrote)" = "[$PKG:true,$PKG:true]" ] || res "  T (info) wrote=$(kv "$LINE" wrote)"
+dw delete --ei slot 1
+sb mediastate --ei slot 1
+[ "$(kv "$LINE" media)" = "-" ] && [ "$(kv "$LINE" obb)" = "-" ] || { res "  T: after «حذف» the slot still has media=$(kv "$LINE" media) obb=$(kv "$LINE" obb)"; OK=0; }
+stop_all
+dw restore --ei slot 1; res "  T: $(echo "$LINE" | cut -c1-200)"
+sb mediastate --ei slot 1
+[ "$(kv "$LINE" media)" = trashT ] && [ "$(kv "$LINE" obb)" = trashT ] || { res "  T: after «بازیابی» media=$(kv "$LINE" media) obb=$(kv "$LINE" obb) (want trashT)"; OK=0; }
+verdict T-trash-keeps-media-and-obb $OK
 
 final

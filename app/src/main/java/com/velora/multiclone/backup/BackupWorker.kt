@@ -36,6 +36,10 @@ class BackupWorker(context: Context, params: WorkerParameters) : Worker(context,
         // 0.2.21: never while the sign-in restore has not finished (a backup of a half-restored
         // phone would become "the newest backup of this install" and stop the restore resuming)
         if (BackupPrefs.autoRestorePending(c) != null) return Result.success()
+        // 0.2.48 (audit): never while a «بازیابی از پشتیبان» or «پشتیبان‌گیری الان» runs: this backup read the
+        // copies' folders with no lock, so it could save a copy whose data a «جایگزینی» had just moved aside
+        // (or half-restored files) as the newest account backup and prune older ones
+        if (SafeRestoreRunner.busy(c)) return Result.retry()
         runCatching { BackupService.migrateFullRestoreDefault(c) }
         return try {
             val token = GoogleAuth.tokenBlocking(c, email)
@@ -49,7 +53,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : Worker(context,
             }
             // No passphrase prompt in the background: the cached key is used; if it is missing
             // and the key file needs the optional passphrase, the backup waits for the app.
-            BackupService.backupToDrive(c, drive, email, BackupManifest.KIND_AUTO, stopClones = false, passphrase = null)
+            SafeBackupService.exclusive { BackupService.backupToDrive(c, drive, email, BackupManifest.KIND_AUTO, stopClones = false, passphrase = null) }
             Result.success()
         } catch (e: BackupService.UserMessage) {
             BackupPrefs.recordError(c, e.message)

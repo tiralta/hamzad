@@ -794,6 +794,7 @@ object BackupService {
             val to = real[part] ?: continue
             mergeMove(dir, to)
         }
+        if (com.velora.multiclone.BuildConfig.DEBUG && debugFailCommit && how == "replace") throw IOException("debug: commit refused")
         val keysDir = staged[BackupArchive.PART_KEYS]!!
         // 0.2.46 (owner: all local data must come back even when a key cannot): from here on nothing
         // about keys, recorded operations, identity or accounts can fail the copy or hold back its
@@ -870,6 +871,8 @@ object BackupService {
 
     /** Debug builds only (restorematch smoke L): every software-key import fails, the files must still come back. */
     @Volatile var debugFailKeyImport = false
+    /** Debug builds only (restorematch smoke F): a «جایگزینی» commit fails after its files were moved in. */
+    @Volatile var debugFailCommit = false
     /** Debug builds only (restorematch smoke): backups without copy ids, like the old app's. */
     @Volatile var debugNoCloneIds = false
 
@@ -903,6 +906,24 @@ object BackupService {
         mark.parentFile?.mkdirs()
         mark.writeText(stamp)
         Log.i(TAG, "replace $key -> $pkg@$slot: current data aside under $stamp")
+    }
+
+    /**
+     * 0.2.48 (audit): undoes [prepareReplace] after the commit of [key] into [pkg]@[slot] failed for good:
+     * what the commit put in so far goes aside under a new stamp, the copy's own data comes back (both
+     * only renamed, RestoreSafety.undo). Returns the stamp put back, or null when nothing was aside.
+     */
+    fun rollbackReplace(context: Context, jobId: String, key: String, pkg: String, slot: Int): String? {
+        val mark = File(jobDir(jobId), "$key.aside")
+        val stamp = mark.takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val entry = listSafety().firstOrNull { it.stamp == stamp }?.entries?.firstOrNull { it.packageName == pkg && it.slot == slot } ?: return null
+        engine { runCatching { BlackBoxCore.get().stopPackage(pkg, slot) } }
+        RestoreSafety.undo(safetyRoots(), entry, safetyTarget(pkg, slot), System.currentTimeMillis(), CloneLabels.get(pkg, slot) ?: "")
+        entry.customName?.let { CloneLabels.set(pkg, slot, it.ifEmpty { null }) }
+        mark.delete()
+        runCatching { deleteTree(existingDir(jobId, key)) }
+        runCatching { engine { Engine.syncGoogleServices(context.applicationContext, slot) } }
+        return stamp
     }
 
     // ---- 0.2.43: a slot's Google services (Google accounts, Play services / Store data) ----
@@ -1211,6 +1232,23 @@ object BackupService {
      * All or nothing (RestoreSafety.undo rolls back a failed rename).
      */
     fun undoRestore(context: Context, entry: RestoreSafety.Entry): UndoOutcome {
+        // 0.2.48 (audit): not while a restore or backup runs (it renames the same folders a commit or a
+        // backup is reading); under the backup/restore lock
+        if (SafeRestoreRunner.busy(context)) throw UserMessage(Msg.BUSY_RESTORE)
+        return SafeBackupService.exclusive { undoRestoreLocked(context, entry) }
+    }
+
+    /**
+     * 0.2.48 (audit) «پاک کردن» in «نسخه‌های کنار گذاشته‌شده», after the user confirmed: frees the space of
+     * one moved-aside entry (until 0.2.47 it was kept forever with no way to remove it).
+     */
+    fun discardSafety(context: Context, entry: RestoreSafety.Entry): Long {
+        if (SafeRestoreRunner.busy(context)) throw UserMessage(Msg.BUSY_RESTORE)
+        return SafeBackupService.exclusive { RestoreSafety.discard(safetyRoots(), entry) }
+            .also { Log.i(TAG, "discarded aside ${entry.key} ${entry.stamp}: $it bytes") }
+    }
+
+    private fun undoRestoreLocked(context: Context, entry: RestoreSafety.Entry): UndoOutcome {
         val pkg = entry.packageName
         val slot = entry.slot
         if (!phoneHas(context, pkg)) throw UserMessage(Msg.UNDO_APP_MISSING)
@@ -1430,6 +1468,7 @@ object Msg {
     const val KEYS_NOT_ON_PHONE = "کلید پشتیبان‌های این حساب روی این گوشی نیست. اگر گوشی را با «بازگردانی گوگل» راه نینداخته‌اید و کد بازیابی هم نساخته‌اید، این پشتیبان‌ها باز نمی‌شوند."
     const val UNDO_APP_MISSING = "برنامه‌ی این نسخه روی گوشی نصب نیست؛ اول آن را از فروشگاه نصب کنید."
     const val UNDO_NO_EXTERNAL = "حافظه‌ی Android/data همزاد در دسترس نیست؛ برگرداندن انجام نشد و چیزی جابه‌جا نشد."
+    const val BUSY_RESTORE = "یک بازیابی یا پشتیبان‌گیری در حال انجام است؛ بعد از تمام شدنش دوباره بزنید."
     const val UNDO_INSTALL_FAILED = "ساخت دوباره‌ی نسخه انجام نشد"
     const val UNDO_FAILED_SAFE = "برگرداندن انجام نشد. همه‌چیز سر جای قبلی‌اش ماند و چیزی پاک نشد."
     const val UNDO_FAILED_STUCK = "برگرداندن نیمه‌کاره ماند و بعضی پوشه‌ها برنگشتند. چیزی پاک نشده؛ جای فعلی آن‌ها:"

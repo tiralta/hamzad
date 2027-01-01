@@ -199,8 +199,8 @@ jobs:
     name: Restore into existing copies API ${{ matrix.api }}
     needs: build
     runs-on: ubuntu-latest
-    # 0.2.47: two more reinstall + 0.2.45-duplicate cases (D, S)
-    timeout-minutes: 90
+    # 0.2.47: two more reinstall + 0.2.45-duplicate cases (D, S); 0.2.48: F (failed replace rolled back), T (trash media/obb)
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:

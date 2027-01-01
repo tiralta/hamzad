@@ -43,7 +43,7 @@
     <string name="match_title">این نسخه‌ها الان روی گوشی هستند</string>
     <string name="match_intro">در پشتیبان، این نسخه‌ها همان نسخه‌هایی هستند که روی این گوشی داری. اطلاعات پشتیبان روی همان نسخه‌ها بیاید یا نسخهٔ جدید ساخته شود؟</string>
     <string name="match_row">• \u2068%1$s\u2069 ← روی «\u2068%2$s\u2069»</string>
-    <string name="match_note">قبل از جایگزینی، نسخهٔ موجود بسته می‌شود و اطلاعات فعلی‌اش پاک نمی‌شود؛ کنار گذاشته می‌شود و از «تنظیمات › ادغام نسخه‌های تکراری» قابل برگرداندن است.</string>
+    <string name="match_note">قبل از جایگزینی، نسخهٔ موجود بسته می‌شود و اطلاعات فعلی‌اش پاک نمی‌شود؛ کنار گذاشته می‌شود و از «تنظیمات › نسخه‌های کنار گذاشته‌شده» قابل برگرداندن است.</string>
     <string name="match_for_all">برای همه</string>
     <string name="match_for_one">این انتخاب فقط برای: «\u2068%1$s\u2069»</string>
     <string name="match_replace">جایگزینی اطلاعات نسخه‌های موجود</string>
@@ -53,7 +53,6 @@
     <string name="job_state_into">روی نسخهٔ موجود «\u2068%1$s\u2069»</string>
     <string name="job_state_new_beside">نسخهٔ جدید</string>
     <!-- 0.2.46 «ادغام نسخه‌های تکراری» -->
-    <string name="dup_menu">ادغام نسخه‌های تکراری</string>
     <string name="dup_hint">نسخه‌هایی که با دو بار بازیابی، دو بار ساخته شده‌اند</string>
     <string name="dup_note">هر جفت: نسخهٔ اصلی و نسخهٔ تکراری که از همان پشتیبان ساخته شده. «احتمالی» یعنی همزاد از روی برنامه، زمان بازیابی و شناسهٔ دستگاه نسخه حدس زده؛ قبل از هر کار بررسی کن. بدون تأیید تو چیزی پاک نمی‌شود.</string>
     <string name="dup_none">نسخهٔ تکراری پیدا نشد.</string>
@@ -80,6 +79,6 @@
     <!-- 0.2.47: restore fills the copies already on the phone by itself; duplicates go to the trash -->
     <string name="match_info">نسخه‌های موجود با اطلاعات پشتیبان جایگزین می‌شن</string>
     <string name="job_result_dups">%1$s نسخهٔ تکراری حذف شد (تا ۳۰ روز قابل برگرداندن)</string>
-    <string name="safety_hint">اطلاعات قبلی نسخه‌هایی که بازیابی جایگزین کرد؛ پاک نشده و قابل برگرداندن است.</string>
+    <string name="safety_hint">اطلاعات قبلی نسخه‌هایی که بازیابی جایگزین کرد؛ خودکار پاک نمی‌شود: می‌توانید برگردانید یا پاکش کنید.</string>
     <string name="job_err_damaged">فایل پشتیبان آسیب دیده یا دست‌کاری شده؛ هیچ نسخه‌ای از آن بازیابی نشد</string>
 </resources>

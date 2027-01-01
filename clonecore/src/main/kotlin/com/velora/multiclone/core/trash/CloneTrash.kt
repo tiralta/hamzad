@@ -97,8 +97,12 @@ class CloneTrash(
     private fun externalEntryDir(id: String) = externalTrash?.let { File(it, id) }
     private fun metaFile(id: String) = File(entryDir(id), META)
 
+    /**
+     * 0.2.48: Android/media and Android/obb (carried by backups since 0.2.44) live on the external
+     * root like Android/data, so their trash copy does too (a rename across roots would fail).
+     */
     fun trashPart(id: String, part: String): File? =
-        if (part == PART_EXT) externalEntryDir(id)?.let { File(it, PART_EXT) } else File(entryDir(id), part)
+        if (part in EXTERNAL_PARTS) externalEntryDir(id)?.let { File(it, part) } else File(entryDir(id), part)
 
     private fun keysFile(id: String) = File(entryDir(id), KEYS)
     private fun accountsFile(id: String) = File(entryDir(id), ACCOUNTS)
@@ -444,7 +448,16 @@ class CloneTrash(
         const val PART_DATA = "data"
         const val PART_DE = "de"
         const val PART_EXT = "ext"
-        val PARTS = listOf(PART_DATA, PART_DE, PART_EXT)
+        /**
+         * 0.2.48 (audit): <copy's sdcard>/Android/media/<pkg> and Android/obb/<pkg>. Until 0.2.47 «حذف»
+         * did not move them: the engine's uninstall then DELETED the copy's obb for good (a game's
+         * downloaded data, not in the trash, not back with «بازیابی»), and Android/media stayed in
+         * the slot, so the next copy there started with the deleted copy's media.
+         */
+        const val PART_MEDIA = "media"
+        const val PART_OBB = "obb"
+        val PARTS = listOf(PART_DATA, PART_DE, PART_EXT, PART_MEDIA, PART_OBB)
+        val EXTERNAL_PARTS = setOf(PART_EXT, PART_MEDIA, PART_OBB)
 
         /** Owner 2026-12-25: a deleted copy is kept 30 days (not 7), then removed for good. */
         const val RETENTION_DAYS = 30

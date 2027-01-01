@@ -89,6 +89,10 @@
     <!-- «نسخه‌های کنار گذاشته‌شده» (restore-safety) -->
     <string name="safety_title">نسخه‌های کنار گذاشته‌شده</string>
     <string name="safety_note">وقتی بازیابی با «جایگزین کن» انجام شود، داده‌ی قبلی نسخه پاک نمی‌شود و این‌جا نگه داشته می‌شود. با «برگرداندن» همان داده سر جایش برمی‌گردد و داده‌ی فعلی نسخه هم پاک نمی‌شود؛ خودش این‌جا کنار گذاشته می‌شود.</string>
+    <string name="safety_discard">پاک کردن این داده</string>
+    <string name="safety_discard_confirm">دادهٔ کنار گذاشتهٔ «%1$s» (%2$s، %3$s) برای همیشه پاک شود؟ خود نسخه و اطلاعات فعلی‌اش دست نمی‌خورد، ولی این داده دیگر برنمی‌گردد.</string>
+    <string name="safety_discard_yes">پاک شود</string>
+    <string name="safety_discard_done">دادهٔ کنار گذاشتهٔ «%1$s» پاک شد.</string>
     <string name="safety_empty">چیزی کنار گذاشته نشده است.</string>
     <string name="safety_loading">در حال خواندن…</string>
     <string name="safety_load_failed">فهرست خوانده نشد: %1$s</string>

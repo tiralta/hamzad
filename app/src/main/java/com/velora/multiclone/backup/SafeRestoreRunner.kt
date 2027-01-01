@@ -199,7 +199,9 @@ object SafeRestoreRunner {
     private fun save(c: Context) {
         val j = job ?: return
         val tmp = File(dir(c), "job.json.tmp")
-        tmp.writeText(j.encode())
+        // 0.2.48 (audit): synced before the rename, so a power cut never leaves an empty job file (the
+        // runner would forget a copy half-way through its commit)
+        java.io.FileOutputStream(tmp).use { it.write(j.encode().toByteArray(Charsets.UTF_8)); it.fd.sync() }
         if (!tmp.renameTo(jobFile(c))) { jobFile(c).delete(); tmp.renameTo(jobFile(c)) }
     }
 
@@ -531,11 +533,11 @@ object SafeRestoreRunner {
                         runCatching { SafeBackupService.exclusive { BackupService.restoreGoogleSlot(c, gsvcCommit, entry.slot, item.targetSlot, j.id) } }
                             .onFailure { CrashLog.record("safe restore google services ${entry.slot}", it) }
                     }
+                    val how = if (item.replace && item.matched && item.targetSlot == item.matchSlot) "replace" else "new"
                     try {
                         // 0.2.46 «جایگزینی اطلاعات نسخه‌های موجود»: the copy already on the phone is
                         // force-stopped and its current data moved aside (never deleted) before the
                         // backup goes into it; its recorded chip operations are merged in the commit
-                        val how = if (item.replace && item.matched && item.targetSlot == item.matchSlot) "replace" else "new"
                         if (how == "replace") SafeBackupService.exclusive { BackupService.prepareReplace(j.id, item.key, item.packageName, item.targetSlot) }
                         val found = SafeBackupService.exclusive { BackupService.commitStaged(c, m, entry, item.targetSlot, j.id, how) }
                         synchronized(lock) { j.markDone(item); save(c) }
@@ -547,7 +549,8 @@ object SafeRestoreRunner {
                         runCatching { BackupService.restorePresentation(c, m, steps) }.onFailure { CrashLog.record("safe restore layout", it) }
                     } catch (t: Throwable) {
                         CrashLog.record("safe restore commit ${item.key}", t)
-                        synchronized(lock) { j.markFailed(item, t.message ?: t.javaClass.simpleName); save(c) }
+                        val why = t.message ?: t.javaClass.simpleName
+                        synchronized(lock) { j.markFailed(item, why); save(c) }
                     }
                     changed(c, force = true)
                     // 0.2.41: once the queue is empty, copies that failed for a passing reason get one more try
@@ -562,6 +565,15 @@ object SafeRestoreRunner {
                 }
             }
             driveStop.set(true)
+            // 0.2.48 (audit): a «جایگزینی» that failed for good (after its one retry, or left FAILED by a kill)
+            // puts the copy's own data back; until 0.2.47 the copy stayed with its data moved aside and part of
+            // the backup in it. Only copies whose data this job moved aside (its «.aside» mark) are touched.
+            val failedReplaces = synchronized(lock) { j.items.filter { i -> i.state == RestoreJob.State.FAILED && i.replace && i.matched } }
+            for (fi in failedReplaces) {
+                runCatching { SafeBackupService.exclusive { BackupService.rollbackReplace(c, j.id, fi.key, fi.packageName, fi.matchSlot) } }
+                    .onSuccess { st -> if (st != null) Log.i(TAG, "replace of ${fi.key} failed: the copy's own data is back (aside $st)") }
+                    .onFailure { t -> CrashLog.record("safe restore rollback ${fi.key}", t) }
+            }
             // 0.2.47 (owner): duplicates an earlier restore made of the copies just filled go to
             // «کلون‌های حذف‌شده» by themselves (30 days, restorable); once per job (a restart skips it)
             if (j.dupsRemoved == null) {

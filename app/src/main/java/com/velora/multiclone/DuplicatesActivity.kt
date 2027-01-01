@@ -72,6 +72,14 @@ class DuplicatesActivity : HzScreen() {
                     work({ BackupService.undoRestore(applicationContext, e); getString(R.string.safety_undo_done, label) })
                 }
             })
+            // 0.2.48 (audit): what was moved aside can also be removed for good (it used the space of a
+            // second copy forever); only after a confirm that names the copy, its date and its size
+            box.addView(pill(getString(R.string.safety_discard)) {
+                val size = android.text.format.Formatter.formatShortFileSize(this, e.bytes)
+                confirm(getString(R.string.safety_discard_confirm, label, when_(s.at ?: 0), size), getString(R.string.safety_discard_yes)) {
+                    work({ BackupService.discardSafety(applicationContext, e); getString(R.string.safety_discard_done, label) })
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(8) })
         }
     }
 

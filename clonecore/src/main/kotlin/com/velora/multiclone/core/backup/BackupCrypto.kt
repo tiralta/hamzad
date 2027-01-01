@@ -260,7 +260,11 @@ object BackupCrypto {
                 header.fileSalt?.let { fileKey(k, it) } ?: k
             }
         }
-        return DecryptingStream(din, SecretKeySpec(key, "AES"), header.bytes, header.chunkSize)
+        // 0.2.48 (audit): account keys (key id) and passwords (check value) are proven right before the
+        // first chunk, so a bad tag there is a changed file, not a wrong key ("wrong password" made the
+        // user retype a correct one for a tampered or damaged file)
+        val verified = header.info is HeaderInfo.Account || header.info is HeaderInfo.Password
+        return DecryptingStream(din, SecretKeySpec(key, "AES"), header.bytes, header.chunkSize, verified)
     }
 
     /**
@@ -409,6 +413,7 @@ object BackupCrypto {
         private val key: SecretKeySpec,
         private val header: ByteArray,
         private val chunkSize: Int,
+        private val keyVerified: Boolean = false,
     ) : InputStream() {
         private var buf = ByteArray(0)
         private var pos = 0
@@ -439,7 +444,7 @@ object BackupCrypto {
             buf = try {
                 cipher.doFinal(ct)
             } catch (e: AEADBadTagException) {
-                if (index == 0) throw IOException(WrongKey("wrong key or passphrase"))
+                if (index == 0 && !keyVerified) throw IOException(WrongKey("wrong key or passphrase"))
                 throw CorruptBackup("backup file is damaged (chunk $index)")
             }
             pos = 0

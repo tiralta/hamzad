@@ -251,6 +251,34 @@ object RestoreSafety {
         return UndoResult(if (hasCurrent) stamp else null, entry.parts.map { it.name }, entry.keysDir != null)
     }
 
+    /**
+     * 0.2.48 (audit): «پاک کردن» of one entry, only after the user confirmed it. Until 0.2.47 what a
+     * «جایگزینی» restore moved aside was kept forever with no way to remove it, so every restore into
+     * existing copies doubled the space they use. Removes exactly [entry]'s parts and keys (links are
+     * removed, never followed), then its folders when empty. Returns the bytes freed.
+     */
+    fun discard(roots: Roots, entry: Entry): Long {
+        val freed = entry.bytes
+        for (p in entry.parts) deleteNoFollow(p.dir)
+        entry.keysDir?.let { deleteNoFollow(it) }
+        for (base in listOfNotNull(roots.internal, roots.external).distinctBy { it.absolutePath }) {
+            val e = entryDir(base, entry.stamp, entry.packageName, entry.slot)
+            if (e.isDirectory) {
+                File(e, ORIGIN_FILE).delete(); File(e, NAME_FILE).delete()
+                if (e.listFiles().isNullOrEmpty()) e.delete()
+            }
+            val s = File(base, "$DIR/${entry.stamp}")
+            if (s.isDirectory && s.listFiles().isNullOrEmpty()) s.delete()
+        }
+        return freed
+    }
+
+    private fun deleteNoFollow(f: File) {
+        if (Files.isSymbolicLink(f.toPath())) { f.delete(); return }
+        if (f.isDirectory) f.listFiles()?.forEach { deleteNoFollow(it) }
+        f.delete()
+    }
+
     private fun readSmall(f: File): String? = runCatching { if (f.isFile && f.length() < 4096) f.readText() else null }.getOrNull()
 
     fun du(f: File): Long {
