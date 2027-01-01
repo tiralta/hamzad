@@ -68,8 +68,15 @@ object RestoreSafety {
 
     fun formatStamp(at: Long): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(at))
 
+    /**
+     * 0.2.46: Android/media and Android/obb (carried since 0.2.44) live on the external root like
+     * Android/data; moving them aside onto the internal root was a cross-filesystem rename that always
+     * failed, so a «جایگزینی» restore (and an undo) of a copy with such a folder could never run.
+     */
+    private val EXTERNAL_PARTS = setOf(BackupArchive.PART_EXT, BackupArchive.PART_MEDIA, BackupArchive.PART_OBB)
+
     private fun baseFor(roots: Roots, part: String): File? =
-        if (part == BackupArchive.PART_EXT) roots.external else roots.internal
+        if (part in EXTERNAL_PARTS) roots.external else roots.internal
 
     fun partDir(roots: Roots, stamp: String, pkg: String, slot: Int, part: String): File? =
         baseFor(roots, part)?.let { File(it, "$DIR/$stamp/${BackupArchive.cloneKey(pkg, slot)}/$part") }
@@ -103,7 +110,7 @@ object RestoreSafety {
                     if (parseKey(e.name) == null) continue
                     val k = s.name to e.name
                     for (p in BackupArchive.PARTS) {
-                        val isExtPart = p == BackupArchive.PART_EXT
+                        val isExtPart = p in EXTERNAL_PARTS
                         val inRightRoot = if (isExtPart) base == roots.external else base == roots.internal
                         val d = File(e, p)
                         if (inRightRoot && d.isDirectory) parts.getOrPut(k) { ArrayList() } += Part(p, d, du(d))

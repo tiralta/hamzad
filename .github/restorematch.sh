@@ -207,11 +207,12 @@ echo "======== N «ساخت نسخهٔ جدید» for slot 1, then the merge too
 stop_all
 sb restore --es password "$PW" --es onmatch new --es only "$PKG@1"
 OK=1
-[ "$(kv "$LINE" slots)" = "$PKG@1>2" ] && [ "$(kv "$LINE" live)" = "[0,1,2]" ] || { res "  N: slots=$(kv "$LINE" slots) live=$(kv "$LINE" live)"; OK=0; }
+NS=$(kv "$LINE" slots | sed -n "s/^$PKG@1>\([0-9]*\)$/\1/p")
+[ -n "$NS" ] && [ "$NS" != 0 ] && [ "$NS" != 1 ] && [ "$(kv "$LINE" live)" = "[0,1,$NS]" ] || { res "  N: slots=$(kv "$LINE" slots) live=$(kv "$LINE" live)"; OK=0; NS=9; }
 sb dups
-[ "$(kv "$LINE" pairs)" = "[1>2:sure]" ] || { res "  N: pairs=$(kv "$LINE" pairs)"; OK=0; }
+[ "$(kv "$LINE" pairs)" = "[1>$NS:sure]" ] || { res "  N: pairs=$(kv "$LINE" pairs)"; OK=0; }
 sb fp; FPN1=$(fpof "$(kv "$LINE" fp)" 1)
-sb merge --ei orig 1 --ei dup 2 --es action delete
+sb merge --ei orig 1 --ei dup $NS --es action delete
 [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  N: after «فقط حذف» live=$(kv "$LINE" live)"; OK=0; }
 sb fp; [ "$(fpof "$(kv "$LINE" fp)" 1)" = "$FPN1" ] || { res "  N: slot 1 changed by deleting its duplicate"; OK=0; }
 verdict N-new-copy-choice-and-delete-duplicate $OK

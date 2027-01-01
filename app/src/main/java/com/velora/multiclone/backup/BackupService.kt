@@ -1214,7 +1214,7 @@ object BackupService {
         val pkg = entry.packageName
         val slot = entry.slot
         if (!phoneHas(context, pkg)) throw UserMessage(Msg.UNDO_APP_MISSING)
-        if (entry.parts.any { it.name == BackupArchive.PART_EXT } && BEnvironment.getExternalVirtualRoot() == null) {
+        if (entry.parts.any { it.name == BackupArchive.PART_EXT || it.name in BackupArchive.FORMAT4_PARTS } && BEnvironment.getExternalVirtualRoot() == null) {
             throw UserMessage(Msg.UNDO_NO_EXTERNAL)
         }
         var reinstalled = false
