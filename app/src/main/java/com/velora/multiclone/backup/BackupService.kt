@@ -364,6 +364,10 @@ object BackupService {
             if (keys != null) blobs[BackupArchive.KEYS_FILE] = keys
             if (accounts != null && accounts.isNotEmpty()) blobs[BackupArchive.ACCOUNTS_FILE] = accounts
             if (identity != null) blobs[CopyIdentity.BLOB] = identity
+            // 0.2.46: the copy's recorded chip operations («ضبط کلید») go on to the next move too
+            runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.exportPlain(c.slot, c.packageName) }
+                .onFailure { CrashLog.record("backup recorded chip operations ${c.packageName}@${c.slot}", it) }.getOrNull()
+                ?.let { blobs[top.niunaijun.blackbox.core.softks.HwOpCache.BLOB] = it }
             BackupArchive.Source(
                 BackupManifest.Entry(
                     c.packageName, c.slot, c.appLabel, c.customName, vn, vc,
@@ -383,6 +387,9 @@ object BackupService {
                     hardwareKeyReasons = hardwareKeyReasons(c.packageName, c.slot, hardware?.contains(c.packageName to c.slot) == true),
                     // 0.2.45 «ضبط کلید»: chip operations recorded in the old app, carried on to the next move
                     hwOps = if (blobs.containsKey(top.niunaijun.blackbox.core.softks.HwOpCache.BLOB)) top.niunaijun.blackbox.core.softks.HwOpCache.count(c.slot, c.packageName) else 0,
+                    // 0.2.46: which copy this is, so a restore finds it again instead of making a second one
+                    cloneId = if (debugNoCloneIds) null else runCatching { CloneOrigin.ensureId(c.slot, c.packageName) }.getOrNull(),
+                    lineage = if (debugNoCloneIds) emptyList() else runCatching { CloneOrigin.read(c.slot, c.packageName).sources }.getOrDefault(emptyList()),
                 ),
                 parts(c.packageName, c.slot),
                 blobs,
@@ -659,7 +666,9 @@ object BackupService {
                         hwOpBlobs[s.entry.key] = bytes
                     } else if (s != null && name == BackupArchive.KEYS_FILE) {
                         // before the copy's first start: its keys, re-encrypted for this install
-                        FullRestore.importPlain(s.targetSlot, s.entry.packageName, bytes, "restore-$stamp")
+                        // (0.2.46: a key failure never stops the rest of the files)
+                        runCatching { FullRestore.importPlain(s.targetSlot, s.entry.packageName, bytes, "restore-$stamp") }
+                            .onFailure { CrashLog.record("restore keys ${s.entry.key}", it) }
                     } else if (s != null && name == CopyIdentity.BLOB) {
                         // 0.2.42: the copy keeps its ANDROID_ID (before its first start)
                         restoreIdentity(s.targetSlot, s.entry.packageName, bytes, s.entry.key)
@@ -770,7 +779,7 @@ object BackupService {
      * first process of a restored copy can only ever see the restored files.
      * Returns the files found in the copy's folders afterwards (checked against the backup).
      */
-    fun commitStaged(context: Context, manifest: BackupManifest, entry: BackupManifest.Entry, slot: Int, jobId: String): Long {
+    fun commitStaged(context: Context, manifest: BackupManifest, entry: BackupManifest.Entry, slot: Int, jobId: String, how: String = "new"): Long {
         val staged = stagingParts(jobId, entry.key)
         val wasInstalled = engine {
             runCatching { BlackBoxCore.get().createUser(slot) }
@@ -786,30 +795,45 @@ object BackupService {
             mergeMove(dir, to)
         }
         val keysDir = staged[BackupArchive.PART_KEYS]!!
+        // 0.2.46 (owner: all local data must come back even when a key cannot): from here on nothing
+        // about keys, recorded operations, identity or accounts can fail the copy or hold back its
+        // files; each failure is noted and the copy is still installed with all its data
+        val keyIssues = ArrayList<String>()
+        fun soft(what: String, block: () -> Unit) {
+            runCatching {
+                if (com.velora.multiclone.BuildConfig.DEBUG && debugFailKeyImport && what == "keys") throw IOException("debug: key import refused")
+                block()
+            }.onFailure { t -> keyIssues += what; CrashLog.record("restore $what ${entry.key}", t) }
+        }
         // software keys before the first start too (the copy's keystore reads them at start)
         File(keysDir, BackupArchive.KEYS_FILE).takeIf { it.isFile }?.let { f ->
-            FullRestore.importPlain(slot, entry.packageName, f.readBytes(), "restore-$jobId")
+            soft("keys") { FullRestore.importPlain(slot, entry.packageName, f.readBytes(), "restore-$jobId") }
             f.delete()
         }
         // 0.2.45 «ضبط کلید»: after the software keys, the recorded chip operations and a software
-        // stand-in for each recorded chip key (the copy answers them with no sign-in)
-        File(keysDir, top.niunaijun.blackbox.core.softks.HwOpCache.BLOB).takeIf { it.isFile }?.let { f ->
-            runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.importPlain(slot, entry.packageName, f.readBytes()) }
-                .onSuccess { Log.i(TAG, "restore recorded chip operations ${entry.key} -> slot $slot: stand-ins=$it") }
-                .onFailure { CrashLog.record("restore recorded chip operations ${entry.key}", it) }
-            f.delete()
+        // stand-in for each recorded chip key (the copy answers them with no sign-in).
+        // 0.2.46: into an existing copy the records it had are kept too (merged, the backup's win)
+        val kept = existingDir(jobId, entry.key)
+        val existingOps = File(kept, EXISTING_HWOPS).takeIf { it.isFile }?.readBytes()
+        val backupOps = File(keysDir, top.niunaijun.blackbox.core.softks.HwOpCache.BLOB).takeIf { it.isFile }?.readBytes()
+        val ops = top.niunaijun.blackbox.core.softks.HwOpCache.mergePlain(existingOps, backupOps) ?: backupOps
+        if (ops != null) {
+            soft("hwops") {
+                val n = top.niunaijun.blackbox.core.softks.HwOpCache.importPlain(slot, entry.packageName, ops)
+                Log.i(TAG, "restore recorded chip operations ${entry.key} -> slot $slot: stand-ins=$n merged=${existingOps != null}")
+            }
         }
+        File(keysDir, top.niunaijun.blackbox.core.softks.HwOpCache.BLOB).delete()
         // 0.2.44: from now on a key this copy looks for in vain is noted (it stayed in the old phone's chip)
         runCatching { FullRestore.markRestored(slot, entry.packageName, "restore-$jobId") }
         // 0.2.42: and its ANDROID_ID, before the first start (apps tie their sign-in to it)
-        File(keysDir, CopyIdentity.BLOB).takeIf { it.isFile }?.let { f ->
-            restoreIdentity(slot, entry.packageName, f.readBytes(), entry.key)
+        val idBlob = File(keysDir, CopyIdentity.BLOB).takeIf { it.isFile }
+            ?: File(kept, EXISTING_IDENTITY).takeIf { it.isFile } // «جایگزینی» from a backup without one: the copy keeps its own
+        idBlob?.let { f ->
+            soft("identity") { restoreIdentity(slot, entry.packageName, f.readBytes(), entry.key) }
             f.delete()
         }
-        if (entry.fullRestore) {
-            runCatching { FullRestore.setOn(slot, entry.packageName, true) }
-                .onFailure { CrashLog.record("restore full-restore flag ${entry.key}", it) }
-        }
+        if (entry.fullRestore) soft("fullRestore") { FullRestore.setOn(slot, entry.packageName, true) }
         engine {
             if (!wasInstalled && !BlackBoxCore.get().isInstalled(entry.packageName, slot)) {
                 val r = BlackBoxCore.get().installPackageAsUser(entry.packageName, slot)
@@ -820,19 +844,65 @@ object BackupService {
         File(keysDir, BackupArchive.ACCOUNTS_FILE).takeIf { it.isFile }?.let { f ->
             val n = runCatching { engine { BAccountManager.get().importAccounts(slot, entry.packageName, f.readBytes()) } }
                 .onFailure { CrashLog.record("restore accounts ${entry.key}", it) }.getOrDefault(-1)
-            if (n < 0) CrashLog.note("restore accounts ${entry.key}: not restored")
+            if (n < 0) { CrashLog.note("restore accounts ${entry.key}: not restored"); keyIssues += "accounts" }
             Log.i(TAG, "restore accounts ${entry.key} -> slot $slot: $n")
             f.delete()
         }
         CloneLabels.set(entry.packageName, slot, entry.customName)
+        // 0.2.46: which copy this is now (its id kept through a «جایگزینی», the backup's ids added)
+        val keep = File(kept, EXISTING_ORIGIN).takeIf { it.isFile }?.let { CloneOrigin.parse(it.readText()) }
+        CloneOrigin.recordRestore(slot, entry.packageName,
+            com.velora.multiclone.core.backup.RestoreMatch.sourcesOf(entry.cloneId, entry.lineage, manifest.device.installId, entry.key), jobId, how, keep)
         runCatching { engine { Engine.syncGoogleServices(context.applicationContext, slot) } }
         // anything the install woke up was started on the restored files; still, the user's first
         // start is a clean one
         runCatching { engine { BlackBoxCore.get().stopPackage(entry.packageName, slot) } }
         dropStaging(jobId, entry.key)
+        runCatching { File(jobDir(jobId), "${entry.key}.aside").delete(); deleteTree(kept) }
         val found = real.values.sumOf { countFiles(it) }
-        Log.i(TAG, "commit ${entry.key} -> slot $slot: files in backup=${entry.files} found=$found")
+        if (keyIssues.isNotEmpty()) lastKeyIssues[entry.key] = keyIssues.joinToString("+")
+        Log.i(TAG, "commit ${entry.key} -> slot $slot ($how): files in backup=${entry.files} found=$found keyIssues=${keyIssues.joinToString("+").ifEmpty { "none" }}")
         return found
+    }
+
+    /** 0.2.46: per copy key, what of its sign-in could not be put back (the copy and its files were). */
+    val lastKeyIssues = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Debug builds only (restorematch smoke L): every software-key import fails, the files must still come back. */
+    @Volatile var debugFailKeyImport = false
+    /** Debug builds only (restorematch smoke): backups without copy ids, like the old app's. */
+    @Volatile var debugNoCloneIds = false
+
+    /** What a «جایگزینی» kept of the existing copy for its commit (beside the staging, survives a retry). */
+    private fun existingDir(jobId: String, key: String) = File(jobDir(jobId), "$key.existing")
+    private const val EXISTING_HWOPS = "hwops.existing.bin"
+    private const val EXISTING_ORIGIN = "origin.existing.txt"
+    private const val EXISTING_IDENTITY = "identity.existing.txt"
+
+    /**
+     * 0.2.46 «جایگزینی اطلاعات نسخه‌های موجود»: before backup copy [key] is committed INTO the
+     * existing copy [pkg]@[slot]: the copy is force-stopped, its recorded chip operations and its
+     * origin are kept for the commit (merged), and its current data, keys and identity are moved
+     * aside into «restore-safety» (renamed, never deleted; undo in «نسخه‌های کنار گذاشته‌شده»).
+     * Once per job and copy (a kill after it does not move the restored files aside again).
+     */
+    fun prepareReplace(jobId: String, key: String, pkg: String, slot: Int) {
+        val mark = File(jobDir(jobId), "$key.aside")
+        if (mark.isFile) return
+        engine {
+            runCatching { BlackBoxCore.get().stopPackage(pkg, slot) }
+        }
+        val keysDir = existingDir(jobId, key).apply { mkdirs() }
+        runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.exportPlain(slot, pkg) }.getOrNull()
+            ?.let { File(keysDir, EXISTING_HWOPS).writeBytes(it) }
+        runCatching { File(FullRestore.dir(slot, pkg), CloneOrigin.FILE).takeIf { it.isFile }?.readText() }.getOrNull()
+            ?.let { File(keysDir, EXISTING_ORIGIN).writeText(it) }
+        runCatching { CopyIdentity.read(slot, pkg) }.getOrNull()?.let { File(keysDir, EXISTING_IDENTITY).writeBytes(CopyIdentity.encode(it)) }
+        val stamp = RestoreSafety.newStamp(safetyRoots(), System.currentTimeMillis())
+        moveAside(pkg, slot, stamp)
+        mark.parentFile?.mkdirs()
+        mark.writeText(stamp)
+        Log.i(TAG, "replace $key -> $pkg@$slot: current data aside under $stamp")
     }
 
     // ---- 0.2.43: a slot's Google services (Google accounts, Play services / Store data) ----
@@ -940,7 +1010,9 @@ object BackupService {
                 }
                 val keysDir = staged[BackupArchive.PART_KEYS]!!
                 File(keysDir, BackupArchive.KEYS_FILE).takeIf { it.isFile }?.let { f ->
-                    FullRestore.importPlain(target, e.packageName, f.readBytes(), "restore-$jobId")
+                    // 0.2.46: a key failure never holds back the services' files
+                    runCatching { FullRestore.importPlain(target, e.packageName, f.readBytes(), "restore-$jobId") }
+                        .onFailure { CrashLog.record("restore google keys ${e.key}", it) }
                     f.delete()
                 }
                 runCatching { FullRestore.markRestored(target, e.packageName, "restore-$jobId") }
@@ -1167,6 +1239,108 @@ object BackupService {
         runCatching { engine { Engine.syncGoogleServices(context.applicationContext, slot) } }
         Log.i(TAG, "undo restore ${entry.key} from ${entry.stamp}: back=${result.partsBack} keys=${result.keysBack} current-aside=${result.newStamp} reinstalled=$reinstalled")
         return UndoOutcome(entry, result, reinstalled)
+    }
+
+    /**
+     * Debug/smoke (restorematch): a fingerprint of the copy's local data (every carried file: path,
+     * size, content) and the file count; what a restore must bring back whatever happens to keys.
+     */
+    fun dataFingerprint(pkg: String, slot: Int): Pair<Long, String> {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        var n = 0L
+        fun walk(root: File, rel: String, top: Boolean) {
+            if (java.nio.file.Files.isSymbolicLink(root.toPath())) return
+            val kids = root.listFiles()?.sortedBy { it.name } ?: return
+            for (k in kids) {
+                if (java.nio.file.Files.isSymbolicLink(k.toPath())) continue
+                if (k.isDirectory) { if (!(top && k.name in BackupArchive.NOT_CARRIED_TOP)) walk(k, "$rel/${k.name}", false) }
+                else if (k.isFile) {
+                    n++
+                    md.update("$rel/${k.name}\u0000${k.length()}\u0000".toByteArray())
+                    k.inputStream().use { i -> val b = ByteArray(64 * 1024); while (true) { val r = i.read(b); if (r <= 0) break; md.update(b, 0, r) } }
+                }
+            }
+        }
+        for ((part, dir) in parts(pkg, slot)) if (dir.isDirectory) walk(dir, part, true)
+        return n to md.digest().joinToString("") { "%02x".format(it) }.take(16)
+    }
+
+    // ---- 0.2.46 «ادغام نسخه‌های تکراری» ----
+
+    /** A pair the screen shows: the copies and whether it is sure («قطعی») or a guess («احتمالی»). */
+    data class DupPair(val original: Clone, val duplicate: Clone, val sure: Boolean, val originalAt: Long, val duplicateAt: Long)
+
+    /** Copies restored twice (original + duplicate). Reads files only (plus the copy list). */
+    fun findDuplicates(context: Context): List<DupPair> {
+        val clones = listClones(context)
+        val info = clones.map { c ->
+            val o = CloneOrigin.read(c.slot, c.packageName)
+            val mark = CloneOrigin.restoreMark(c.slot, c.packageName)
+            val at = if (o.restoredAt > 0) o.restoredAt else mark?.first ?: 0L
+            val job = if (o.restoredAt > 0) o.job else mark?.second
+            c to com.velora.multiclone.core.backup.DuplicateFinder.Copy(c.packageName, c.slot, c.customName,
+                o.id?.let { "c:$it" }, o.sources.toSet(), at, job, runCatching { CopyIdentity.read(c.slot, c.packageName) }.getOrNull())
+        }
+        val byKey = info.associate { (c, d) -> "${d.packageName}@${d.slot}" to c }
+        return com.velora.multiclone.core.backup.DuplicateFinder.find(info.map { it.second }).mapNotNull { p ->
+            val o = byKey["${p.original.packageName}@${p.original.slot}"] ?: return@mapNotNull null
+            val d = byKey["${p.duplicate.packageName}@${p.duplicate.slot}"] ?: return@mapNotNull null
+            DupPair(o, d, p.sure, p.original.restoredAt, p.duplicate.restoredAt)
+        }
+    }
+
+    /**
+     * «نگه‌داشتن اطلاعات بازیابی‌شده»: the duplicate's data (the newer restore), keys, recorded chip
+     * operations (merged with the original's), identity and accounts go INTO the original copy; the
+     * original's own data is moved aside first («نسخه‌های کنار گذاشته‌شده», never deleted); then
+     * the duplicate goes into «کلون‌های حذف‌شده» (30 days). The original keeps its place, name and look.
+     */
+    fun mergeDuplicate(context: Context, original: Clone, duplicate: Clone): String {
+        require(original.packageName == duplicate.packageName && original.slot != duplicate.slot) { "not a pair" }
+        val pkg = original.packageName
+        engine {
+            runCatching { BlackBoxCore.get().stopPackage(pkg, original.slot) }
+            runCatching { BlackBoxCore.get().stopPackage(pkg, duplicate.slot) }
+        }
+        val keys = runCatching { FullRestore.exportPlain(duplicate.slot, pkg) }.onFailure { CrashLog.record("merge keys export", it) }.getOrNull()
+        val accounts = runCatching { engine { BAccountManager.get().exportAccounts(duplicate.slot, pkg) } }.getOrNull()
+        val identity = runCatching { CopyIdentity.read(duplicate.slot, pkg) }.getOrNull()
+        val ops = top.niunaijun.blackbox.core.softks.HwOpCache.mergePlain(
+            runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.exportPlain(original.slot, pkg) }.getOrNull(),
+            runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.exportPlain(duplicate.slot, pkg) }.getOrNull())
+        val full = runCatching { FullRestore.isOn(duplicate.slot, pkg) }.getOrDefault(false)
+        val oO = CloneOrigin.read(original.slot, pkg)
+        val dO = CloneOrigin.read(duplicate.slot, pkg)
+        val stamp = RestoreSafety.newStamp(safetyRoots(), System.currentTimeMillis())
+        moveAside(pkg, original.slot, stamp)
+        val from = parts(pkg, duplicate.slot)
+        val to = parts(pkg, original.slot)
+        for ((part, dir) in from) { val t = to[part] ?: continue; if (dir.exists()) mergeMove(dir, t) }
+        val issues = ArrayList<String>()
+        if (keys != null) runCatching { FullRestore.importPlain(original.slot, pkg, keys, "merge-$stamp") }.onFailure { issues += "keys"; CrashLog.record("merge keys", it) }
+        if (ops != null) runCatching { top.niunaijun.blackbox.core.softks.HwOpCache.importPlain(original.slot, pkg, ops) }.onFailure { issues += "hwops"; CrashLog.record("merge hwops", it) }
+        if (identity != null) runCatching { CopyIdentity.write(original.slot, pkg, identity) }.onFailure { issues += "identity" }
+        if (full) runCatching { FullRestore.setOn(original.slot, pkg, true) }
+        if (accounts != null && accounts.isNotEmpty()) {
+            val n = runCatching { engine { BAccountManager.get().importAccounts(original.slot, pkg, accounts) } }.getOrDefault(-1)
+            if (n < 0) issues += "accounts"
+        }
+        runCatching { FullRestore.markRestored(original.slot, pkg, "merge-$stamp") }
+        if (!CloneOrigin.debugLikeOld) CloneOrigin.recordRestore(original.slot, pkg,
+            (dO.sources + listOfNotNull(dO.id?.let { "c:$it" })), "merge-$stamp", "merge", keep = oO)
+        engine {
+            Engine.delete(context.applicationContext, duplicate)
+            runCatching { BlackBoxCore.get().stopPackage(pkg, original.slot) }
+        }
+        val r = "merged ${duplicate.packageName}@${duplicate.slot} into @${original.slot} aside=$stamp ops=${ops != null} issues=${issues.joinToString("+").ifEmpty { "none" }}"
+        Log.i(TAG, r)
+        return r
+    }
+
+    /** «فقط حذف نسخهٔ تکراری»: the duplicate goes into «کلون‌های حذف‌شده» (30 days); the original is untouched. */
+    fun deleteDuplicate(context: Context, duplicate: Clone) {
+        engine { Engine.delete(context.applicationContext, duplicate) }
+        Log.i(TAG, "duplicate ${duplicate.packageName}@${duplicate.slot} deleted (trash)")
     }
 
     // ---- local file (SAF) ----

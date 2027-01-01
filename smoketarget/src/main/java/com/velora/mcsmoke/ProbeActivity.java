@@ -46,6 +46,8 @@ public class ProbeActivity extends Activity {
         sb.append(VaultProbe.run(this));
         // 0.2.45 / bridge 0.2.36d: a session token under a chip AES-GCM key (Hark before 0.2.9: «ضبط کلید»)
         sb.append(HwTokenProbe.run(this));
+        // 0.2.46: install ids kept in the app's own data (Firebase / Instance ID / app UUID formats)
+        sb.append(InstallIdProbe.run(this));
         PackageManager pm = getPackageManager();
         sb.append(" gms=").append(version(pm, "com.google.android.gms"));
         sb.append(" vending=").append(version(pm, "com.android.vending"));

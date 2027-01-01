@@ -117,9 +117,7 @@ class SafeRestoreActivity : AppCompatActivity() {
                 line1 = text("", 13.5f, getColor(R.color.hz_text_dim)).also { head.addView(it, lp(4)) }
                 head.addView(text(getString(R.string.safe_choose_note), 12.5f, getColor(R.color.hz_text_dim)), lp(4))
                 val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                startButton = pill(getString(R.string.job_start), gold = true) {
-                    if (demo == null && !SafeRestoreRunner.start(this)) toast(getString(R.string.job_busy))
-                }.also { buttons.addView(it) }
+                startButton = pill(getString(R.string.job_start), gold = true) { startPressed() }.also { buttons.addView(it) }
                 buttons.addView(pill(getString(R.string.cancel), gold = false) { SafeRestoreRunner.dismiss(this); finish() },
                     LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
                 head.addView(buttons, lp(12))
@@ -313,6 +311,8 @@ class SafeRestoreActivity : AppCompatActivity() {
         if (j.phase == RestoreJob.Phase.DRAFT) return when {
             i.appMissing && i.error == "no_slot" -> size + " · " + getString(R.string.job_state_no_slot)
             i.appMissing -> size + " · " + getString(R.string.job_state_app_missing)
+            i.matched && i.replace -> size + " · " + getString(R.string.job_state_into, i.name)
+            i.matched -> size + " · " + getString(R.string.job_state_new_beside)
             else -> size
         }
         return when (i.state) {
@@ -361,6 +361,75 @@ class SafeRestoreActivity : AppCompatActivity() {
             }
             RestoreJob.Phase.FINISHED -> Unit
         }
+    }
+
+    // ---- 0.2.46: copies already on the phone ----
+
+    /** «شروع بازیابی»: copies that are already on the phone are asked about first, then the job starts. */
+    private fun startPressed() {
+        if (demo != null) return
+        val j = SafeRestoreRunner.job(this) ?: return
+        val pending = j.matchedSelected()
+        if (pending.isEmpty()) { doStart(); return }
+        Thread({
+            val names = runCatching {
+                BackupService.listClones(applicationContext).associate { "${it.packageName}@${it.slot}" to it.displayName }
+            }.getOrDefault(emptyMap())
+            runOnUiThread { if (!isFinishing && !isDestroyed) askMatch(pending.map { it.key }.toMutableList(), names) }
+        }, "hamzad-restore-match").start()
+    }
+
+    private fun doStart() {
+        if (!SafeRestoreRunner.start(this)) toast(getString(R.string.job_busy))
+    }
+
+    /**
+     * «جایگزینی اطلاعات نسخه‌های موجود» (default) / «ساخت نسخهٔ جدید» / «رد کردن», with «برای همه»
+     * (on: the choice is for every listed copy; off: for the first one, then the next is asked).
+     */
+    private fun askMatch(keys: MutableList<String>, names: Map<String, String>) {
+        val j = SafeRestoreRunner.job(this) ?: return
+        val items = keys.mapNotNull { j.item(it) }.filter { it.selected && it.matched }
+        if (items.isEmpty()) { doStart(); return }
+        fun phoneName(i: RestoreJob.Item) = names["${i.packageName}@${i.matchSlot}"] ?: i.name
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(4)); layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        box.addView(text(getString(R.string.match_intro), 14f, Color.WHITE))
+        for (i in items) box.addView(text(getString(R.string.match_row, i.name, phoneName(i)), 13.5f, getColor(R.color.hz_gold_light)), lp(6))
+        box.addView(text(getString(R.string.match_note), 12.5f, getColor(R.color.hz_text_dim)), lp(10))
+        val forWhom = text("", 12.5f, getColor(R.color.hz_gold)).apply { visibility = View.GONE }
+        val all = CheckBox(this).apply {
+            text = getString(R.string.match_for_all)
+            isChecked = true
+            setTextColor(Color.WHITE)
+            buttonTintList = ColorStateList.valueOf(getColor(R.color.hz_gold))
+            visibility = if (items.size > 1) View.VISIBLE else View.GONE
+            setOnCheckedChangeListener { _, on ->
+                forWhom.visibility = if (on) View.GONE else View.VISIBLE
+                forWhom.text = getString(R.string.match_for_one, items[0].name)
+            }
+        }
+        box.addView(all, lp(8)); box.addView(forWhom, lp(2))
+        fun targets() = if (all.isChecked || items.size == 1) items else listOf(items[0])
+        fun next(done: List<RestoreJob.Item>) {
+            keys.removeAll(done.map { it.key }.toSet())
+            askMatch(keys, names)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.match_title)
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.match_replace) { _, _ ->
+                val t = targets(); for (i in t) SafeRestoreRunner.setReplace(this, i.key, true); next(t)
+            }
+            .setNeutralButton(R.string.match_new) { _, _ ->
+                val t = targets()
+                val noSlot = t.filter { !SafeRestoreRunner.setReplace(this, it.key, false) }
+                if (noSlot.isNotEmpty()) toast(getString(R.string.match_no_slot, noSlot.joinToString("، ") { it.name }))
+                next(t - noSlot.toSet())
+            }
+            .setNegativeButton(R.string.match_skip) { _, _ ->
+                val t = targets(); for (i in t) SafeRestoreRunner.select(this, i.key, false); next(t)
+            }
+            .show().window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
     }
 
     // ---- helpers ----

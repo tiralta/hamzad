@@ -94,6 +94,15 @@ data class BackupManifest(
          * (0 = none / not recorded).
          */
         val hwOps: Int = 0,
+        /**
+         * 0.2.46 (owner: restoring into a phone that already had those copies made duplicates): the
+         * copy's stable id on the phone it was backed up from (random, made once per copy), and the
+         * ids it came from («c:<id>» of earlier copies, «b:<install>/<pkg@slot>» of older backups).
+         * A restore matches a backed-up copy to the phone's copy with a shared id. null / empty:
+         * older backups (matched by app + slot / name instead).
+         */
+        val cloneId: String? = null,
+        val lineage: List<String> = emptyList(),
     ) {
         val key: String get() = BackupArchive.cloneKey(packageName, slot)
     }
@@ -161,6 +170,8 @@ data class BackupManifest(
                     it.hardwareKeys?.let { h -> put("hardwareKeys", h) }
                     if (it.hardwareKeyReasons.isNotEmpty()) put("hardwareKeyReasons", it.hardwareKeyReasons)
                     if (it.hwOps > 0) put("hwOps", it.hwOps)
+                    it.cloneId?.let { id -> put("cloneId", id) }
+                    if (it.lineage.isNotEmpty()) put("lineage", it.lineage)
                 }
 
     val totalBytes: Long get() = clones.sumOf { it.bytes } + services.sumOf { it.bytes }
@@ -258,6 +269,8 @@ data class BackupManifest(
                     hardwareKeys = c["hardwareKeys"] as? Boolean,
                     hardwareKeyReasons = (c["hardwareKeyReasons"] as? List<Any?>)?.mapNotNull { (it as? String)?.take(120) }?.take(16) ?: emptyList(),
                     hwOps = c.int("hwOps") ?: 0,
+                    cloneId = c.str("cloneId")?.take(80)?.takeIf { id -> id.isNotBlank() },
+                    lineage = (c["lineage"] as? List<Any?>)?.mapNotNull { (it as? String)?.take(200) }?.take(64) ?: emptyList(),
                 )
         }
     }

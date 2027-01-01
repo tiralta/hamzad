@@ -390,6 +390,29 @@ public final class HwOpCache {
         sLoaded.remove(f.getPath());
     }
 
+    /**
+     * 0.2.46 (restore into an existing copy, «ادغام نسخه‌های تکراری»): the records of [older] and
+     * [newer] together (plain, either may be null). Same question: the newer answer wins; keys of
+     * both are kept. Null when both are null or unreadable.
+     */
+    public static byte[] mergePlain(byte[] older, byte[] newer) {
+        State out = new State();
+        boolean any = false;
+        for (byte[] b : new byte[][]{older, newer}) {
+            if (b == null) continue;
+            State s;
+            try {
+                s = decode(b);
+            } catch (IOException | RuntimeException e) {
+                continue;
+            }
+            any = true;
+            for (KeyInfo k : s.keys.values()) out.keys.put(k.alias, k);
+            for (Rec r : s.recs) add(out, null, r);
+        }
+        return any ? encode(out) : null;
+    }
+
     /** Plain records for the encrypted backup, or null when the copy has none. */
     public static byte[] exportPlain(int slot, String pkg) {
         State s = load(slot, pkg);

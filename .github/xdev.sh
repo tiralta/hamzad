@@ -80,9 +80,10 @@ if [ "$MODE" = A ]; then
   timeout 30 adb shell "rm -rf $AUTO" || true
   echo "======== A1 copies, logins, vault, stand-in Google sign-in"
   dw prepare; probe_wait
-  TOK0=$(tok); AID0=$(kv "$PROBE" aid)
+  TOK0=$(tok); AID0=$(kv "$PROBE" aid); FID0=$(kv "$PROBE" fid); IID0=$(kv "$PROBE" iid); UUID0=$(kv "$PROBE" uuid)
   stop_all; dw launch --ei slot 1; probe_wait
-  TOK1=$(tok); AID1=$(kv "$PROBE" aid)
+  TOK1=$(tok); AID1=$(kv "$PROBE" aid); FID1=$(kv "$PROBE" fid); IID1=$(kv "$PROBE" iid); UUID1=$(kv "$PROBE" uuid)
+  res "  A1: install ids slot0 fid=$FID0 iid=$IID0 uuid=$UUID0  slot1 fid=$FID1 iid=$IID1 uuid=$UUID1"
   stop_all; res "  G: $(gs_mark $HOST 0)"; dw launch --ei slot 0; probe_wait
   GT=gs$(date +%s%N | sha256sum | head -c 16)
   res "  G: added=$(kv "$PROBE" gacctAdded) write: $(gs_write $HOST 0 $GT)"
@@ -162,6 +163,12 @@ TOK0='$TOK0'
 TOK1='$TOK1'
 AID0='$AID0'
 AID1='$AID1'
+FID0='$FID0'
+FID1='$FID1'
+IID0='$IID0'
+IID1='$IID1'
+UUID0='$UUID0'
+UUID1='$UUID1'
 VSUM0='$VSUM0'
 VSUM1='$VSUM1'
 GT='$GT'
@@ -226,6 +233,22 @@ res "  B3: Play services data $GD (want $GT x3, no app_chimera), Play services A
 sbx keystate
 res "  B3: $(echo "$LINE" | cut -c1-700)"
 verdict B3-same-data-keys-identity-google-on-another-phone $OK
+
+# 0.2.46 (owner: restored copies must look like the same install to their apps on a new phone): the
+# copy's ANDROID_ID and the install ids apps keep in their own data (Firebase-installations-like FID,
+# Instance-ID-like id, an app UUID) read the same on phone B as on phone A; none of them is phone B's
+echo "======== B3b same ANDROID_ID and install ids on another phone"
+OK=1
+for sl in 0 1; do
+  eval "WA=\$AID$sl; WF=\$FID$sl; WI=\$IID$sl; WU=\$UUID$sl"
+  stop_all; dw launch --ei slot $sl; probe_wait
+  res "  B3b: slot $sl aid=$(kv "$PROBE" aid) (A $WA, phone B $REAL_AID) fid=$(kv "$PROBE" fid) (A $WF) iid=$(kv "$PROBE" iid) (A $WI) uuid=$(kv "$PROBE" uuid) (A $WU)"
+  [ -n "$WF" ] && [ -n "$WI" ] && [ -n "$WU" ] || { res "  B3b: phone A values missing"; OK=0; }
+  [ "$(kv "$PROBE" aid)" = "$WA" ] && [ "$(kv "$PROBE" aid)" != "$REAL_AID" ] || OK=0
+  [ "$(kv "$PROBE" fid)" = "$WF" ] && [ "$(kv "$PROBE" iid)" = "$WI" ] && [ "$(kv "$PROBE" uuid)" = "$WU" ] || OK=0
+done
+[ "$FID0" != "$FID1" ] || { res "  B3b: both copies had the same install id on phone A"; OK=0; }
+verdict B3b-same-android-id-and-install-ids-on-another-phone $OK
 
 echo "======== B4 nothing changes later: engine killed, Hamzad updated, phone app updated, copies relaunched"
 OK=1

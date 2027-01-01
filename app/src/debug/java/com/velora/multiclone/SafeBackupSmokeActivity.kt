@@ -54,11 +54,15 @@ class SafeBackupSmokeActivity : Activity() {
                         "hasPassword=${SafePrefs.hasPassword(app)} ready=${SafeBackupWorker.ready(app)}"
                     }
                     "backup" -> {
-                        val o = SafeBackupService.backupNow(app, BackupManifest.KIND_MANUAL)
+                        // 0.2.46 restorematch: --ez legacyids true = a backup without copy ids (like the old app's)
+                        BackupService.debugNoCloneIds = intent.getBooleanExtra("legacyids", false)
+                        val o = try { SafeBackupService.backupNow(app, BackupManifest.KIND_MANUAL) } finally { BackupService.debugNoCloneIds = false }
                         "copies=${o.manifest.clones.size} written=${o.sync.written.joinToString(",")} errors=${o.placeErrors.keys.joinToString(",")} " +
                             "hw=${o.manifest.clones.joinToString(",", "[", "]") { "${it.key}:${it.hardwareKeys}:${it.hardwareKeyReasons.joinToString("|").replace(' ', '_')}" }} " +
                             "accounts=${o.manifest.clones.count { it.accounts }} files=${files(app)} " +
-                            "services=${o.manifest.services.joinToString(",", "[", "]") { "${it.key}:acct=${it.accounts}:id=${it.identity}" }} format=${o.manifest.formatVersion}"
+                            "services=${o.manifest.services.joinToString(",", "[", "]") { "${it.key}:acct=${it.accounts}:id=${it.identity}" }} format=${o.manifest.formatVersion}" +
+                            " ids=${o.manifest.clones.joinToString(",", "[", "]") { "${it.key}:${it.cloneId ?: "-"}:hwops=${it.hwOps}" }}" +
+                            " fp=${o.manifest.clones.filter { it.packageName == pkg }.joinToString(",", "[", "]") { e -> BackupService.dataFingerprint(e.packageName, e.slot).let { "${e.slot}:${it.first}:${it.second}" } }}"
                     }
                     // 0.2.44: Hamzad's own «کلید پشتیبان» (generated), as the settings screen does it
                     "genkey" -> {
@@ -125,9 +129,24 @@ class SafeBackupSmokeActivity : Activity() {
                             f.delete()
                             return@runCatching "wrong=true restored=0 live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)}"
                         }
+                        // 0.2.46 restorematch: --ez like045 true = no copy ids written (0.2.45 restores);
+                        // --ez failkeys true = every software-key import fails (the data must still come back)
+                        com.velora.multiclone.backup.CloneOrigin.debugLikeOld = intent.getBooleanExtra("like045", false)
+                        BackupService.debugFailKeyImport = intent.getBooleanExtra("failkeys", false)
+                        BackupService.lastKeyIssues.clear()
                         val job = SafeRestoreRunner.createDraft(app, f, opened.manifest, derived)
                         val only = intent.getStringExtra("only")
                         if (only != null) for (i in job.items) SafeRestoreRunner.select(app, i.key, i.key == only)
+                        // 0.2.46: the dialog's choice for copies already on the phone. new (default here: what the
+                        // older smoke cases F/H/Z/D expect, = 0.2.45) | replace | skip | default (the app's default)
+                        val matchedBefore = job.items.filter { it.matched }.joinToString(",", "[", "]") { "${it.key}>${it.matchSlot}:${it.matchHow?.replace('+', '_')}" }
+                        when (intent.getStringExtra("onmatch") ?: "new") {
+                            "new" -> for (i in job.items) if (i.matched) SafeRestoreRunner.setReplace(app, i.key, false)
+                            "replace" -> for (i in job.items) if (i.matched) SafeRestoreRunner.setReplace(app, i.key, true)
+                            "skip" -> for (i in job.items) if (i.matched) SafeRestoreRunner.select(app, i.key, false)
+                            else -> Unit
+                        }
+                        if (intent.getBooleanExtra("draftonly", false)) return@runCatching "wrong=false draft=true matched=$matchedBefore total=${job.items.size}"
                         val missing = job.items.count { it.appMissing && it.error != "no_slot" }
                         val noSlot = job.items.count { it.error == "no_slot" && (only == null || it.key == only) }
                         SafeRestoreRunner.debugSlowMs = intent.getLongExtra("slow", 0L)
@@ -138,7 +157,11 @@ class SafeBackupSmokeActivity : Activity() {
                             Thread.sleep(1000)
                         }
                         val j = SafeRestoreRunner.job(app)!!
-                        val line = "wrong=false restored=${j.doneCopies} slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
+                        com.velora.multiclone.backup.CloneOrigin.debugLikeOld = false
+                        BackupService.debugFailKeyImport = false
+                        val line = "wrong=false restored=${j.doneCopies} matched=$matchedBefore replaced=${j.items.filter { it.state == RestoreJob.State.DONE && it.replace }.joinToString(",", "[", "]") { "${it.key}>${it.targetSlot}" }}" +
+                            " keyIssues=${BackupService.lastKeyIssues.entries.joinToString(",", "[", "]") { "${it.key}:${it.value}" }}" +
+                            " slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
                             " failed=${j.count(RestoreJob.State.FAILED)} missing=$missing noSlot=$noSlot phase=${j.phase} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)} google=[${BackupService.googleSummary(j.id)}]"
                         SafeRestoreRunner.dismiss(app)
                         line
@@ -180,6 +203,41 @@ class SafeBackupSmokeActivity : Activity() {
                             " permille=${j.permille} slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
                             " worker=${SafeRestoreRunner.workerAlive()} live=${live(pkg)} drive=${j.fromDrive} file=${SafeRestoreRunner.backupFile(app).length()}/${j.driveSize}"
                     }
+                    // ---- 0.2.46 restorematch ----
+                    "fp" -> BackupService.listClones(app).filter { it.packageName == pkg }.sortedBy { it.slot }
+                        .joinToString(",", "fp=[", "]") { c -> BackupService.dataFingerprint(pkg, c.slot).let { "${c.slot}:${it.first}:${it.second}" } } + " live=${live(pkg)}"
+                    // a recorded chip operation (stand-in for «ضبط کلید»): tag -> "out-<tag>"
+                    "hwrec" -> {
+                        val slot = intent.getIntExtra("slot", 0); val tag = intent.getStringExtra("tag")!!
+                        val r = top.niunaijun.blackbox.core.softks.HwOpCache.toRecord("hzsmoke", top.niunaijun.blackbox.core.softks.Km.PURPOSE_DECRYPT,
+                            emptyList(), null, null, tag.toByteArray(), null, "out-$tag".toByteArray(), System.currentTimeMillis())
+                        top.niunaijun.blackbox.core.softks.HwOpCache.record(slot, pkg, null, r)
+                        "slot=$slot count=${top.niunaijun.blackbox.core.softks.HwOpCache.count(slot, pkg)}"
+                    }
+                    "hwstate" -> {
+                        val slot = intent.getIntExtra("slot", 0)
+                        val st = top.niunaijun.blackbox.core.softks.HwOpCache.load(slot, pkg)
+                        val c = top.niunaijun.blackbox.core.softks.HwOpCache.canon(emptyList())
+                        "slot=$slot count=${st?.count() ?: 0} tags=" + (intent.getStringExtra("tags") ?: "").split(',').filter { it.isNotBlank() }.joinToString(",", "[", "]") { t ->
+                            val hit = top.niunaijun.blackbox.core.softks.HwOpCache.lookup(st, "hzsmoke", top.niunaijun.blackbox.core.softks.Km.PURPOSE_DECRYPT, c, ByteArray(0), t.toByteArray(), null)
+                            "$t:" + (if (hit != null && String(hit) == "out-$t") "ok" else "miss")
+                        }
+                    }
+                    "origin" -> {
+                        val slot = intent.getIntExtra("slot", 0)
+                        val o = com.velora.multiclone.backup.CloneOrigin.read(slot, pkg)
+                        "slot=$slot id=${o.id ?: "-"} src=${o.sources.size} how=${o.how ?: "-"} mark=${com.velora.multiclone.backup.CloneOrigin.restoreMark(slot, pkg)?.second ?: "-"}"
+                    }
+                    "dups" -> "pairs=" + BackupService.findDuplicates(app).filter { it.original.packageName == pkg }
+                        .joinToString(",", "[", "]") { "${it.original.slot}>${it.duplicate.slot}:${if (it.sure) "sure" else "guess"}" } + " live=${live(pkg)}"
+                    "merge" -> {
+                        val all = BackupService.listClones(app)
+                        val o = all.first { it.packageName == pkg && it.slot == intent.getIntExtra("orig", -1) }
+                        val d = all.first { it.packageName == pkg && it.slot == intent.getIntExtra("dup", -1) }
+                        val r = if (intent.getStringExtra("action") == "delete") { BackupService.deleteDuplicate(app, d); "deleted" } else BackupService.mergeDuplicate(app, o, d)
+                        "result=${r.replace(' ', '_')} live=${live(pkg)}"
+                    }
+                    "opendups" -> { startActivity(android.content.Intent(app, DuplicatesActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "opened=true" }
                     "openrestore" -> { startActivity(android.content.Intent(app, com.velora.multiclone.backup.SafeRestoreActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); "opened=true" }
                     "jobdismiss" -> { SafeRestoreRunner.dismiss(app); "phase=${SafeRestoreRunner.job(app)?.phase ?: "NONE"}" }
                     // 0.2.41 (owner: restored copies in the old layout): a test arrangement of <pkg>'s copies:

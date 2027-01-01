@@ -39,4 +39,42 @@
     <string name="job_home_queued">در صف بازیابی</string>
     <string name="job_home_running">در حال بازیابی %1$s</string>
     <string name="job_home_wait">این نسخه بعد از پایان بازیابی‌اش باز می‌شود.</string>
+    <!-- 0.2.46: restore into the copies already on the phone -->
+    <string name="match_title">این نسخه‌ها الان روی گوشی هستند</string>
+    <string name="match_intro">در پشتیبان، این نسخه‌ها همان نسخه‌هایی هستند که روی این گوشی داری. اطلاعات پشتیبان روی همان نسخه‌ها بیاید یا نسخهٔ جدید ساخته شود؟</string>
+    <string name="match_row">• \u2068%1$s\u2069 ← روی «\u2068%2$s\u2069»</string>
+    <string name="match_note">قبل از جایگزینی، نسخهٔ موجود بسته می‌شود و اطلاعات فعلی‌اش پاک نمی‌شود؛ کنار گذاشته می‌شود و از «تنظیمات › ادغام نسخه‌های تکراری» قابل برگرداندن است.</string>
+    <string name="match_for_all">برای همه</string>
+    <string name="match_for_one">این انتخاب فقط برای: «\u2068%1$s\u2069»</string>
+    <string name="match_replace">جایگزینی اطلاعات نسخه‌های موجود</string>
+    <string name="match_new">ساخت نسخهٔ جدید</string>
+    <string name="match_skip">رد کردن</string>
+    <string name="match_no_slot">برای «\u2068%1$s\u2069» جای خالی برای نسخهٔ جدید نیست؛ جایگزینی یا رد کردن را انتخاب کن.</string>
+    <string name="job_state_into">روی نسخهٔ موجود «\u2068%1$s\u2069»</string>
+    <string name="job_state_new_beside">نسخهٔ جدید</string>
+    <!-- 0.2.46 «ادغام نسخه‌های تکراری» -->
+    <string name="dup_menu">ادغام نسخه‌های تکراری</string>
+    <string name="dup_hint">نسخه‌هایی که با دو بار بازیابی، دو بار ساخته شده‌اند</string>
+    <string name="dup_note">هر جفت: نسخهٔ اصلی و نسخهٔ تکراری که از همان پشتیبان ساخته شده. «احتمالی» یعنی همزاد از روی برنامه، زمان بازیابی و شناسهٔ دستگاه نسخه حدس زده؛ قبل از هر کار بررسی کن. بدون تأیید تو چیزی پاک نمی‌شود.</string>
+    <string name="dup_none">نسخهٔ تکراری پیدا نشد.</string>
+    <string name="dup_loading">در حال بررسی نسخه‌ها…</string>
+    <string name="dup_sure">قطعی</string>
+    <string name="dup_guess">احتمالی</string>
+    <string name="dup_original">اصلی: \u2068%1$s\u2069</string>
+    <string name="dup_duplicate">تکراری: \u2068%1$s\u2069</string>
+    <string name="dup_restored_at">بازیابی: %1$s</string>
+    <string name="dup_keep">نگه‌داشتن اطلاعات بازیابی‌شده</string>
+    <string name="dup_delete">فقط حذف نسخهٔ تکراری</string>
+    <string name="dup_keep_confirm">اطلاعات، ورودها و کلیدهای ضبط‌شدهٔ «\u2068%2$s\u2069» به «\u2068%1$s\u2069» منتقل شود و «\u2068%2$s\u2069» حذف شود؟
+
+اطلاعات فعلی «\u2068%1$s\u2069» پاک نمی‌شود؛ پایین همین صفحه در «نسخه‌های کنار گذاشته‌شده» می‌ماند. «\u2068%2$s\u2069» هم ۳۰ روز در «کلون‌های حذف‌شده» می‌ماند.</string>
+    <string name="dup_delete_confirm">«\u2068%2$s\u2069» حذف شود؟ «\u2068%1$s\u2069» دست نمی‌خورد.
+
+نسخهٔ حذف‌شده ۳۰ روز در «کلون‌های حذف‌شده» می‌ماند و قابل بازگرداندن است.</string>
+    <string name="dup_yes_keep">بله، منتقل و حذف کن</string>
+    <string name="dup_yes_delete">بله، حذف کن</string>
+    <string name="dup_working">در حال انجام…</string>
+    <string name="dup_done_keep">انجام شد: اطلاعات بازیابی‌شده در «\u2068%1$s\u2069» است.</string>
+    <string name="dup_done_delete">نسخهٔ تکراری حذف شد.</string>
+    <string name="dup_failed">انجام نشد: %1$s</string>
 </resources>

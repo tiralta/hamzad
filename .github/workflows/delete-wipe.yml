@@ -8,6 +8,8 @@ name: Delete data wipe smoke
 # fix/offdevice-backup: job offdevice runs .github/offdevice.sh («پشتیبان رمزدار»: password backup
 # to a phone folder survives `adb uninstall`, wrong password restores nothing, restore into free slots,
 # automatic backup with the remembered key).
+# 0.2.46: job restorematch runs .github/restorematch.sh (restore into existing copies, no duplicates; the
+# «ادغام نسخه‌های تکراری» tool on a reproduced 0.2.45 state; all data back even when key imports fail).
 on:
   push:
     branches: ['test/delete-data-wipe', 'test/delete-data-wipe-fix', 'fix/delete-restore', 'fix/reinstall-launch', 'fix/offdevice-backup']
@@ -189,5 +191,55 @@ jobs:
         if: always()
         with:
           name: offdevice-api${{ matrix.api }}
+          path: smoke-out
+          retention-days: 14
+
+  restorematch:
+    name: Restore into existing copies API ${{ matrix.api }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # 0.2.46 (.github/restorematch.sh): restore into the copies already on the phone, duplicates merge tool
+        api: ['35', '37.0']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks-x86_64
+          path: apks
+      - name: Free disk space for the emulator
+        # Run 50846897212: API 33 and 37 never booted, "Not enough space to create userdata
+        # partition" (4.0 / 7.1 GB free, 7.4 GB needed). Drop toolchains this job does not use.
+        run: |
+          df -h / | tail -1
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/android/sdk/ndk /usr/local/share/powershell \
+            /usr/local/julia* /opt/az || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Emulator API ${{ matrix.api }} + restore-match smoke
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          force-avd-creation: false
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot
+          disable-animations: true
+          script: bash .github/restorematch.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restorematch-api${{ matrix.api }}
           path: smoke-out
           retention-days: 14

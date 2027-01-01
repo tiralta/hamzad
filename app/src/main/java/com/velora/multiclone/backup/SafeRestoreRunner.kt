@@ -263,6 +263,13 @@ object SafeRestoreRunner {
         changed(c, force = true)
     }
 
+    /** 0.2.46 dialog: «جایگزینی اطلاعات نسخه‌های موجود» (true) / «ساخت نسخهٔ جدید» (false) for [key]. */
+    fun setReplace(c: Context, key: String, on: Boolean): Boolean {
+        val ok = synchronized(lock) { val j = job ?: return false; if (j.phase != RestoreJob.Phase.DRAFT) return false; j.setReplace(key, on).also { save(c) } }
+        changed(c, force = true)
+        return ok
+    }
+
     fun selectAll(c: Context, on: Boolean) {
         synchronized(lock) { val j = job ?: return; if (j.phase != RestoreJob.Phase.DRAFT) return; j.items.forEach { j.select(it.key, on) }; save(c) }
         changed(c, force = true)
@@ -485,7 +492,12 @@ object SafeRestoreRunner {
                             .onFailure { CrashLog.record("safe restore google services ${entry.slot}", it) }
                     }
                     try {
-                        val found = SafeBackupService.exclusive { BackupService.commitStaged(c, m, entry, item.targetSlot, j.id) }
+                        // 0.2.46 «جایگزینی اطلاعات نسخه‌های موجود»: the copy already on the phone is
+                        // force-stopped and its current data moved aside (never deleted) before the
+                        // backup goes into it; its recorded chip operations are merged in the commit
+                        val how = if (item.replace && item.matched && item.targetSlot == item.matchSlot) "replace" else "new"
+                        if (how == "replace") SafeBackupService.exclusive { BackupService.prepareReplace(j.id, item.key, item.packageName, item.targetSlot) }
+                        val found = SafeBackupService.exclusive { BackupService.commitStaged(c, m, entry, item.targetSlot, j.id, how) }
                         synchronized(lock) { j.markDone(item); save(c) }
                         filesFound[item.key] = found
                         Log.i(TAG, "restored ${item.key} -> slot ${item.targetSlot} files=$found of ${entry.files}")
@@ -550,6 +562,9 @@ object SafeRestoreRunner {
             val e = m?.clones?.firstOrNull { it.key == i.key }
             sb.append("\n").append(i.key).append(" -> ").append(i.state.name)
             if (i.state == RestoreJob.State.DONE) sb.append(" slot=").append(i.targetSlot).append(" files=").append(found[i.key] ?: "?").append("/").append(e?.files ?: "?")
+            // 0.2.46: into the copy already on the phone (and how it was recognised), or a new one
+            if (i.matched) sb.append(if (i.replace) " into=" else " newBeside=").append(i.matchSlot).append(":").append(i.matchHow)
+            BackupService.lastKeyIssues[i.key]?.let { sb.append(" keyIssues=").append(it) }
             else sb.append(" files=").append(e?.files ?: "?")
             sb.append(" bytes=").append(e?.bytes ?: "?")
             // 0.2.42: what of the copy's sign-in could come back: software keys, accounts, its

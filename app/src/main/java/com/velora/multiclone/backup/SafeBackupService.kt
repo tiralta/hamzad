@@ -203,16 +203,38 @@ object SafeBackupService {
         return BackupService.Opened(file, manifest, spec, temp = false)
     }
 
-    /** The copies of a backup with the slot each would go to now (-1: no free slot), and missing apps. */
+    /**
+     * The copies of a backup with the slot each would go to now (-1: no free slot), and missing apps.
+     * 0.2.46: and the copy on this phone each one already is ([com.velora.multiclone.core.backup.RestoreMatch]),
+     * which the restore goes into by default.
+     */
     fun draftEntries(c: Context, manifest: BackupManifest): List<com.velora.multiclone.core.backup.RestoreJob.Companion.Entry> {
-        val existing = BackupService.listClones(c).groupBy { it.packageName }.mapValues { e -> e.value.mapTo(HashSet()) { it.slot } }
+        val clones = BackupService.listClones(c)
+        val existing = clones.groupBy { it.packageName }.mapValues { e -> e.value.mapTo(HashSet()) { it.slot } }
         val installed = manifest.clones.map { it.packageName }.filter { phoneHas(c, it) }.toSet()
         val plan = SafeBackup.plan(manifest.clones, manifest.clones.map { it.key }.toSet(), existing, installed)
         val slots = plan.steps.associate { it.entry.key to it.targetSlot }
+        val matches = runCatching { matchesFor(manifest, clones) }
+            .onFailure { CrashLog.record("restore match", it) }.getOrDefault(emptyMap())
         return manifest.clones.map { e ->
+            val m = matches[e.key]
             com.velora.multiclone.core.backup.RestoreJob.Companion.Entry(e.key, e.packageName, displayName(e), e.bytes,
-                slots[e.key] ?: -1, e.packageName !in installed)
+                slots[e.key] ?: -1, e.packageName !in installed, matchSlot = m?.slot ?: -1, matchHow = m?.how)
         }
+    }
+
+    /** 0.2.46: backup copy key -> the copy on this phone it is. */
+    fun matchesFor(manifest: BackupManifest, clones: List<com.velora.multiclone.core.Clone>): Map<String, com.velora.multiclone.core.backup.RestoreMatch.Match> {
+        val backed = manifest.clones.map { e ->
+            val own = e.cloneId?.let { "c:$it" }
+            com.velora.multiclone.core.backup.RestoreMatch.Backed(e.key, e.packageName, e.slot, e.customName,
+                (listOfNotNull(own) + e.lineage + "b:${manifest.device.installId}/${e.key}").toSet(), own)
+        }
+        val phone = clones.map { cl ->
+            val o = CloneOrigin.read(cl.slot, cl.packageName)
+            com.velora.multiclone.core.backup.RestoreMatch.Phone(cl.packageName, cl.slot, cl.customName, CloneOrigin.ids(o), o.id?.let { "c:$it" })
+        }
+        return com.velora.multiclone.core.backup.RestoreMatch.match(backed, phone)
     }
 
     fun displayName(e: BackupManifest.Entry): String =

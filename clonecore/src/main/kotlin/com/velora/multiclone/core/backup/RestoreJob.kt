@@ -51,7 +51,18 @@ class RestoreJob(
         /** Bytes of this copy extracted so far (RUNNING only). */
         var doneBytes: Long = 0,
         var error: String? = null,
-    )
+        /**
+         * 0.2.46: the copy on this phone this backed-up copy is ([RestoreMatch]); -1 = none. With
+         * [replace] the backup goes INTO that copy (its current data is moved aside first, never
+         * deleted); without, it becomes a new copy in [newSlot].
+         */
+        val matchSlot: Int = -1,
+        val matchHow: String? = null,
+        val newSlot: Int = -1,
+        var replace: Boolean = false,
+    ) {
+        val matched: Boolean get() = matchSlot >= 0
+    }
 
     var phase: Phase = phase
         private set
@@ -89,6 +100,23 @@ class RestoreJob(
     }
 
     fun selectedCount() = items.count { it.selected && !it.appMissing }
+
+    /**
+     * 0.2.46 dialog choice for a matched copy: «جایگزینی اطلاعات نسخه‌های موجود» (true) or «ساخت نسخهٔ
+     * جدید» (false). A new copy needs a free slot; false when there is none (nothing changed).
+     */
+    fun setReplace(key: String, on: Boolean): Boolean {
+        check(phase == Phase.DRAFT)
+        val i = item(key) ?: return false
+        if (!i.matched) return false
+        if (on) { i.replace = true; i.targetSlot = i.matchSlot; return true }
+        if (i.newSlot < 0) return false
+        i.replace = false; i.targetSlot = i.newSlot
+        return true
+    }
+
+    /** Chosen copies that are already on the phone (the dialog lists them). */
+    fun matchedSelected(): List<Item> = items.filter { it.selected && !it.appMissing && it.matched }
 
     /** Draft → running: chosen copies queued in archive order, the rest skipped. */
     fun start() {
@@ -191,8 +219,10 @@ class RestoreJob(
      * phone copy there is its own, from the interrupted commit).
      */
     fun slotFor(i: Item, installed: Set<Int>, maxPerApp: Int): Int? {
+        // 0.2.46: into the matched copy (it is on the phone: that is the point)
+        if (i.replace && i.matched) return i.matchSlot
         if (i.targetSlot !in installed) return i.targetSlot
-        val planned = items.filter { it !== i && it.packageName == i.packageName && (it.state.active || it.state == State.DONE) }
+        val planned = items.filter { it !== i && it.packageName == i.packageName && (it.state.active || it.state == State.DONE) && !it.replace }
             .mapTo(HashSet()) { it.targetSlot }
         return (0 until maxPerApp).firstOrNull { it !in installed && it !in planned }
     }
@@ -235,6 +265,7 @@ class RestoreJob(
                 "key" to it.key, "package" to it.packageName, "name" to it.name, "bytes" to it.bytes,
                 "index" to it.archiveIndex, "slot" to it.targetSlot, "state" to it.state.name,
                 "selected" to it.selected, "appMissing" to it.appMissing, "error" to it.error,
+                "matchSlot" to it.matchSlot, "matchHow" to it.matchHow, "newSlot" to it.newSlot, "replace" to it.replace,
             )
         },
     ))
@@ -247,16 +278,25 @@ class RestoreJob(
         const val KEY_PASSWORD = "password"
         const val KEY_RING = "ring"
 
-        /** A draft for the copies of a backup: all chosen, slots from the planner. */
+        /**
+         * A draft for the copies of a backup: all chosen, slots from the planner. 0.2.46: a copy
+         * already on the phone ([Entry.matchSlot]) goes into it by default («جایگزینی», the dialog's
+         * default); it can still become a new copy in its planned free slot.
+         */
         fun draft(id: String, at: Long, entries: List<Entry>): RestoreJob {
             val items = entries.mapIndexed { idx, e ->
-                Item(e.key, e.packageName, e.name, e.bytes, idx, e.targetSlot, State.QUEUED, selected = e.targetSlot >= 0 && !e.appMissing,
-                    appMissing = e.appMissing || e.targetSlot < 0, error = if (e.targetSlot < 0 && !e.appMissing) "no_slot" else null)
+                val matched = e.matchSlot >= 0 && !e.appMissing
+                val slot = if (matched) e.matchSlot else e.targetSlot
+                Item(e.key, e.packageName, e.name, e.bytes, idx, slot, State.QUEUED, selected = slot >= 0 && !e.appMissing,
+                    appMissing = e.appMissing || slot < 0, error = if (slot < 0 && !e.appMissing) "no_slot" else null,
+                    matchSlot = if (matched) e.matchSlot else -1, matchHow = if (matched) e.matchHow else null,
+                    newSlot = e.targetSlot, replace = matched)
             }
             return RestoreJob(id, at, Phase.DRAFT, items, items.map { it.key })
         }
 
-        class Entry(val key: String, val packageName: String, val name: String, val bytes: Long, val targetSlot: Int, val appMissing: Boolean)
+        class Entry(val key: String, val packageName: String, val name: String, val bytes: Long, val targetSlot: Int, val appMissing: Boolean,
+                    val matchSlot: Int = -1, val matchHow: String? = null)
 
         @Suppress("UNCHECKED_CAST")
         fun decode(text: String): RestoreJob {
@@ -267,6 +307,8 @@ class RestoreJob(
                     bytes = o.long("bytes") ?: 0, archiveIndex = o.int("index") ?: 0, targetSlot = o.int("slot") ?: 0,
                     state = State.valueOf(o.str("state") ?: "QUEUED"), selected = o["selected"] as? Boolean ?: true,
                     appMissing = o["appMissing"] as? Boolean ?: false, error = o.str("error"),
+                    matchSlot = o.int("matchSlot") ?: -1, matchHow = o.str("matchHow"), newSlot = o.int("newSlot") ?: -1,
+                    replace = o["replace"] as? Boolean ?: false,
                 )
             }
             val job = RestoreJob(m.str("id")!!, m.long("createdAt") ?: 0, Phase.valueOf(m.str("phase") ?: "DRAFT"), items,

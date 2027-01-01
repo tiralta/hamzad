@@ -227,6 +227,10 @@ class AdvancedSettingsActivity : HzScreen() {
         row(b, gold(R.drawable.hz_ic_delete), getString(R.string.trash_menu), getString(R.string.settings_trash_hint)) {
             startActivity(Intent(this, DeletedClonesActivity::class.java))
         }
+        // 0.2.46 (owner: a restore into a phone that had the copies made a second copy of each)
+        row(b, gold(R.drawable.hz_ic_cube), getString(R.string.dup_menu), getString(R.string.dup_hint)) {
+            startActivity(Intent(this, DuplicatesActivity::class.java))
+        }
 
         section(getString(R.string.settings_sec_copies))
         val c = panel(8)

@@ -104,4 +104,23 @@ public class HwOpCacheTest {
         java.util.Collections.reverse(b);
         assertArrayEquals(HwOpCache.canon(a), HwOpCache.canon(b));
     }
+
+    /** 0.2.46: records of an existing copy and of the restored backup are merged, none lost. */
+    @Test
+    public void mergeKeepsBoth() throws Exception {
+        List<Km.Param> dec = op(Km.PURPOSE_DECRYPT, new byte[]{5});
+        HwOpCache.State a = new HwOpCache.State();
+        HwOpCache.add(a, null, HwOpCache.toRecord("a", Km.PURPOSE_DECRYPT, dec, null, null, new byte[]{1}, null, new byte[]{11}, 1));
+        HwOpCache.add(a, null, HwOpCache.toRecord("a", Km.PURPOSE_DECRYPT, dec, null, null, new byte[]{3}, null, new byte[]{33}, 1));
+        HwOpCache.State b = new HwOpCache.State();
+        HwOpCache.add(b, null, HwOpCache.toRecord("a", Km.PURPOSE_DECRYPT, dec, null, null, new byte[]{2}, null, new byte[]{22}, 2));
+        HwOpCache.add(b, null, HwOpCache.toRecord("a", Km.PURPOSE_DECRYPT, dec, null, null, new byte[]{3}, null, new byte[]{44}, 2));
+        HwOpCache.State m = HwOpCache.decode(HwOpCache.mergePlain(HwOpCache.encode(a), HwOpCache.encode(b)));
+        byte[] c = HwOpCache.canon(dec);
+        assertArrayEquals(new byte[]{11}, HwOpCache.lookup(m, "a", Km.PURPOSE_DECRYPT, c, new byte[0], new byte[]{1}, null));
+        assertArrayEquals(new byte[]{22}, HwOpCache.lookup(m, "a", Km.PURPOSE_DECRYPT, c, new byte[0], new byte[]{2}, null));
+        assertArrayEquals(new byte[]{44}, HwOpCache.lookup(m, "a", Km.PURPOSE_DECRYPT, c, new byte[0], new byte[]{3}, null));
+        assertArrayEquals(HwOpCache.encode(a), HwOpCache.mergePlain(HwOpCache.encode(a), null));
+        org.junit.Assert.assertNull(HwOpCache.mergePlain(null, new byte[]{1, 2, 3}));
+    }
 }
