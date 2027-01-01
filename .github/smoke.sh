@@ -1366,6 +1366,22 @@ sleep 2
 res "(info) exposure broadcast denials in logcat: $(timeout 30 adb logcat -d 2>/dev/null | grep -c 'Permission Denial.*broadcast')"
 verdict exposure $OK
 
+# ---- deadcopy (0.2.49 audit, gate; upstream NewBlackBox PR #75): a copy whose process died while
+# its task stayed in Recents must open again from Hamzad, twice (no black / empty screen, a new pid).
+# Same script as the diagnostic workflow deadcopy-probe.yml (branch probe/dead-copy), run on the host and copy already here.
+phase deadcopy
+timeout 30 adb shell am force-stop $HOST; sleep 2
+timeout 60 adb shell am start -W -n $HOST/$CLS.MainActivity >/dev/null 2>&1; sleep 6
+OK=1
+DC_OUT=$OUT/deadcopy
+if DEADCOPY_STANDALONE=0 DEADCOPY_OUT=$DC_OUT PKG_OVERRIDE=$PKG timeout 600 bash .github/deadcopy.sh > $OUT/deadcopy.txt 2>&1; then :; else OK=0; fi
+grep -E "^deadcopy" $DC_OUT/result.txt 2>/dev/null | sed 's/^/  /' | tee -a $OUT/result.txt || true
+[ -s $DC_OUT/result.txt ] || { echo "deadcopy: no result (script died?)"; tail -20 $OUT/deadcopy.txt; OK=0; }
+[ "$OK" = 1 ] || tail -40 $OUT/deadcopy.txt
+timeout 30 adb shell am force-stop $HOST
+go_home; sleep 2
+verdict deadcopy $OK
+
 # ---- clean install of the current host
 timeout 120 adb uninstall $HOST >/dev/null 2>&1 || true
 install_host apks/host.apk "$CUR_VER"

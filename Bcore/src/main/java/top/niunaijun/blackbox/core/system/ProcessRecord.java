@@ -66,9 +66,29 @@ public class ProcessRecord extends Binder {
     }
 
     public void kill() {
-        if (pid > 0) {
+        // 0.2.49 (audit; adapted from upstream NewBlackBox PR #75 by rsanjuan87, Apache-2.0): a record
+        // whose pid was never resolved (start failed half-way, pid = -1) used to kill nothing, so
+        // the stub process lived on as a half-started copy. Look the pid up by the stub's name, but
+        // not for a record whose client is already dead (onProcessDie): the same stub slot may be
+        // running a newer process by then, which must not be killed.
+        int target = pid;
+        boolean clientDead = false;
+        try {
+            clientDead = bActivityThread != null && !bActivityThread.asBinder().isBinderAlive();
+        } catch (Throwable ignored) {
+            clientDead = true;
+        }
+        if (target <= 0 && !clientDead) {
             try {
-                Process.killProcess(pid);
+                target = BProcessManagerService.getPid(top.niunaijun.blackbox.BlackBoxCore.getContext(),
+                        top.niunaijun.blackbox.proxy.ProxyManifest.getProcessName(bpid));
+            } catch (Throwable ignored) {
+                target = -1;
+            }
+        }
+        if (target > 0 && target != Process.myPid()) {
+            try {
+                Process.killProcess(target);
             } catch (Throwable e) {
                 e.printStackTrace();
             }
