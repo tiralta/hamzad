@@ -144,16 +144,28 @@ PY
   WRONG=$(python3 -c "import random;a='23456789ABCDEFGHJKMNPQRSTUVWXYZ';print('-'.join(''.join(random.choice(a) for _ in range(5)) for _ in range(5)))")
   sbx restore --es password "$WRONG"
   [ "$(kv "$LINE" wrong)" = true ] || { res "  A4: a wrong key was not refused"; OK=0; }
-  python3 - $XD/backup.hmzb /tmp/tampered.hmzb <<'PY'
-import sys
-b = bytearray(open(sys.argv[1], "rb").read()); b[len(b)//2] ^= 0x20; open(sys.argv[2], "wb").write(b)
-PY
+  # 0.2.47 (owner: a tampered file must be refused the same way every time; run 53149088229: a flip in the
+  # middle restored 1 of 2 copies): one flipped byte at a quarter, the middle and three quarters of the file
+  # (inside copy 1, copy 2 and the Google services data): nothing restored, the reason is «damaged», no new
+  # copy, the phone's copies unchanged
+  sbx fp; FPA4=$(kv "$LINE" fp)
   timeout 30 adb shell "mkdir -p /sdcard/Documents/HamzadTamper" >/dev/null 2>&1
-  timeout 60 adb push /tmp/tampered.hmzb "/sdcard/Documents/HamzadTamper/$F" >/dev/null 2>&1
   grant
-  step SafeBackupSmokeActivity SAFESMOKE restore --es password "$KEY" --es dir /sdcard/Documents/HamzadTamper
-  R=$(kv "$LINE" restored)
-  [ "${R:-0}" = 0 ] || { res "  A4: tampered file restored $R copies"; OK=0; }
+  for pos in 25 50 75; do
+    python3 - $XD/backup.hmzb /tmp/tampered.hmzb $pos <<'PY'
+import sys
+b = bytearray(open(sys.argv[1], "rb").read()); i = len(b) * int(sys.argv[3]) // 100; b[i] ^= 0x20; open(sys.argv[2], "wb").write(b)
+PY
+    timeout 30 adb shell "rm -f /sdcard/Documents/HamzadTamper/*" >/dev/null 2>&1
+    timeout 60 adb push /tmp/tampered.hmzb "/sdcard/Documents/HamzadTamper/$F" >/dev/null 2>&1
+    step SafeBackupSmokeActivity SAFESMOKE restore --es password "$KEY" --es dir /sdcard/Documents/HamzadTamper
+    R=$(kv "$LINE" restored)
+    res "  A4: flip at $pos%: restored=$R errors=$(kv "$LINE" errors) live=$(kv "$LINE" live)"
+    [ "${R:-0}" = 0 ] || { res "  A4: tampered file ($pos%) restored $R copies"; OK=0; }
+    echo "$(kv "$LINE" errors)" | grep -qE "^\[(damaged|open)\]$" || { res "  A4: tampered file ($pos%) not refused as damaged: $(kv "$LINE" errors)"; OK=0; }
+    [ "$(kv "$LINE" live)" = "[0,1]" ] || { res "  A4: tampered file ($pos%) changed the copies: live=$(kv "$LINE" live)"; OK=0; }
+  done
+  sbx fp; [ "$(kv "$LINE" fp)" = "$FPA4" ] || { res "  A4: the phone's copies changed after the tampered restores"; OK=0; }
   sbx autoplace
   verdict A4-encrypted-wrong-key-and-tamper-refused $OK
 

@@ -90,7 +90,7 @@ PROBE=""
 # probe_wait : waits for the copy's probe line (TARGET_STARTED ... login=... acct=...)
 probe_wait() {
   PROBE=""
-  for i in $(seq 1 30); do
+  for i in $(seq 1 ${1:-30}); do
     PROBE=$(timeout 30 adb logcat -d -s MCSMOKE:I 2>/dev/null | grep "TARGET_STARTED" | tail -1)
     [ -n "$PROBE" ] && break
     sleep 3
@@ -103,10 +103,14 @@ ondisk() { timeout 60 adb shell "run-as $HOST sh -c 'find blackbox -name \".blac
 
 # ---- P
 echo "======== P prepare"
-dw prepare; probe_wait
+# 0.2.47 (run 53133029141 API 36: the first start of slot 1 gave no probe line within 90 s; green on the
+# rerun): the FIRST start of each copy waits up to 180 s, and is launched once more if still silent
+dw prepare; probe_wait 60
+[ -z "$PROBE" ] && { res "  P: slot 0 slow first start, launching once more"; dw launch --ei slot 0; probe_wait 60; }
 P0=$(kv "$PROBE" login); A0=$(kv "$PROBE" acct)
 TOK0=$(echo "$P0" | sed -n 's/^prefs:\([0-9a-f]*\),.*/\1/p')
-dw launch --ei slot 1; probe_wait
+dw launch --ei slot 1; probe_wait 60
+[ -z "$PROBE" ] && { res "  P: slot 1 slow first start, launching once more"; dw launch --ei slot 1; probe_wait 60; }
 P1=$(kv "$PROBE" login); A1=$(kv "$PROBE" acct)
 TOK1=$(echo "$P1" | sed -n 's/^prefs:\([0-9a-f]*\),.*/\1/p')
 dw state --ei slot 0

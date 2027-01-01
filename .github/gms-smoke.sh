@@ -198,7 +198,15 @@ host_uid() { timeout 30 adb shell dumpsys package $HOST | grep -m1 -oE "(userId|
 gms_procs() {
   local name=$1 mode=$2 f=$OUT/$1-gms-logcat.txt ok=1
   sleep 30
-  timeout 90 adb logcat -d -v threadtime > $f
+  timeout 90 adb logcat -d -v threadtime > $f.dump
+  # 0.2.47 (run 53131571560 API 35 clean: the copy started and bound GMS in the launch log, but the
+  # dump 30 s later held none of it: adb dropped the dump or the buffer rolled): one more dump when it
+  # lacks our lines, and the phase's launch log in front (lines in both counted once)
+  if ! grep -q "MCSMOKE" $f.dump 2>/dev/null; then
+    echo "---- $name: logcat dump without MCSMOKE lines ($(wc -l < $f.dump 2>/dev/null) lines), dumping again"
+    sleep 5; timeout 30 adb wait-for-device >/dev/null 2>&1; timeout 90 adb logcat -d -v threadtime > $f.dump
+  fi
+  cat $OUT/$name-logcat.txt $f.dump 2>/dev/null | awk '!seen[$0]++' > $f
   timeout 30 adb shell ps -A -o USER,PID,NAME 2>/dev/null > $OUT/$name-gms-ps.txt || true
   local dnb fatal gpids alive=0 p
   # only refusals about the host uid (the copies); other apps' system noise is not ours

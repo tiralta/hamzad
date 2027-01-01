@@ -166,7 +166,8 @@ class SafeBackupSmokeActivity : Activity() {
                             " keyIssues=${BackupService.lastKeyIssues.entries.joinToString(",", "[", "]") { "${it.key}:${it.value}" }}" +
                             " slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
                             " failed=${j.count(RestoreJob.State.FAILED)} missing=$missing noSlot=$noSlot phase=${j.phase} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)} google=[${BackupService.googleSummary(j.id)}]" +
-                            " dups=${(j.dupsRemoved ?: emptyList()).joinToString(",", "[", "]")}"
+                            " dups=${(j.dupsRemoved ?: emptyList()).joinToString(",", "[", "]")}" +
+                            " errors=${j.items.mapNotNull { it.error?.replace(' ', '_')?.take(40) }.distinct().joinToString(",", "[", "]")}"
                         SafeRestoreRunner.dismiss(app)
                         line
                     }
@@ -216,6 +217,28 @@ class SafeBackupSmokeActivity : Activity() {
                             " replaced=${j.items.filter { it.state == RestoreJob.State.DONE && it.replace }.joinToString(",", "[", "]") { "${it.key}>${it.targetSlot}" }}" +
                             " matched=${j.items.filter { it.matched }.joinToString(",", "[", "]") { "${it.key}>${it.matchSlot}:${it.matchHow?.replace('+', '_')}" }}" +
                             " dups=${(j.dupsRemoved ?: emptyList()).joinToString(",", "[", "]")}"
+                    }
+                    // 0.2.47 restorematch: the copy's Android/media and Android/obb folders (carried since 0.2.44; 0.2.46
+                    // fixed moving them aside on the external root). mediawrite puts a file with --es tag in both;
+                    // mediastate reports both files, whether the newest kept-aside entry of <pkg>@slot holds them,
+                    // and with --ez undo true puts that entry back first (like «برگرداندن»).
+                    "mediawrite" -> {
+                        val slot = intent.getIntExtra("slot", 0); val tag = intent.getStringExtra("tag") ?: "x"
+                        val dirs = mediaDirs(pkg, slot)
+                        for (d in dirs) { d.mkdirs(); File(d, "hz-aside.txt").writeText(tag) }
+                        "slot=$slot wrote=" + dirs.joinToString(",", "[", "]") { "${it.name}:${File(it, "hz-aside.txt").isFile}" }
+                    }
+                    "mediastate" -> {
+                        val slot = intent.getIntExtra("slot", 0)
+                        val entry = BackupService.listSafety().flatMap { it.entries }.firstOrNull { it.packageName == pkg && it.slot == slot }
+                        var undo = "-"
+                        if (intent.getBooleanExtra("undo", false)) undo = if (entry == null) "none" else runCatching {
+                            BackupService.undoRestore(app, entry).result.toString().take(40).replace(' ', '_')
+                        }.getOrElse { "fail:" + (it.message ?: it.javaClass.simpleName).replace(' ', '_').take(120) }
+                        val now = mediaDirs(pkg, slot).map { File(it, "hz-aside.txt").let { f -> if (f.isFile) f.readText() else "-" } }
+                        val aside = entry?.parts?.filter { it.name == com.velora.multiclone.core.backup.BackupArchive.PART_MEDIA || it.name == com.velora.multiclone.core.backup.BackupArchive.PART_OBB }
+                            ?.joinToString(",", "[", "]") { p -> "${p.name}:" + (File(p.dir, "hz-aside.txt").takeIf { it.isFile }?.readText() ?: "-") } ?: "[]"
+                        "slot=$slot media=${now.getOrNull(0)} obb=${now.getOrNull(1)} aside=$aside stamp=${entry?.stamp ?: "-"} undo=$undo live=${live(pkg)}"
                     }
                     // 0.2.47 restorematch: --ei slot N --es name X (empty = no name) renames a copy like «تغییر نام»
                     "rename" -> {
@@ -312,6 +335,10 @@ class SafeBackupSmokeActivity : Activity() {
         val pins = CloneStyles.pins().filterKeys { it.startsWith("$pkg@") }.entries.sortedBy { it.value }.joinToString(",") { it.key }
         return "top=[$top] folders=[$folders] pins=[$pins] favorite=${FavoriteStore.isFavorite(pkg, applicationContext)}"
     }
+
+    private fun mediaDirs(pkg: String, slot: Int): List<File> = listOf(
+        File(top.niunaijun.blackbox.core.env.BEnvironment.getExternalUserDir(slot), "Android/media/$pkg"),
+        top.niunaijun.blackbox.core.env.BEnvironment.getExternalObbDir(pkg, slot))
 
     private fun live(pkg: String) = runCatching {
         BackupService.listClones(applicationContext).filter { it.packageName == pkg }.map { it.slot }.sorted().toString().replace(" ", "")

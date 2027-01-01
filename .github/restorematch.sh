@@ -8,13 +8,17 @@
 #   P  prepare : probe copies in slots 0/1 (slot 1 named «Work»), login, account, session, install ids, a
 #                recorded chip operation; backup without copy ids                                  (gate)
 #   C  change  : after the backup slot 0 is used (a new file) and a user-made empty copy is added (slot 2)
+#   M2 user    : a user-made second copy with its own data («Work 2») is never touched        (gate)
+#   M3 media   : Android/media + Android/obb of the filled copy moved aside (external root), none lost (gate)
+#   M4 undo    : «برگرداندن» puts them back                                                   (gate)
 #   M  ui      : restore from the screen: the info line «نسخه‌های موجود با اطلاعات پشتیبان جایگزین می‌شن»,
 #                «شروع بازیابی» asks nothing; both copies filled, NO new copy, the user-made copy kept (not
 #                restore-made), data = backup, signed in, same ANDROID_ID / install id              (gate)
 #   R  renamed : phone slot 1 renamed «Personal» and used -> restore goes into it anyway          (gate)
 #   L  keys    : every software-key import fails: still into the same copies with ALL files       (gate)
-#   D  dups    : reinstall, 0.2.45 restores the backup twice -> [0,1,2,3]; restore from the screen: 0/1
-#                filled, 2/3 in «کلون‌های حذف‌شده», exactly one copy per backup copy, data = backup, the
+#   D  dups    : reinstall, 0.2.45 restores the backup twice -> [0,1,2,3] + a user-made copy with its own
+#                data named «Work (2)» (slot 4); restore from the screen: 0/1 filled, 2/3 (same ANDROID_ID:
+#                marked) in «کلون‌های حذف‌شده», slot 4 untouched, exactly one copy per backup copy, data = backup, the
 #                Persian summary «۲ نسخهٔ تکراری حذف شد (تا ۳۰ روز قابل برگرداندن)»               (gate)
 #   S  shifted : reinstall, 0.2.45 twice, the first set (0/1) deleted, slot 3 renamed «Work (2)» -> restore
 #                goes into 2/3, zero new copies, data = backup, signed in                           (gate)
@@ -171,7 +175,14 @@ timeout 30 adb shell "run-as $HOST sh -c 'echo after > blackbox/data/user/0/$PKG
 stop_all
 sb hwrec --ei slot 0 --es tag r2
 dw reclone
-sb state; res "  C: live=$(kv "$LINE" live) slot 0 runs=$RUNS_C after-backup file=$(hasfile 0 after-backup.txt)"
+# the user-made second copy (slot 2) gets data of its own (like «Atomic Mail 2» with its own account)
+launch 2
+stop_all
+timeout 30 adb shell "run-as $HOST sh -c 'echo mine > blackbox/data/user/2/$PKG/files/user-own.txt'" >/dev/null 2>&1
+sb rename --ei slot 2 --es name "Work 2"
+# slot 0's Android/media and Android/obb hold a file the backup does not have (the restore must move it aside)
+sb mediawrite --ei slot 0 --es tag before
+sb state; res "  C: live=$(kv "$LINE" live) slot 0 runs=$RUNS_C after-backup file=$(hasfile 0 after-backup.txt) user-made slot 2 own file=$(hasfile 2 user-own.txt)"
 
 # ---- M
 echo "======== M restore from the screen into the existing copies (no question)"
@@ -185,6 +196,17 @@ echo "$DRAFT_MATCHED" | grep -q "$PKG@0>0:" && echo "$DRAFT_MATCHED" | grep -q "
 [ "$(kv "$JOB" live)" = "[0,1,2]" ] || { res "  M: live=$(kv "$JOB" live) (want [0,1,2]: no new copy, the user-made slot 2 kept)"; OK=0; }
 [ "$(kv "$JOB" dups)" = "[]" ] || { res "  M: removed a copy that is no duplicate: $(kv "$JOB" dups)"; OK=0; }
 sb jobdismiss
+[ "$(hasfile 2 user-own.txt)" = 1 ] || { res "  M: the user-made copy lost its own data"; OK=0; }
+verdict M2-user-made-second-copy-never-touched $([ "$(hasfile 2 user-own.txt)" = 1 ] && [ "$(kv "$JOB" live)" = "[0,1,2]" ] && echo 1 || echo 0)
+# Android/media + Android/obb moved aside on the external root (0.2.46 fix), never lost, and «برگرداندن» brings them back
+OKM=1
+tail -n +1 $OUT/all-logcat.txt | grep -E "rename failed|could not move the current data" | tail -3 | sed 's/^/  M3 log: /' | tee -a $OUT/result.txt
+[ "$(grep -cE "rename failed|could not move the current data" $OUT/all-logcat.txt)" = 0 ] || OKM=0
+sb mediastate --ei slot 0
+res "  M3: after the restore: $(echo "$LINE" | cut -c1-300)"
+[ "$(kv "$LINE" media)" = - ] && [ "$(kv "$LINE" obb)" = - ] || { res "  M3: the current media/obb file is still in the copy (not replaced)"; OKM=0; }
+echo "$(kv "$LINE" aside)" | grep -q "media:before" && echo "$(kv "$LINE" aside)" | grep -q "obb:before" || { res "  M3: media/obb not in the kept-aside entry: $(kv "$LINE" aside)"; OKM=0; }
+verdict M3-media-and-obb-moved-aside $OKM
 sb fp; FPM=$(kv "$LINE" fp)
 for s in 0 1; do fp_eq $s $s "$FPM" || { res "  M: slot $s data $(fpof "$FPM" $s) != backup $(fpof "$FPB" $s)"; OK=0; }; done
 [ "$(hasfile 0 after-backup.txt)" = 0 ] || { res "  M: the file made after the backup is still there"; OK=0; }
@@ -193,8 +215,13 @@ sb hwstate --ei slot 0 --es tags r1,r2
 check_copy 0 "$TOK0" "$AID0" "$FID0"; [ $CHK = 1 ] || OK=0
 check_copy 1 "$TOK1" "$AID1" "$FID1"; [ $CHK = 1 ] || OK=0
 stop_all
-dw delete --ei slot 2; res "  M: user-made copy removed for the next cases: live $(kv "$LINE" live)"
 verdict M-ui-restore-into-existing-copies-no-question $OK
+# «برگرداندن» of slot 0's kept-aside data: its media/obb files come back
+sb mediastate --ei slot 0 --ez undo true
+res "  M4: $(echo "$LINE" | cut -c1-300)"
+verdict M4-undo-brings-media-and-obb-back $([ "$(kv "$LINE" media)" = before ] && [ "$(kv "$LINE" obb)" = before ] && echo 1 || echo 0)
+stop_all
+dw delete --ei slot 2; res "  M: user-made copy removed for the next cases: live $(kv "$LINE" live)"
 
 # ---- R
 echo "======== R renamed copy"
@@ -243,11 +270,20 @@ echo "======== D the owner's phone: 0.2.45 duplicates; the restore clears them b
 make_045_dups D
 OK=1
 [ "$DUPS_LIVE" = "[0,1,2,3]" ] || { res "  D: the 0.2.45 state was not reproduced"; OK=0; }
+# plus a second copy the user made himself, with its own data and a similar name: never removed
+dw reclone
+launch 4
+stop_all
+timeout 30 adb shell "run-as $HOST sh -c 'echo mine > blackbox/data/user/4/$PKG/files/user-own.txt'" >/dev/null 2>&1
+sb rename --ei slot 4 --es name "Work (2)"
+sb fp; FPU=$(fpof "$(kv "$LINE" fp)" 4)
+res "  D: user-made copy slot 4 own file=$(hasfile 4 user-own.txt) fp $FPU"
 ui_restore d
 no_dialog d-after-tap || OK=0
 [ "$(kv "$JOB" phase)" = FINISHED ] && [ "$(kv "$JOB" done)" = 2 ] || { res "  D: job $(echo "$JOB" | cut -c1-300)"; OK=0; }
 [ "$(kv "$JOB" replaced)" = "[$PKG@0>0,$PKG@1>1]" ] || { res "  D: replaced=$(kv "$JOB" replaced) matched=$DRAFT_MATCHED"; OK=0; }
-[ "$(kv "$JOB" live)" = "[0,1]" ] || { res "  D: live=$(kv "$JOB" live) (want exactly one copy per backup copy)"; OK=0; }
+[ "$(kv "$JOB" live)" = "[0,1,4]" ] || { res "  D: live=$(kv "$JOB" live) (want one copy per backup copy + the user-made slot 4)"; OK=0; }
+echo "$(kv "$JOB" dups)" | grep -q "$PKG@4:" && { res "  D: THE USER-MADE COPY WAS REMOVED"; OK=0; }
 echo "$(kv "$JOB" dups)" | grep -q "$PKG@2:" && echo "$(kv "$JOB" dups)" | grep -q "$PKG@3:" || { res "  D: dups=$(kv "$JOB" dups)"; OK=0; }
 [ "$(has_text d-done '۲ نسخهٔ تکراری حذف شد (تا ۳۰ روز قابل برگرداندن)')" -ge 1 ] 2>/dev/null || { res "  D: no Persian summary line"; OK=0; }
 res "  D (info) dups=$(kv "$JOB" dups)"
@@ -257,6 +293,7 @@ TS=$(kv "$LINE" entries | tr -d '[]' | tr ',' '\n' | cut -d: -f2 | sort -n | tr 
 [ "$TS" = "2 3" ] || { res "  D: trash slots '$TS' (want 2 3 in «کلون‌های حذف‌شده»): $(kv "$LINE" entries)"; OK=0; }
 sb fp; FPD=$(kv "$LINE" fp)
 for s in 0 1; do fp_eq $s $s "$FPD" || { res "  D: slot $s data differs from the backup"; OK=0; }; done
+[ "$(fpof "$FPD" 4)" = "$FPU" ] && [ "$(hasfile 4 user-own.txt)" = 1 ] || { res "  D: user-made slot 4 changed: $(fpof "$FPD" 4) (was $FPU)"; OK=0; }
 check_copy 0 "$TOK0" "$AID0" "$FID0"; [ $CHK = 1 ] || OK=0
 check_copy 1 "$TOK1" "$AID1" "$FID1"; [ $CHK = 1 ] || OK=0
 stop_all
