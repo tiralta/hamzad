@@ -165,7 +165,8 @@ class SafeBackupSmokeActivity : Activity() {
                         val line = "wrong=false restored=${j.doneCopies} matched=$matchedBefore replaced=${j.items.filter { it.state == RestoreJob.State.DONE && it.replace }.joinToString(",", "[", "]") { "${it.key}>${it.targetSlot}" }}" +
                             " keyIssues=${BackupService.lastKeyIssues.entries.joinToString(",", "[", "]") { "${it.key}:${it.value}" }}" +
                             " slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
-                            " failed=${j.count(RestoreJob.State.FAILED)} missing=$missing noSlot=$noSlot phase=${j.phase} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)} google=[${BackupService.googleSummary(j.id)}]"
+                            " failed=${j.count(RestoreJob.State.FAILED)} missing=$missing noSlot=$noSlot phase=${j.phase} live=${live(pkg)} hasPassword=${SafePrefs.hasPassword(app)} google=[${BackupService.googleSummary(j.id)}]" +
+                            " dups=${(j.dupsRemoved ?: emptyList()).joinToString(",", "[", "]")}"
                         SafeRestoreRunner.dismiss(app)
                         line
                     }
@@ -211,7 +212,17 @@ class SafeBackupSmokeActivity : Activity() {
                         "phase=${j.phase} done=${j.doneCopies} total=${j.totalCopies} queued=${j.count(RestoreJob.State.QUEUED)} running=${j.count(RestoreJob.State.RUNNING)}" +
                             " committing=${j.count(RestoreJob.State.COMMITTING)} failed=${j.count(RestoreJob.State.FAILED)} cancelled=${j.count(RestoreJob.State.CANCELLED)}" +
                             " permille=${j.permille} slots=${j.items.filter { it.state == RestoreJob.State.DONE }.joinToString(",") { "${it.key}>${it.targetSlot}" }}" +
-                            " worker=${SafeRestoreRunner.workerAlive()} live=${live(pkg)} drive=${j.fromDrive} file=${SafeRestoreRunner.backupFile(app).length()}/${j.driveSize}"
+                            " worker=${SafeRestoreRunner.workerAlive()} live=${live(pkg)} drive=${j.fromDrive} file=${SafeRestoreRunner.backupFile(app).length()}/${j.driveSize}" +
+                            " replaced=${j.items.filter { it.state == RestoreJob.State.DONE && it.replace }.joinToString(",", "[", "]") { "${it.key}>${it.targetSlot}" }}" +
+                            " matched=${j.items.filter { it.matched }.joinToString(",", "[", "]") { "${it.key}>${it.matchSlot}:${it.matchHow?.replace('+', '_')}" }}" +
+                            " dups=${(j.dupsRemoved ?: emptyList()).joinToString(",", "[", "]")}"
+                    }
+                    // 0.2.47 restorematch: --ei slot N --es name X (empty = no name) renames a copy like «تغییر نام»
+                    "rename" -> {
+                        val slot = intent.getIntExtra("slot", 0)
+                        val n = intent.getStringExtra("name")?.takeIf { it.isNotBlank() }
+                        if (n == null) top.niunaijun.blackbox.core.CloneLabels.clear(pkg, slot) else top.niunaijun.blackbox.core.CloneLabels.set(pkg, slot, n)
+                        "slot=$slot name=${BackupService.listClones(app).firstOrNull { it.packageName == pkg && it.slot == slot }?.customName?.replace(' ', '_') ?: "-"} live=${live(pkg)}"
                     }
                     // ---- 0.2.46 restorematch ----
                     "fp" -> BackupService.listClones(app).filter { it.packageName == pkg }.sortedBy { it.slot }

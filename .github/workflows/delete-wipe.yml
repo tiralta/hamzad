@@ -8,8 +8,9 @@ name: Delete data wipe smoke
 # fix/offdevice-backup: job offdevice runs .github/offdevice.sh («پشتیبان رمزدار»: password backup
 # to a phone folder survives `adb uninstall`, wrong password restores nothing, restore into free slots,
 # automatic backup with the remembered key).
-# 0.2.46: job restorematch runs .github/restorematch.sh (restore into existing copies, no duplicates; the
-# «ادغام نسخه‌های تکراری» tool on a reproduced 0.2.45 state; all data back even when key imports fail).
+# 0.2.46/0.2.47: job restorematch runs .github/restorematch.sh (restore into existing copies with no question,
+# no new copy for an app that has one, 0.2.45 duplicates moved to «کلون‌های حذف‌شده» by the restore, shifted
+# indexes and renamed copies, all data back even when key imports fail).
 on:
   push:
     branches: ['test/delete-data-wipe', 'test/delete-data-wipe-fix', 'fix/delete-restore', 'fix/reinstall-launch', 'fix/offdevice-backup']
@@ -198,7 +199,8 @@ jobs:
     name: Restore into existing copies API ${{ matrix.api }}
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # 0.2.47: two more reinstall + 0.2.45-duplicate cases (D, S)
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
