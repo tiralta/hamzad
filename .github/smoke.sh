@@ -1349,16 +1349,18 @@ phase exposure
 OK=1
 EX_BB=top.niunaijun.blackbox.proxy
 denied() { echo "$1" | grep -qiE "not exported|Permission Denial|SecurityException|Requires permission|does not have permission"; }
+why() { echo "$1" | grep -m1 -oiE "(not exported|Permission Denial|SecurityException|Requires permission)[^}]{0,60}"; }
 for c in "ProxyActivity\$P0" "TransparentProxyActivity\$P1" "ProxyPendingActivity\$P2"; do
-  EX=$(timeout 30 adb shell "am start -W -n $HOST/$EX_BB.$c" 2>&1 | tr -d '\r')
-  if denied "$EX"; then res "exposure (info) start $c refused"; else echo "exposure: start $c NOT refused: $(echo "$EX" | head -3)"; OK=0; fi
+  # single quotes for the device's shell too: unquoted, it expands "$P0" to nothing (run 53171973731 API 32)
+  EX=$(timeout 30 adb shell "am start -W -n '$HOST/$EX_BB.$c'" 2>&1 | tr -d '\r')
+  if denied "$EX"; then res "exposure (info) start $c refused: $(why "$EX")"; else echo "exposure: start $c NOT refused: $(echo "$EX" | head -3)"; OK=0; fi
 done
-EX=$(timeout 30 adb shell "am startservice -n $HOST/$EX_BB.ProxyService\$P0" 2>&1 | tr -d '\r')
-if denied "$EX"; then res "exposure (info) startservice ProxyService\$P0 refused"; else echo "exposure: startservice NOT refused: $(echo "$EX" | head -3)"; OK=0; fi
-EX=$(timeout 30 adb shell "content call --uri content://$HOST.proxy_content_provider_0 --method _Black_\|_init_process_" 2>&1 | tr -d '\r')
-if denied "$EX"; then res "exposure (info) ProxyContentProvider call refused"; else echo "exposure: provider call NOT refused: $(echo "$EX" | head -3)"; OK=0; fi
+EX=$(timeout 30 adb shell "am startservice -n '$HOST/$EX_BB.ProxyService\$P0'" 2>&1 | tr -d '\r')
+if denied "$EX"; then res "exposure (info) startservice ProxyService\$P0 refused: $(why "$EX")"; else echo "exposure: startservice NOT refused: $(echo "$EX" | head -3)"; OK=0; fi
+EX=$(timeout 30 adb shell "content call --uri content://$HOST.proxy_content_provider_0 --method '_Black_|_init_process_'" 2>&1 | tr -d '\r')
+if denied "$EX"; then res "exposure (info) ProxyContentProvider call refused: $(why "$EX")"; else echo "exposure: provider call NOT refused: $(echo "$EX" | head -3)"; OK=0; fi
 adb logcat -c
-timeout 30 adb shell "am broadcast -n $HOST/$EX_BB.ProxyBroadcastReceiver" >/dev/null 2>&1
+timeout 30 adb shell "am broadcast -n '$HOST/$EX_BB.ProxyBroadcastReceiver'" >/dev/null 2>&1
 timeout 30 adb shell "am broadcast -a $HOST.stub_receiver" >/dev/null 2>&1
 sleep 2
 res "(info) exposure broadcast denials in logcat: $(timeout 30 adb logcat -d 2>/dev/null | grep -c 'Permission Denial.*broadcast')"
