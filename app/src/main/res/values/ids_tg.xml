@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 0.2.50 messenger-style home: views made in code (TgTabsView) -->
+    <item name="tg_tab" type="id" />
+    <item name="tg_tab_title" type="id" />
+    <item name="tg_tab_count" type="id" />
+</resources>

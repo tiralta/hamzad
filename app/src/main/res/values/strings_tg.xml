@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.50 messenger-style home («ظاهر صفحهٔ اصلی: تلگرامی») -->
+<resources>
+    <string name="tg_title">همزاد</string>
+    <string name="tg_menu">منو</string>
+    <string name="tg_search">جستجو</string>
+    <string name="tg_search_hint">جستجو در نسخه‌ها</string>
+    <string name="tg_search_clear">پاک کردن جستجو</string>
+    <string name="tg_search_back">بستن جستجو</string>
+    <string name="tg_search_empty">نسخه‌ای با این نام پیدا نشد</string>
+    <string name="tg_tab_all">همه</string>
+    <string name="tg_folder_empty">این پوشه خالی است. با نگه داشتن یک نسخه و «انتقال به پوشه» نسخه اضافه کن.</string>
+    <string name="tg_new_copy">نسخهٔ جدید</string>
+    <string name="tg_last_used">آخرین استفاده: %1$s</string>
+    <string name="tg_never_used">هنوز باز نشده</string>
+    <string name="tg_sleeping">خواب</string>
+    <string name="tg_pinned">سنجاق‌شده</string>
+    <string name="tg_selected">انتخاب‌شده</string>
+    <string name="tg_select_close">لغو انتخاب</string>
+    <string name="tg_selected_count">%1$s</string>
+    <string name="tg_act_pin">سنجاق</string>
+    <string name="tg_act_unpin">برداشتن سنجاق</string>
+    <string name="tg_act_delete">حذف</string>
+    <string name="tg_act_folder">انتقال به پوشه</string>
+    <string name="tg_act_more">بیشتر</string>
+    <string name="tg_more_rename">تغییر نام</string>
+    <string name="tg_more_settings">تنظیمات نسخه</string>
+    <string name="tg_more_shortcut">افزودن میانبر</string>
+    <string name="tg_more_stop">توقف</string>
+    <string name="tg_more_select_all">انتخاب همه</string>
+    <string name="tg_more_out_folder">بیرون آوردن از پوشه</string>
+    <string name="tg_pinned_n">%1$s نسخه سنجاق شد</string>
+    <string name="tg_unpinned_n">سنجاق %1$s نسخه برداشته شد</string>
+    <string name="tg_moved_n">%1$s نسخه به «%2$s» رفت</string>
+    <string name="tg_out_n">%1$s نسخه از پوشه بیرون آمد</string>
+    <string name="tg_delete_title">حذف %1$s نسخه؟</string>
+    <string name="tg_stopped_n">%1$s نسخه متوقف شد</string>
+    <string name="tg_swipe_stop">توقف</string>
+    <string name="tg_swipe_open">باز کردن</string>
+    <string name="tg_row_desc">%1$s، %2$s</string>
+    <string name="tg_drawer_settings">تنظیمات</string>
+    <string name="tg_drawer_manage">مدیریت نسخه‌ها</string>
+    <!-- settings -->
+    <string name="settings_sec_look">ظاهر</string>
+    <string name="home_style_title">ظاهر صفحهٔ اصلی</string>
+    <string name="home_style_telegram">تلگرامی</string>
+    <string name="home_style_classic">قبلی</string>
+    <string name="home_style_hint">%1$s · برای برگشتن به صفحهٔ قبلی، «قبلی» را انتخاب کن</string>
+    <string name="home_style_done">ظاهر صفحهٔ اصلی: %1$s</string>
+</resources>

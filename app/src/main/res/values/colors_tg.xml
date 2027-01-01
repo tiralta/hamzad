@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.50 messenger-style home (light, the phone's light mode). Only the app's own colours:
+     gold accents (hz_gold_dark / hz_gold), the dark brown text of hz_on_gold, white surfaces. -->
+<resources>
+    <color name="tg_bg">#FFFFFFFF</color>
+    <color name="tg_bar">#FFFFFFFF</color>
+    <color name="tg_bar_text">#FF1A1712</color>
+    <color name="tg_icon">#FF6E6A62</color>
+    <color name="tg_name">#FF1A1712</color>
+    <color name="tg_secondary">#FF7D786F</color>
+    <color name="tg_time">#FF8F8A80</color>
+    <color name="tg_divider">#1F1A1712</color>
+    <color name="tg_accent">#FFC29A48</color>
+    <color name="tg_on_accent">#FFFFFFFF</color>
+    <color name="tg_running">#FF3FB860</color>
+    <color name="tg_select_bg">#24C29A48</color>
+    <color name="tg_tab_off">#FF8F8A80</color>
+    <color name="tg_badge_muted">#FFB9B4AA</color>
+    <color name="tg_ripple">#1F1A1712</color>
+    <color name="tg_shadow">#14000000</color>
+</resources>

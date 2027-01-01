@@ -38,5 +38,10 @@ done
 convert $OUT/_s0.png $OUT/_s1.png $OUT/_s2.png $OUT/_s3.png $OUT/_s4.png -background '#202020' -splice 16x0 +append $OUT/_r1.png
 convert $OUT/_s5.png $OUT/_s6.png $OUT/_s7.png $OUT/_s8.png -background '#202020' -splice 16x0 +append $OUT/_r2.png
 convert $OUT/_r1.png $OUT/_r2.png -background '#202020' -gravity west -splice 0x16 -append $OUT/screens-api$API.png
+# 0.2.50: the messenger-style home (demo rows): dark | light | selection mode
+tile $IN/tghome-dark.png "0.2.50 home, dark (API $API)" $OUT/_g1.png
+tile $IN/tghome-light.png "0.2.50 home, light (API $API)" $OUT/_g2.png
+tile $IN/tghome-select.png "0.2.50 home, selection (API $API)" $OUT/_g3.png
+convert $OUT/_g1.png $OUT/_g2.png $OUT/_g3.png -background '#202020' -splice 16x0 +append $OUT/tghome-api$API.png
 rm -f $OUT/_*.png
 ls -l $OUT

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.50 row: page colour, selection tint when activated, ripple on touch -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/tg_ripple">
+    <item>
+        <selector>
+            <item android:state_activated="true"><color android:color="@color/tg_select_bg"/></item>
+            <item><color android:color="@color/tg_bg"/></item>
+        </selector>
+    </item>
+</ripple>

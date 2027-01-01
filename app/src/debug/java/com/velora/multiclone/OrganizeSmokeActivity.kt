@@ -50,6 +50,8 @@ class OrganizeSmokeActivity : Activity() {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(a: Activity) {
                 if (a !is MainActivity) return
+                // 0.2.50: a messenger-style home that is being rebuilt as the old grid is not the one
+                if (a.findViewById<RecyclerView>(R.id.list)?.adapter !is HomeGridAdapter) return
                 app.unregisterActivityLifecycleCallbacks(this)
                 waitForGrid(a, step)
             }
@@ -62,7 +64,9 @@ class OrganizeSmokeActivity : Activity() {
         })
         startActivity(Intent(app, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra(MainActivity.EXTRA_SCROLL_COPIES, true))
+            .putExtra(MainActivity.EXTRA_SCROLL_COPIES, true)
+            // 0.2.50: the drag-and-drop grid is the old home («ظاهر صفحهٔ اصلی: قبلی»), for this start only
+            .putExtra(HomeStyle.EXTRA, com.velora.multiclone.core.TgHomeRules.STYLE_CLASSIC))
         finish()
     }
 

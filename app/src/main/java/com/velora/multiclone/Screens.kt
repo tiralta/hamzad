@@ -256,6 +256,27 @@ class AdvancedSettingsActivity : HzScreen() {
             }
         }
 
+        // 0.2.50 (owner): «ظاهر صفحهٔ اصلی: تلگرامی / قبلی», switches the home at once (default تلگرامی)
+        section(getString(R.string.settings_sec_look))
+        val look = panel(8)
+        fun styleName() = getString(if (HomeStyle.get(this) == com.velora.multiclone.core.TgHomeRules.STYLE_CLASSIC) R.string.home_style_classic else R.string.home_style_telegram)
+        var lookRow: View? = null
+        lookRow = row(look, gold(R.drawable.hz_ic_home_round)?.mutate()?.apply { setTint(getColor(R.color.hz_gold)) }, getString(R.string.home_style_title), getString(R.string.home_style_hint, styleName())) {
+            val styles = arrayOf(com.velora.multiclone.core.TgHomeRules.STYLE_TELEGRAM, com.velora.multiclone.core.TgHomeRules.STYLE_CLASSIC)
+            val current = styles.indexOf(HomeStyle.get(this)).coerceAtLeast(0)
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.home_style_title)
+                .setSingleChoiceItems(arrayOf(getString(R.string.home_style_telegram), getString(R.string.home_style_classic)), current) { d, which ->
+                    HomeStyle.set(this, styles[which])
+                    d.dismiss()
+                    Toast.makeText(this, getString(R.string.home_style_done, styleName()), Toast.LENGTH_SHORT).show()
+                    lookRow?.let { r -> (((r as? android.view.ViewGroup)?.getChildAt(1) as? LinearLayout)?.getChildAt(1) as? TextView)?.text = getString(R.string.home_style_hint, styleName()) }
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+                .window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+
         section(getString(R.string.settings_sec_support))
         val h = panel(8)
         row(h, gold(R.drawable.hz_ic_bug), getString(R.string.report), getString(R.string.settings_report_hint)) { ReportDialog.open(this) }

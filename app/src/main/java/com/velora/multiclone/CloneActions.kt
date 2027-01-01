@@ -220,7 +220,8 @@ object CloneActions {
             .window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
     }
 
-    private fun delete(activity: Activity, clone: Clone, done: (Boolean) -> Unit) {
+    /** 0.2.50: also the messenger-style home's «حذف» of several selected copies (one after another, confirmed once). */
+    fun delete(activity: Activity, clone: Clone, done: (Boolean) -> Unit) {
         val app = activity.applicationContext
         Engine.run({ Engine.delete(app, clone) }) { result ->
             if (result.isSuccess) {

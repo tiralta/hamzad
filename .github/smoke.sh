@@ -573,6 +573,40 @@ res "screens (info) 0.2.8 screens captured: $NSHOT/10"
 timeout 60 adb shell am start -W --activity-clear-task -n $HOST/$CLS.MainActivity --ez hz_demo_home true >/dev/null 2>&1; sleep 9
 shot $SHOTS/home-demo-394dp.png
 go_home; sleep 2
+# ---- tghome (0.2.50, gate): the messenger-style home («ظاهر صفحهٔ اصلی: تلگرامی», the default) with
+# the six demo rows and two made-up folders (debug extra hz_demo_home; nothing saved), in dark and
+# light mode (cmd uimode night), and in selection mode (debug extra hz_tg_select: the first two rows
+# selected as by a long-press). Gate: top bar, folder tabs, >= 5 rows, the round «نسخهٔ جدید» button;
+# selection: the selection bar with its actions and the count «۲». No gestures (API 34).
+phase tghome
+NIGHT0=$(timeout 20 adb shell cmd uimode night 2>/dev/null | tr -d '\r' | grep -oE 'yes|no|auto|custom' | head -1)
+tg_demo() {  # tg_demo <tag> <night yes|no> [extra am args] : demo home in that mode, dump + screenshot
+  local tag=$1 night=$2; shift 2
+  timeout 20 adb shell cmd uimode night $night >/dev/null 2>&1; sleep 3
+  timeout 60 adb shell am start -W --activity-clear-task -n $HOST/$CLS.MainActivity --ez hz_demo_home true --es hz_home_style telegram "$@" >/dev/null 2>&1; sleep 9
+  ui_dump $SHOTS/$tag-ui.xml; shot $SHOTS/$tag.png
+}
+tg_demo tghome-dark yes
+tg_demo tghome-light no
+tg_demo tghome-select yes --ez hz_tg_select true
+go_home; sleep 2
+timeout 20 adb shell cmd uimode night ${NIGHT0:-no} >/dev/null 2>&1; sleep 2
+OK=1
+for T in tghome-dark tghome-light; do
+  F=$SHOTS/$T-ui.xml
+  ROWS=$(grep -oE 'resource-id="[^"]*:id/run"' $F | wc -l)
+  res "$T (info) bar=$(grep -c 'id/tg_appbar' $F) tabs=$(grep -oE 'resource-id="[^"]*:id/tg_tab"' $F | wc -l) rows=$ROWS fab=$(grep -c 'id/tg_fab' $F) pin=$(grep -oE 'resource-id="[^"]*:id/pin"' $F | wc -l) time=$(grep -oE 'resource-id="[^"]*:id/tg_time"' $F | wc -l) shot=$( [ -s $SHOTS/$T.png ] && echo yes || echo no)"
+  grep -q 'id/tg_appbar' $F || { echo "$T: no top bar"; OK=0; }
+  grep -q 'id/tg_tab"' $F || { echo "$T: no folder tabs"; OK=0; }
+  [ "$ROWS" -ge 5 ] || { echo "$T: fewer than 5 rows ($ROWS)"; OK=0; }
+  grep -q 'id/tg_fab' $F || { echo "$T: no «نسخهٔ جدید» button"; OK=0; }
+done
+F=$SHOTS/tghome-select-ui.xml
+res "tghome-select (info) bar=$(grep -c 'id/tg_bar_select' $F) actions=$(grep -oE 'resource-id="[^"]*:id/tg_act_[a-z]+"' $F | wc -l) count=$(grep -oE 'text="[^"]*"[^>]*resource-id="[^"]*:id/tg_select_count"' $F | head -1) checks=$(grep -oE 'resource-id="[^"]*:id/tg_check"' $F | wc -l) fab=$(grep -c 'id/tg_fab' $F)"
+[ "$(grep -oE 'resource-id="[^"]*:id/tg_act_[a-z]+"' $F | wc -l)" -ge 4 ] || { echo "tghome-select: the selection bar's actions are missing"; OK=0; }
+grep -qE 'text="۲"[^>]*resource-id="[^"]*:id/tg_select_count"' $F || { echo "tghome-select: the count is not «۲»"; OK=0; }
+[ "$(grep -oE 'resource-id="[^"]*:id/tg_check"' $F | wc -l)" = 2 ] || { echo "tghome-select: not exactly 2 rows marked"; OK=0; }
+verdict tghome $OK
 # wm_restore : display size and density back to the panel's own, then wait until adb and the
 # system answer again (a display override restarts SystemUI/launcher)
 wm_restore() {

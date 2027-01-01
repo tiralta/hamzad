@@ -47,17 +47,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var blob: NavBlobView
     private var refreshGen = 0
     private var asking = false
+    /** 0.2.50: the messenger-style home («ظاهر صفحهٔ اصلی: تلگرامی», default) instead of the 0.2.32 grid. */
+    private var tg = false
+    private var tgHome: TgHome? = null
+    /** The drawer's side: the old home's «بیشتر» drawer is on the left; the new home's ☰ drawer on the start side (right). */
+    private val drawerSide: Int get() = if (tg) androidx.core.view.GravityCompat.START else Gravity.LEFT
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         forceRtl()
-        window.setBackgroundDrawable(HomeBackdropDrawable(resources))
-        window.statusBarColor = Color.TRANSPARENT
-        window.navigationBarColor = Color.BLACK
-        GlassFx.install(this)
-        window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
-            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-        setContentView(R.layout.activity_main)
+        tg = HomeStyle.isTelegram(this, intent)
+        if (!tg) {
+            window.setBackgroundDrawable(HomeBackdropDrawable(resources))
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.BLACK
+            GlassFx.install(this)
+            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+        }
+        setContentView(if (tg) R.layout.activity_main_tg else R.layout.activity_main)
         // 0.2.9 final: «بازگردانی کامل حساب» on for every existing copy, once (flag files only)
         Thread({ runCatching { com.velora.multiclone.backup.BackupService.migrateFullRestoreDefault(applicationContext) } }, "hamzad-fr-default").start()
         if (savedInstanceState == null) offerBackupSignInOnce()
@@ -66,8 +74,8 @@ class MainActivity : AppCompatActivity() {
             .onFailure { CrashLog.record("safe restore offer", it) }
         drawer = findViewById(R.id.main_root)
         // DrawerLayout paints the status bar itself (theme colour); the mockup shows the art there.
-        drawer.setStatusBarBackgroundColor(Color.TRANSPARENT)
-        drawer.setScrimColor(Color.argb(170, 0, 0, 0))
+        drawer.setStatusBarBackgroundColor(if (tg) getColor(R.color.tg_bar) else Color.TRANSPARENT)
+        drawer.setScrimColor(Color.argb(if (tg) 120 else 170, 0, 0, 0))
         list = findViewById(R.id.list)
         empty = findViewById(R.id.empty)
         loading = findViewById(R.id.loading)
@@ -78,13 +86,18 @@ class MainActivity : AppCompatActivity() {
         badge = findViewById(R.id.nav_badge)
         seeAll = findViewById(R.id.see_all)
 
-        list.layoutManager = GridLayoutManager(this, 3)
-        list.adapter = adapter
-        list.isNestedScrollingEnabled = false
-        // long-press + drag: move a card anywhere, or onto another to make a folder (0.2.23)
-        HomeDrag(adapter, findViewById(R.id.home_scroll)).attach(list)
-
-        styleViews()
+        if (tg) {
+            tgHome = TgHome(this, changed = { refresh() }, openDrawer = { drawer.openDrawer(drawerSide) }).also {
+                it.setup(); it.styleWindow()
+            }
+        } else {
+            list.layoutManager = GridLayoutManager(this, 3)
+            list.adapter = adapter
+            list.isNestedScrollingEnabled = false
+            // long-press + drag: move a card anywhere, or onto another to make a folder (0.2.23)
+            HomeDrag(adapter, findViewById(R.id.home_scroll)).attach(list)
+            styleViews()
+        }
 
         findViewById<View>(R.id.list_retry).setOnClickListener { refresh() }
         findViewById<View>(R.id.list_report).setOnClickListener { ReportDialog.open(this) }
@@ -93,9 +106,28 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, com.velora.multiclone.backup.SafeBackupActivity::class.java)
                 .putExtra(com.velora.multiclone.backup.SafeBackupActivity.EXTRA_RESTORE, true))
         }
+        seeAll.setOnClickListener { open(CopiesActivity::class.java) }
+        if (!tg) classicListeners()
+        buildDrawer()
+        if (intent?.getBooleanExtra(EXTRA_OPEN_DRAWER, false) == true) drawer.post { drawer.openDrawer(drawerSide, false) }
+        scrollToCopiesIfAsked(intent)
+        demoHome = BuildConfig.DEBUG && intent?.getBooleanExtra(EXTRA_DEMO_HOME, false) == true
+        tgHome?.demo = demoHome
+        askNotificationsOnce()
+        MultiCloneApp.initError?.let { err ->
+            if (savedInstanceState == null) {
+                ReportDialog.showError(
+                    this, getString(R.string.engine_init_title),
+                    getString(R.string.engine_init_message, ErrorReport.userMessage(err.toString())),
+                )
+            }
+        }
+    }
+
+    /** The old (0.2.32) home's header, «افزودن برنامه» and floating bottom bar. */
+    private fun classicListeners() {
         findViewById<View>(R.id.add).setOnClickListener { startActivity(Intent(this, PickAppActivity::class.java)) }
         findViewById<View>(R.id.add_plus).setOnClickListener { startActivity(Intent(this, PickAppActivity::class.java)) }
-        seeAll.setOnClickListener { open(CopiesActivity::class.java) }
         findViewById<View>(R.id.gear).setOnClickListener { open(AdvancedSettingsActivity::class.java) }
         // 0.2.32 bottom bar (owner mockup): بیشتر (drawer) · خانه · مدیریت (all copies); the gold
         // circle glides to the tapped item, then the place opens
@@ -107,19 +139,6 @@ class MainActivity : AppCompatActivity() {
         drawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerClosed(drawerView: View) { navTo(NAV_HOME, delay = 0L) {} }
         })
-        buildDrawer()
-        if (intent?.getBooleanExtra(EXTRA_OPEN_DRAWER, false) == true) drawer.post { drawer.openDrawer(Gravity.LEFT, false) }
-        scrollToCopiesIfAsked(intent)
-        demoHome = BuildConfig.DEBUG && intent?.getBooleanExtra(EXTRA_DEMO_HOME, false) == true
-        askNotificationsOnce()
-        MultiCloneApp.initError?.let { err ->
-            if (savedInstanceState == null) {
-                ReportDialog.showError(
-                    this, getString(R.string.engine_init_title),
-                    getString(R.string.engine_init_message, ErrorReport.userMessage(err.toString())),
-                )
-            }
-        }
     }
 
     private fun styleViews() {
@@ -239,6 +258,11 @@ class MainActivity : AppCompatActivity() {
         item(R.drawable.hz_ic_bell, R.string.nav_notifications) { open(NotificationsActivity::class.java) }.also { drawerNotifications = it }
         item(R.drawable.hz_ic_chart, R.string.stats_title) { open(StatsActivity::class.java) }
         item(R.drawable.hz_ic_broom, R.string.cleanup_title) { open(CleanupActivity::class.java) }
+        // 0.2.50 messenger-style home: no gear and no «مدیریت» bar item, so both live in ☰
+        if (tg) {
+            item(R.drawable.hz_ic_manage, R.string.tg_drawer_manage) { open(CopiesActivity::class.java) }
+            item(R.drawable.hz_ic_gear, R.string.tg_drawer_settings) { open(AdvancedSettingsActivity::class.java) }
+        }
         // 0.2.40 (owner: one place per action): security, report and about live in «تنظیمات» (gear) only
     }
 
@@ -246,9 +270,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_DRAWER, false)) drawer.post { drawer.openDrawer(Gravity.LEFT, false) }
+        // debug (smoke): a start that asks for the other home style (or the demo rows) builds the screen again
+        if (BuildConfig.DEBUG && (intent.hasExtra(HomeStyle.EXTRA) || intent.hasExtra(TgHome.EXTRA_SELECT)) &&
+            (HomeStyle.isTelegram(this, intent) != tg || intent.hasExtra(TgHome.EXTRA_SELECT))) {
+            setIntent(intent); recreate(); return
+        }
+        if (intent.getBooleanExtra(EXTRA_OPEN_DRAWER, false)) drawer.post { drawer.openDrawer(drawerSide, false) }
         scrollToCopiesIfAsked(intent)
-        if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_HOME, false)) { demoHome = true; refresh() }
+        if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_DEMO_HOME, false)) { demoHome = true; tgHome?.demo = true; refresh() }
     }
 
     override fun onStop() {
@@ -264,11 +293,13 @@ class MainActivity : AppCompatActivity() {
      */
     private fun scrollToCopiesIfAsked(i: Intent?) {
         if (!BuildConfig.DEBUG || i?.getBooleanExtra(EXTRA_SCROLL_COPIES, false) != true) return
+        // 0.2.50 messenger-style home: the rows start right under the top bar, nothing to scroll
+        if (tg) { android.util.Log.i("MultiCloneHome", "smoke: messenger-style home, rows from the top"); return }
         val scroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.home_scroll)
         var tries = 0
         fun attempt() {
             if (isFinishing || isDestroyed) return
-            if ((adapter.itemCount == 0 || list.height == 0) && tries++ < 20) { list.postDelayed({ attempt() }, 500); return }
+            if ((homeCount() == 0 || list.height == 0) && tries++ < 20) { list.postDelayed({ attempt() }, 500); return }
             val r = android.graphics.Rect()
             list.getDrawingRect(r)
             scroll.offsetDescendantRectToMyCoords(list, r)
@@ -276,7 +307,7 @@ class MainActivity : AppCompatActivity() {
             // taken for a drag towards the top edge (HomeDrag scrolls the page within 60 dp of it)
             val y = (r.top - HzGold.dp(72f)).toInt().coerceAtLeast(0)
             scroll.scrollTo(0, y)
-            android.util.Log.i("MultiCloneHome", "smoke: home scrolled to the copies (y=$y, cards=${adapter.itemCount})")
+            android.util.Log.i("MultiCloneHome", "smoke: home scrolled to the copies (y=$y, cards=${homeCount()})")
         }
         list.post { attempt() }
     }
@@ -297,6 +328,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        // «ظاهر صفحهٔ اصلی» changed in the settings: the other home at once
+        if (tg != HomeStyle.isTelegram(this, intent)) { recreate(); return }
         if (AppLock.needed(this)) {
             drawer.visibility = View.INVISIBLE
             if (!asking) { asking = AppLock.ask(this); if (!asking) { AppLock.markUnlocked(); drawer.visibility = View.VISIBLE } }
@@ -304,7 +337,7 @@ class MainActivity : AppCompatActivity() {
         }
         drawer.visibility = View.VISIBLE
         // back from «مدیریت» / a drawer place: the gold circle glides home again
-        if (navCurrent != NAV_HOME && !drawer.isDrawerOpen(Gravity.LEFT)) navTo(NAV_HOME, delay = 0L) {}
+        if (!tg && navCurrent != NAV_HOME && !drawer.isDrawerOpen(Gravity.LEFT)) navTo(NAV_HOME, delay = 0L) {}
         refresh()
         bindBadge()
         // 0.2.38: a «بازیابی از پشتیبان» the system ended goes on; its copies appear here one by one
@@ -423,7 +456,9 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (drawer.isDrawerOpen(Gravity.LEFT)) drawer.closeDrawers() else super.onBackPressed()
+        if (drawer.isDrawerOpen(drawerSide)) drawer.closeDrawers()
+        else if (tgHome?.onBack() == true) return
+        else super.onBackPressed()
     }
 
     private fun bindBadge() {
@@ -431,7 +466,8 @@ class MainActivity : AppCompatActivity() {
         val text = HomeRules.badge(unread)
         badge.visibility = if (text == null) View.GONE else View.VISIBLE
         badge.text = text ?: ""
-        findViewById<View>(R.id.nav_more).contentDescription =
+        // 0.2.50: the messenger-style home has no «بیشتر» bar item (the count shows in ☰ only)
+        findViewById<View>(R.id.nav_more)?.contentDescription =
             if (text == null) getString(R.string.nav_more)
             else getString(R.string.nav_more) + "، " + getString(R.string.nav_notifications) + " " + getString(R.string.badge_unread, text)
         drawerNotifications?.findViewById<TextView>(R.id.drawer_label)?.text =
@@ -456,7 +492,8 @@ class MainActivity : AppCompatActivity() {
     private fun refresh() {
         if (BuildConfig.DEBUG && demoHome) {
             loading.visibility = View.GONE; empty.visibility = View.GONE; listError.visibility = View.GONE
-            adapter.submit(demoInfos())
+            submitHome(demoInfos())
+            if (intent?.getBooleanExtra(TgHome.EXTRA_SELECT, false) == true) list.post { tgHome?.selectFirst(2) }
             return
         }
         val gen = ++refreshGen
@@ -466,18 +503,18 @@ class MainActivity : AppCompatActivity() {
         // replace them with the live list. A busy or restarting engine server no longer empties
         // the screen (phone, 0.2.4: copies vanished minutes after start). Same cards as the live list.
         var shownFromDisk = false
-        if (adapter.itemCount == 0) loading.visibility = View.VISIBLE
+        if (homeCount() == 0) loading.visibility = View.VISIBLE
         Thread({
             val disk = Engine.listClonesFromDisk(applicationContext)
             val gms = Engine.googleSlotsFromDisk()
             val infos = disk.map { CloneInfo(it, false, it.slot in gms) }
             runOnUiThread {
                 if (gen != refreshGen || isFinishing || isDestroyed || infos.isEmpty()) return@runOnUiThread
-                if (loading.visibility == View.VISIBLE || adapter.itemCount == 0) {
+                if (loading.visibility == View.VISIBLE || homeCount() == 0) {
                     shownFromDisk = true
                     loading.visibility = View.GONE
                     empty.visibility = View.GONE
-                    adapter.submit(HomeRules.homeCopies(CloneLook.ordered(infos)))
+                    submitHome(HomeRules.homeCopies(CloneLook.ordered(infos)))
                     seeAll.visibility = View.VISIBLE
                     statCopies.text = HomeRules.count(infos.size)
                 }
@@ -487,7 +524,7 @@ class MainActivity : AppCompatActivity() {
             if (gen != refreshGen || isFinishing || isDestroyed) return@read
             loading.visibility = View.GONE
             val clones = result.getOrElse {
-                if (shownFromDisk || adapter.itemCount > 0) {
+                if (shownFromDisk || homeCount() > 0) {
                     // Keep the saved copies on screen; they can still be opened (launch
                     // recovers the engine server first).
                     empty.visibility = View.GONE
@@ -495,7 +532,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 // The list could not be read: say so and offer a retry. Never show it as "no
                 // copies" — they are still there (0.2.1 showed an empty list here).
-                adapter.submit(emptyList())
+                submitHome(emptyList())
                 empty.visibility = View.GONE
                 listError.visibility = View.VISIBLE
                 statCopies.text = HomeRules.count(null)
@@ -507,7 +544,7 @@ class MainActivity : AppCompatActivity() {
             val all = clones.map { it.clone }
             // also reported once in the notifications when a copy needs its phone app (listed «نیاز به برنامه»)
             noteHiddenCopies(clones.filter { !it.needsApp }.map { it.clone })
-            adapter.submit(HomeRules.homeCopies(CloneLook.ordered(clones)))
+            submitHome(HomeRules.homeCopies(CloneLook.ordered(clones)))
             empty.visibility = if (clones.isEmpty() && !com.velora.multiclone.backup.SafeRestoreRunner.hasActiveJob(this)) View.VISIBLE else View.GONE
             seeAll.visibility = if (clones.isEmpty()) View.INVISIBLE else View.VISIBLE
             statCopies.text = HomeRules.count(clones.size)
@@ -516,6 +553,14 @@ class MainActivity : AppCompatActivity() {
             Shortcuts.refreshDynamicAsync(this)
         }
     }
+
+    /** The copies go to the home on screen: the messenger-style rows or the 0.2.32 grid. */
+    private fun submitHome(infos: List<CloneInfo>) {
+        val t = tgHome
+        if (t != null) t.submit(infos) else adapter.submit(infos)
+    }
+
+    private fun homeCount(): Int = tgHome?.count ?: adapter.itemCount
 
     private fun loadInstalledCount(gen: Int) {
         Thread({

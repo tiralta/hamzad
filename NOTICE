@@ -35,3 +35,11 @@ Apache-2.0).
 Font: Vazirmatn (app/src/main/res/font/vazirmatn_*.ttf), Copyright 2015 The Vazirmatn Project
 Authors (https://github.com/rastikerdar/vazirmatn), licensed under the SIL Open Font License,
 Version 1.1 (app/src/main/assets/licenses/vazirmatn-ofl.txt). Bundled unmodified (v33.003).
+
+0.2.50 messenger-style home (app/.../TgHome.kt, TgTabsView.kt, clonecore TgHome.kt): written for
+Hamzad. Its layout and behaviour follow the chat list of Telegram for Android
+(https://github.com/DrKLO/Telegram, GPL-2.0), which was only studied for proportions and
+behaviour (72 dp rows, 56 dp round avatars, folder tabs with a sliding indicator, selection bar,
+pencil button). No Telegram source code, resource, icon or other asset is included. No third-party
+library was added for it. Its icons are Hamzad's own (D2 launcher mark and the round-4 duotone set,
+made for this app; vector bars/arrows/pencil drawn for it).

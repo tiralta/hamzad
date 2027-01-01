@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 0.2.50 messenger-style home (dark, the app's current black-and-gold look). -->
+<resources>
+    <color name="tg_bg">#FF000000</color>
+    <color name="tg_bar">#FF0B0A08</color>
+    <color name="tg_bar_text">#FFFFFFFF</color>
+    <color name="tg_icon">#D9FFFFFF</color>
+    <color name="tg_name">#FFFFFFFF</color>
+    <color name="tg_secondary">#A6FFFFFF</color>
+    <color name="tg_time">#8CFFFFFF</color>
+    <color name="tg_divider">#1FFFFFFF</color>
+    <color name="tg_accent">#FFD9B566</color>
+    <color name="tg_on_accent">#FF1A1712</color>
+    <color name="tg_running">#FF3FD96B</color>
+    <color name="tg_select_bg">#2ED9B566</color>
+    <color name="tg_tab_off">#8CFFFFFF</color>
+    <color name="tg_badge_muted">#FF5A5650</color>
+    <color name="tg_ripple">#24FFFFFF</color>
+    <color name="tg_shadow">#40000000</color>
+</resources>
