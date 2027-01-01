@@ -5,29 +5,36 @@ package com.velora.multiclone.core.backup
  * براشون کلون جدید ایجاد کرد»): which copy on this phone a backed-up copy IS, so a restore puts the
  * backup into that copy instead of making a second one.
  *
- * Pure logic. Passes, each over every copy not matched yet, each phone copy used at most once:
- *  1. "id":        a shared stable id (the backup's cloneId / lineage against the phone copy's own id
- *                  and the ids it was restored from). The phone copy whose OWN id is the backup's
- *                  cloneId wins over one that only came from it.
- *  2. "slot+name": same app, same slot (clone index), same name (both unnamed counts as the same).
- *  3. "name":      same app, the same non-empty name, in another slot (one candidate only).
- *  4. "slot":      same app, same slot, another name (the user renamed it after the backup).
- * Passes 2-4 are skipped when the backed-up copy has its own id (0.2.46+ backups), the phone copy has
- * ids, and none is shared: that copy is provably another one (e.g. another phone's own copy of the
- * same app). An older backup's only id («b:<install>/<pkg@slot>») never rules a copy out.
+ * 0.2.47 (owner, real phone after 0.2.46: duplicates not recognised; when the app already has a copy, the
+ * restore replaces it by itself and never makes a new copy): the primary key is the app (source
+ * package). Within one app, EVERY backed-up copy goes into a copy already on the phone while one is
+ * left; a new copy is made only for backed-up copies beyond the phone's copies of that app. 0.2.46
+ * fell back from ids only to "same slot" or a unique custom name and refused copies whose ids
+ * differed: unnamed copies («Atomic Mail ۱…۴», «Chrome ۱») in slots shifted by an earlier duplicate
+ * restore, or after the user deleted the first set, matched nothing and became new copies.
+ *
+ * Pure logic. Per app, passes over the copies not matched yet, each phone copy used at most once:
+ *  1. "id":        a shared stable id (the backup's cloneId / lineage / «b:<install>/<pkg@slot>» against
+ *                  the phone copy's own id and the ids it was restored from). Own id first.
+ *  2. "name":      the same non-empty name («X» and «X (2)» / «X ۲» count as the same name only when
+ *                  nothing matches exactly); same slot first, then the lowest slot.
+ *  3. "slot":      the same copy number (slot).
+ *  4. "order":     the rest, both sides in slot order.
  */
 object RestoreMatch {
     const val BY_ID = "id"
-    const val BY_SLOT_NAME = "slot+name"
     const val BY_NAME = "name"
     const val BY_SLOT = "slot"
+    const val BY_ORDER = "order"
+    /** Kept for the report / older job files. */
+    const val BY_SLOT_NAME = "slot+name"
 
     data class Backed(
         val key: String,
         val packageName: String,
         val slot: Int,
         val customName: String?,
-        /** The backup's cloneId as «c:<id>» plus its lineage; empty for older backups. */
+        /** The backup's cloneId as «c:<id>» plus its lineage plus «b:<install>/<key>». */
         val ids: Set<String>,
         /** «c:<cloneId>» when the backup has one. */
         val ownId: String? = null,
@@ -44,43 +51,76 @@ object RestoreMatch {
 
     data class Match(val slot: Int, val how: String)
 
-    private fun norm(n: String?): String? = n?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+    private val PERSIAN = "۰۱۲۳۴۵۶۷۸۹"
+    private val ARABIC = "٠١٢٣٤٥٦٧٨٩"
+
+    /** Trimmed, lower case, Persian/Arabic digits as ASCII, no direction marks, single spaces. */
+    fun norm(n: String?): String? {
+        if (n == null) return null
+        val sb = StringBuilder()
+        for (ch in n) {
+            val p = PERSIAN.indexOf(ch); val a = ARABIC.indexOf(ch)
+            when {
+                p >= 0 -> sb.append('0' + p)
+                a >= 0 -> sb.append('0' + a)
+                ch in "\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\u200c\u200d\ufeff" -> sb.append(if (ch == '\u200c') ' ' else '\u0000')
+                else -> sb.append(ch)
+            }
+        }
+        val s = sb.toString().replace("\u0000", "").replace(Regex("\\s+"), " ").trim().lowercase()
+        return s.takeIf { it.isNotEmpty() }
+    }
+
+    /** The name without a copy counter: «X (2)», «X 2», «X - 2», «X copy» -> «x». */
+    fun baseName(n: String?): String? {
+        var s = norm(n) ?: return null
+        s = s.replace(Regex("\\s*[\\(\\[]\\s*\\d+\\s*[\\)\\]]$"), "")
+            .replace(Regex("\\s*[-_#.]?\\s*\\d+$"), "")
+            .replace(Regex("\\s*(copy|کپی|تکراری)$"), "")
+            .trim()
+        return s.takeIf { it.isNotEmpty() } ?: norm(n)
+    }
 
     /** backup key -> the phone copy it is. */
     fun match(backed: List<Backed>, phone: List<Phone>): Map<String, Match> {
         val out = LinkedHashMap<String, Match>()
-        val used = HashSet<String>() // "pkg@slot" of phone copies already matched
-        fun free(p: Phone) = "${p.packageName}@${p.slot}" !in used
-        fun take(b: Backed, p: Phone, how: String) { out[b.key] = Match(p.slot, how); used += "${p.packageName}@${p.slot}" }
-        fun different(b: Backed, p: Phone) = b.ownId != null && p.ids.isNotEmpty() && b.ids.none { it in p.ids }
-
-        // 1. ids: own id first, then any shared id
-        for (b in backed) {
-            if (b.ids.isEmpty()) continue
-            val cands = phone.filter { it.packageName == b.packageName && free(it) && it.ids.any { id -> id in b.ids } }
-            val best = cands.firstOrNull { b.ownId != null && it.ownId == b.ownId }
-                ?: cands.firstOrNull { b.ownId != null && b.ownId in it.ids }
-                ?: cands.minByOrNull { if (it.slot == b.slot) 0 else 1 }
-            if (best != null) take(b, best, BY_ID)
-        }
-        // 2. same slot and same name
-        for (b in backed) {
-            if (b.key in out) continue
-            val p = phone.firstOrNull { it.packageName == b.packageName && it.slot == b.slot && free(it) && !different(b, it) && norm(it.customName) == norm(b.customName) }
-            if (p != null) take(b, p, BY_SLOT_NAME)
-        }
-        // 3. same non-empty name elsewhere (only when it is the one copy with that name)
-        for (b in backed) {
-            if (b.key in out) continue
-            val n = norm(b.customName) ?: continue
-            val cands = phone.filter { it.packageName == b.packageName && free(it) && !different(b, it) && norm(it.customName) == n }
-            if (cands.size == 1) take(b, cands[0], BY_NAME)
-        }
-        // 4. same slot, renamed since
-        for (b in backed) {
-            if (b.key in out) continue
-            val p = phone.firstOrNull { it.packageName == b.packageName && it.slot == b.slot && free(it) && !different(b, it) }
-            if (p != null) take(b, p, BY_SLOT)
+        for ((pkg, bs0) in backed.groupBy { it.packageName }) {
+            val bs = bs0.sortedBy { it.slot }
+            val ps = phone.filter { it.packageName == pkg }.sortedBy { it.slot }
+            if (ps.isEmpty()) continue
+            val used = HashSet<Int>()
+            fun free(p: Phone) = p.slot !in used
+            fun take(b: Backed, p: Phone, how: String) { out[b.key] = Match(p.slot, how); used += p.slot }
+            fun left() = bs.filter { it.key !in out }
+            // 1. ids: own id first, then any shared id
+            for (b in left()) {
+                if (b.ids.isEmpty()) continue
+                val cands = ps.filter { free(it) && it.ids.any { id -> id in b.ids } }
+                val best = cands.firstOrNull { b.ownId != null && it.ownId == b.ownId }
+                    ?: cands.firstOrNull { b.ownId != null && b.ownId in it.ids }
+                    ?: cands.minByOrNull { if (it.slot == b.slot) -1 else it.slot }
+                if (best != null) take(b, best, BY_ID)
+            }
+            // 2a. exact non-empty name (same slot first)
+            for (b in left()) {
+                val n = norm(b.customName) ?: continue
+                val p = ps.filter { free(it) && norm(it.customName) == n }.minByOrNull { if (it.slot == b.slot) -1 else it.slot }
+                if (p != null) take(b, p, BY_NAME)
+            }
+            // 2b. the same name without a copy counter («X» / «X (2)»)
+            for (b in left()) {
+                val n = baseName(b.customName) ?: continue
+                val p = ps.filter { free(it) && it.customName != null && baseName(it.customName) == n }.minByOrNull { if (it.slot == b.slot) -1 else it.slot }
+                if (p != null) take(b, p, BY_NAME)
+            }
+            // 3. same copy number
+            for (b in left()) {
+                val p = ps.firstOrNull { free(it) && it.slot == b.slot }
+                if (p != null) take(b, p, BY_SLOT)
+            }
+            // 4. the rest in order
+            val rest = ps.filter { free(it) }
+            for ((b, p) in left().zip(rest)) take(b, p, BY_ORDER)
         }
         return out
     }
@@ -92,6 +132,65 @@ object RestoreMatch {
         s += lineage
         if (backupInstallId.isNotBlank()) s += "b:$backupInstallId/$key"
         return s.toList().take(64)
+    }
+}
+
+/**
+ * 0.2.47 (owner, 1 Jan 2027 17:24: the restore also removes duplicates by itself, no button): after a
+ * restore filled the copies already on the phone, which OTHER copies of the same apps are duplicates
+ * an earlier restore made (e.g. 0.2.45 restored the same backup twice) and go to «کلون‌های حذف‌شده»
+ * (30 days, restorable). Pure logic; when unsure, a copy is kept.
+ *
+ * A candidate is a copy of an app this restore filled (at least one copy DONE into an existing copy),
+ * that this restore did not touch, and that a restore made (a restore mark of another restore). It is
+ * a duplicate of a copy this restore filled when they share a source id, the same device identity
+ * (ANDROID_ID carried from one backup entry), or the same non-empty name (counter ignored:
+ * «X» / «X (2)»). A copy never restored (made by the user) is never removed.
+ */
+object AutoDedupe {
+    data class Copy(
+        val packageName: String,
+        val slot: Int,
+        val customName: String?,
+        val sources: Set<String>,
+        /** When a restore put it here (0 = never restored / unknown) and which restore. */
+        val restoredAt: Long,
+        val restoreJob: String?,
+        /** Its own ANDROID_ID, or null. */
+        val identity: String?,
+    )
+
+    data class Removal(val copy: Copy, val duplicateOf: Int, val why: String)
+
+    /**
+     * [filled]: package -> slots this restore put backup data into (DONE). [touched]: package -> every
+     * slot this restore targeted (done or not). [copies]: every copy on the phone now.
+     */
+    fun plan(jobId: String, filled: Map<String, Set<Int>>, touched: Map<String, Set<Int>>, copies: List<Copy>): List<Removal> {
+        val out = ArrayList<Removal>()
+        for ((pkg, slots) in filled) {
+            if (slots.isEmpty()) continue
+            val group = copies.filter { it.packageName == pkg }
+            val refs = group.filter { it.slot in slots }
+            if (refs.isEmpty()) continue
+            val mine = touched[pkg] ?: slots
+            for (c in group.sortedBy { it.slot }) {
+                if (c.slot in mine) continue
+                if (c.restoredAt <= 0 || c.restoreJob.isNullOrBlank() || c.restoreJob == jobId) continue
+                var why: String? = null; var of = -1
+                for (r in refs) {
+                    why = when {
+                        c.sources.isNotEmpty() && c.sources.any { it in r.sources } -> "source"
+                        c.identity != null && c.identity == r.identity -> "identity"
+                        c.customName != null && r.customName != null && RestoreMatch.baseName(c.customName) == RestoreMatch.baseName(r.customName) -> "name"
+                        else -> null
+                    }
+                    if (why != null) { of = r.slot; break }
+                }
+                if (why != null) out += Removal(c, of, why)
+            }
+        }
+        return out
     }
 }
 

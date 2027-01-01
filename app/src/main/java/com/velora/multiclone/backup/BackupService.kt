@@ -1265,6 +1265,50 @@ object BackupService {
         return n to md.digest().joinToString("") { "%02x".format(it) }.take(16)
     }
 
+    // ---- 0.2.47 automatic duplicate clean-up after a restore ----
+
+    /**
+     * 0.2.47 (owner 1 Jan 2027: the restore also removes duplicates by itself, no button): after a restore
+     * filled copies already on the phone, the other copies of those apps that an EARLIER restore made
+     * as duplicates of them ([com.velora.multiclone.core.backup.AutoDedupe]: shared source id, same
+     * ANDROID_ID or same name) go to «کلون‌های حذف‌شده» (30 days, restorable; never hard-deleted).
+     * A copy the user made, or one that shares nothing with what was restored, is kept.
+     * Returns «pkg@slot:why» for each copy removed.
+     */
+    fun autoDedupe(context: Context, jobId: String, filled: Map<String, Set<Int>>, touched: Map<String, Set<Int>>): List<String> {
+        if (filled.values.all { it.isEmpty() }) return emptyList()
+        val clones = listClones(context).filter { it.packageName in filled.keys }
+        val info = clones.map { c ->
+            val o = CloneOrigin.read(c.slot, c.packageName)
+            val mark = CloneOrigin.restoreMark(c.slot, c.packageName)
+            // the restore mark is the earliest proof a restore made it; origin.txt the 0.2.46+ one
+            val at = mark?.first ?: if (o.restoredAt > 0) o.restoredAt else 0L
+            val job = mark?.second?.takeIf { it.isNotBlank() } ?: o.job
+            // a copy this job restored into counts as this job's (mark stamp «restore-<job>»)
+            val mine = job == jobId || job == "restore-$jobId" || o.job == jobId
+            c to com.velora.multiclone.core.backup.AutoDedupe.Copy(c.packageName, c.slot, c.customName,
+                o.sources.toSet() + listOfNotNull(o.id?.let { "c:$it" }), at,
+                if (mine) jobId else job,
+                runCatching { CopyIdentity.read(c.slot, c.packageName) }.getOrNull())
+        }
+        val byKey = info.associate { (c, d) -> "${d.packageName}@${d.slot}" to c }
+        val plan = com.velora.multiclone.core.backup.AutoDedupe.plan(jobId, filled, touched, info.map { it.second })
+        val out = ArrayList<String>()
+        for (r in plan) {
+            val c = byKey["${r.copy.packageName}@${r.copy.slot}"] ?: continue
+            runCatching {
+                engine {
+                    runCatching { BlackBoxCore.get().stopPackage(c.packageName, c.slot) }
+                    Engine.delete(context.applicationContext, c)
+                }
+            }.onSuccess {
+                out += "${c.packageName}@${c.slot}:${r.why}"
+                Log.i(TAG, "auto dedupe: ${c.packageName}@${c.slot} is a duplicate of @${r.duplicateOf} (${r.why}) -> trash")
+            }.onFailure { CrashLog.record("auto dedupe ${c.packageName}@${c.slot}", it) }
+        }
+        return out
+    }
+
     // ---- 0.2.46 «ادغام نسخه‌های تکراری» ----
 
     /** A pair the screen shows: the copies and whether it is sure («قطعی») or a guess («احتمالی»). */

@@ -82,6 +82,11 @@ class RestoreJob(
     private val order: MutableList<String> = order.toMutableList()
     var finishedAt: Long = 0
         private set
+    /**
+     * 0.2.47: duplicates this restore moved to «کلون‌های حذف‌شده» after filling the copies already on
+     * the phone ([AutoDedupe]), as «pkg@slot:why». Set once, after the last copy; null = not run yet.
+     */
+    var dupsRemoved: List<String>? = null
 
     init {
         require(items.map { it.key }.toSet().size == items.size) { "duplicate copy in the job" }
@@ -259,6 +264,7 @@ class RestoreJob(
         "driveAccount" to driveAccount,
         "driveSize" to driveSize,
         "keyKind" to keyKind,
+        "dupsRemoved" to dupsRemoved,
         "order" to order.toList(),
         "items" to items.map {
             linkedMapOf(
@@ -318,6 +324,7 @@ class RestoreJob(
             job.driveAccount = m.str("driveAccount")
             job.driveSize = m.long("driveSize") ?: 0
             job.keyKind = m.str("keyKind") ?: KEY_PASSWORD
+            job.dupsRemoved = (m["dupsRemoved"] as? List<Any?>)?.mapNotNull { it as? String }
             return job
         }
     }

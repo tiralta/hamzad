@@ -17,8 +17,8 @@ class RestoreMatchTest {
         // owner's case: bridge 0.2.36e backup (no ids) into 0.2.45 copies restored earlier (no ids)
         val m = RestoreMatch.match(listOf(b("hark", 0), b("hark", 1, "کار"), b("wa", 0)),
             listOf(p("hark", 0), p("hark", 1, "کار"), p("wa", 0), p("wa", 3)))
-        assertEquals(RestoreMatch.Match(0, RestoreMatch.BY_SLOT_NAME), m["hark@0"])
-        assertEquals(RestoreMatch.Match(1, RestoreMatch.BY_SLOT_NAME), m["hark@1"])
+        assertEquals(RestoreMatch.Match(0, RestoreMatch.BY_SLOT), m["hark@0"])
+        assertEquals(RestoreMatch.Match(1, RestoreMatch.BY_NAME), m["hark@1"])
         assertEquals(0, m["wa@0"]!!.slot)
     }
 
@@ -33,14 +33,15 @@ class RestoreMatchTest {
         assertEquals(RestoreMatch.Match(0, RestoreMatch.BY_ID), m["hark@2"])
     }
 
-    @Test fun differentIdsNeverFallBack() {
-        val m = RestoreMatch.match(listOf(b("hark", 0, own = "A")), listOf(p("hark", 0, own = "Z")))
-        assertNull(m["hark@0"])
+    @Test fun differentIdsStillGoIntoTheAppsCopy() {
+        // 0.2.47 (owner): never a new copy for an app that already has one
+        val m = RestoreMatch.match(listOf(b("hark", 0, own = "A")), listOf(p("hark", 3, own = "Z")))
+        assertEquals(RestoreMatch.Match(3, RestoreMatch.BY_ORDER), m["hark@0"])
     }
 
     @Test fun legacyIdNeverRulesOut() {
         val m = RestoreMatch.match(listOf(b("hark", 0, ids = arrayOf("b:old/hark@0"))), listOf(p("hark", 0, own = "Z")))
-        assertEquals(RestoreMatch.Match(0, RestoreMatch.BY_SLOT_NAME), m["hark@0"])
+        assertEquals(RestoreMatch.Match(0, RestoreMatch.BY_SLOT), m["hark@0"])
     }
 
     @Test fun renamedAndMovedCopies() {
@@ -53,6 +54,67 @@ class RestoreMatchTest {
         val m = RestoreMatch.match(listOf(b("t", 0, own = "A"), b("t", 1, own = "B", ids = arrayOf("c:A"))), listOf(p("t", 0, own = "A")))
         assertEquals(0, m["t@0"]!!.slot)
         assertNull(m["t@1"])
+    }
+
+    @Test fun shiftedIndexesUnnamedCopies() {
+        // owner's phone: the first set (slots 0-3) deleted, 0.2.45's duplicates left in 4-7; bridge backup 0-3, no ids
+        val bk = (0..3).map { b("atomic", it, ids = arrayOf("b:old/atomic@$it")) }
+        val m = RestoreMatch.match(bk, (4..7).map { p("atomic", it) })
+        assertEquals(listOf(4, 5, 6, 7), (0..3).map { m["atomic@$it"]!!.slot })
+        assertTrue((0..3).all { m["atomic@$it"]!!.how == RestoreMatch.BY_ORDER })
+    }
+
+    @Test fun preExistingDuplicatesFillTheSameSlotsFirst() {
+        val m = RestoreMatch.match((0..3).map { b("atomic", it) }, (0..7).map { p("atomic", it) })
+        assertEquals(listOf(0, 1, 2, 3), (0..3).map { m["atomic@$it"]!!.slot })
+    }
+
+    @Test fun renamedCopyAndCounterNames() {
+        // phone: «Chrome (2)» is the backup's «Chrome»; «کار» renamed to «کار قدیم» stays by slot
+        val m = RestoreMatch.match(listOf(b("c", 0, "Chrome"), b("t", 0, "کار"), b("t", 1, "شخصی")),
+            listOf(p("c", 5, "Chrome (2)"), p("t", 0, "کار قدیم"), p("t", 6, "\u2068شخصی\u2069")))
+        assertEquals(RestoreMatch.Match(5, RestoreMatch.BY_NAME), m["c@0"])
+        assertEquals(RestoreMatch.Match(6, RestoreMatch.BY_NAME), m["t@1"])
+        assertEquals(RestoreMatch.Match(0, RestoreMatch.BY_SLOT), m["t@0"])
+    }
+
+    @Test fun moreBackupCopiesThanPhoneCopies() {
+        val m = RestoreMatch.match((0..4).map { b("w", it) }, listOf(p("w", 2), p("w", 9)))
+        assertEquals(2, m.size)
+        assertEquals(2, m["w@2"]!!.slot); assertEquals(9, m["w@0"]!!.slot)
+        assertNull(m["w@1"]); assertNull(m["w@3"])
+        assertTrue(RestoreMatch.match(listOf(b("x", 0)), listOf(p("y", 0))).isEmpty())
+    }
+
+    @Test fun baseNames() {
+        assertEquals("atomic mail", RestoreMatch.baseName("Atomic Mail ۲"))
+        assertEquals("x", RestoreMatch.baseName("X (2)"))
+        assertEquals("x", RestoreMatch.baseName(" x "))
+        assertEquals("12", RestoreMatch.baseName("12"))
+        assertNull(RestoreMatch.baseName("  "))
+    }
+
+    @Test fun autoDedupeOnlyRestoreMadeDuplicates() {
+        fun c(slot: Int, name: String? = null, at: Long = 0, job: String? = null, id: String? = null, src: Set<String> = emptySet()) =
+            AutoDedupe.Copy("a", slot, name, src, at, job, id)
+        val copies = listOf(
+            c(0, at = 100, job = "now", id = "I0", src = setOf("b:old/a@0")),   // filled now
+            c(1, at = 100, job = "now", id = "I1"),                            // filled now
+            c(2, at = 50, job = "r45b", id = "I0"),                            // 0.2.45 duplicate of 0 (identity)
+            c(3, at = 50, job = "r45b", id = "I9", src = setOf("b:old/a@0")),  // duplicate by source
+            c(4, "I1 name"),                                                   // made by the user: kept
+            c(5, at = 40, job = "r45a", id = "OTHER"),                         // restored, nothing shared: kept
+            c(6, "Work (2)", at = 40, job = "r45a"),                           // name, but ref 0/1 unnamed: kept
+        )
+        val r = AutoDedupe.plan("now", mapOf("a" to setOf(0, 1)), mapOf("a" to setOf(0, 1)), copies)
+        assertEquals(listOf(2 to "identity", 3 to "source"), r.map { it.copy.slot to it.why })
+        // nothing filled for an app (failed / no existing copy) -> nothing removed
+        assertTrue(AutoDedupe.plan("now", mapOf("a" to emptySet()), emptyMap(), copies).isEmpty())
+        // a copy this restore itself made is never removed
+        assertTrue(AutoDedupe.plan("now", mapOf("a" to setOf(0)), mapOf("a" to setOf(0, 2, 3)), copies).none { it.copy.slot in setOf(2, 3) })
+        // names: «Work» filled, «Work (2)» from an earlier restore goes
+        val n = AutoDedupe.plan("now", mapOf("a" to setOf(7)), mapOf("a" to setOf(7)), copies + c(7, "Work", at = 100, job = "now", id = "I7"))
+        assertTrue(n.any { it.copy.slot == 6 && it.why == "name" })
     }
 
     @Test fun draftDefaultsToReplaceAndCanMakeNew() {

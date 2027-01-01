@@ -77,4 +77,8 @@
     <string name="dup_done_keep">انجام شد: اطلاعات بازیابی‌شده در «\u2068%1$s\u2069» است.</string>
     <string name="dup_done_delete">نسخهٔ تکراری حذف شد.</string>
     <string name="dup_failed">انجام نشد: %1$s</string>
+    <!-- 0.2.47: restore fills the copies already on the phone by itself; duplicates go to the trash -->
+    <string name="match_info">نسخه‌های موجود با اطلاعات پشتیبان جایگزین می‌شن</string>
+    <string name="job_result_dups">%1$s نسخهٔ تکراری حذف شد (تا ۳۰ روز قابل برگرداندن)</string>
+    <string name="safety_hint">اطلاعات قبلی نسخه‌هایی که بازیابی جایگزین کرد؛ پاک نشده و قابل برگرداندن است.</string>
 </resources>

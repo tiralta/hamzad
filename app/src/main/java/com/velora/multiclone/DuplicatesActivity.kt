@@ -24,14 +24,14 @@ import java.util.Locale
  * merge or a «جایگزینی» restore moved aside).
  */
 class DuplicatesActivity : HzScreen() {
-    override val titleRes = R.string.dup_menu
+    // 0.2.47 (owner): only «نسخه‌های کنار گذاشته‌شده» with «برگرداندن»; the pair list / merge tool is not shown
+    override val titleRes = R.string.safety_title
     @Volatile private var busy = false
 
     override fun build() {
-        note(getString(R.string.dup_note))
         val wait = panel(12).also { it.addView(text(getString(R.string.dup_loading), 14f, color = dim)) }
         Thread({
-            val r = runCatching { BackupService.findDuplicates(applicationContext) to BackupService.listSafety() }
+            val r = runCatching { emptyList<BackupService.DupPair>() to BackupService.listSafety() }
             r.exceptionOrNull()?.let { CrashLog.record("duplicates list", it) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -46,7 +46,6 @@ class DuplicatesActivity : HzScreen() {
         if (at <= 0) "—" else PersianDigits.toPersian(SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(at)))
 
     private fun show(pairs: List<BackupService.DupPair>, aside: List<RestoreSafety.Stamp>) {
-        if (pairs.isEmpty()) panel(12).addView(text(getString(R.string.dup_none), 15f, color = dim))
         for (p in pairs) {
             val box = panel(12)
             val tag = getString(if (p.sure) R.string.dup_sure else R.string.dup_guess)
@@ -60,7 +59,7 @@ class DuplicatesActivity : HzScreen() {
             box.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         }
         // what a merge or a «جایگزینی» restore moved aside (never deleted), with «برگرداندن»
-        section(getString(R.string.safety_title))
+        note(getString(R.string.safety_hint))
         val list = aside.flatMap { s -> s.entries.map { s to it } }
         if (list.isEmpty()) { note(getString(R.string.safety_empty)); return }
         val box = panel(10)

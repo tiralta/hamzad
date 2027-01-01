@@ -227,8 +227,9 @@ class AdvancedSettingsActivity : HzScreen() {
         row(b, gold(R.drawable.hz_ic_delete), getString(R.string.trash_menu), getString(R.string.settings_trash_hint)) {
             startActivity(Intent(this, DeletedClonesActivity::class.java))
         }
-        // 0.2.46 (owner: a restore into a phone that had the copies made a second copy of each)
-        row(b, gold(R.drawable.hz_ic_cube), getString(R.string.dup_menu), getString(R.string.dup_hint)) {
+        // 0.2.47 (owner): the «ادغام نسخه‌های تکراری» tool is gone (a restore fills existing copies and
+        // clears its duplicates by itself); what a restore moved aside stays reachable, with «برگرداندن»
+        row(b, gold(R.drawable.hz_ic_cube), getString(R.string.safety_title), getString(R.string.safety_hint)) {
             startActivity(Intent(this, DuplicatesActivity::class.java))
         }
 

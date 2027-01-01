@@ -6,6 +6,7 @@ import com.velora.multiclone.CrashLog
 import com.velora.multiclone.core.backup.BackupArchive
 import com.velora.multiclone.core.backup.BackupCrypto
 import com.velora.multiclone.core.backup.BackupManifest
+import com.velora.multiclone.core.backup.BackupPlanner
 import com.velora.multiclone.core.backup.PasswordKey
 import com.velora.multiclone.core.backup.SafeBackup
 import com.velora.multiclone.core.backup.SafeSync
@@ -212,14 +213,26 @@ object SafeBackupService {
         val clones = BackupService.listClones(c)
         val existing = clones.groupBy { it.packageName }.mapValues { e -> e.value.mapTo(HashSet()) { it.slot } }
         val installed = manifest.clones.map { it.packageName }.filter { phoneHas(c, it) }.toSet()
-        val plan = SafeBackup.plan(manifest.clones, manifest.clones.map { it.key }.toSet(), existing, installed)
-        val slots = plan.steps.associate { it.entry.key to it.targetSlot }
         val matches = runCatching { matchesFor(manifest, clones) }
             .onFailure { CrashLog.record("restore match", it) }.getOrDefault(emptyMap())
+        // 0.2.47: free slots are planned only for the copies that are NOT already on the phone (a matched
+        // copy goes into its copy and needs no slot); the matched ones get a spare new slot after those
+        // (debug / smoke «new» only, the screen no longer offers it)
+        val unmatched = manifest.clones.map { it.key }.filter { it !in matches }.toSet()
+        val plan = SafeBackup.plan(manifest.clones, unmatched, existing, installed)
+        val slots = plan.steps.associate { it.entry.key to it.targetSlot }
+        val taken = HashMap<String, Set<Int>>()
+        for ((pkg, s) in existing) taken[pkg] = s
+        for (st in plan.steps) taken[st.entry.packageName] = (taken[st.entry.packageName] ?: emptySet()) + st.targetSlot
+        val spare = runCatching {
+            BackupPlanner.steps(BackupPlanner.plan(manifest.clones.filter { it.key in matches }, taken, installed).map {
+                if (it.action == BackupPlanner.Action.RESTORE) it.copy(action = BackupPlanner.Action.CONFLICT) else it
+            }, taken, BackupPlanner.ConflictChoice.AS_NEW_COPY).associate { it.entry.key to it.targetSlot }
+        }.getOrDefault(emptyMap())
         return manifest.clones.map { e ->
             val m = matches[e.key]
             com.velora.multiclone.core.backup.RestoreJob.Companion.Entry(e.key, e.packageName, displayName(e), e.bytes,
-                slots[e.key] ?: -1, e.packageName !in installed, matchSlot = m?.slot ?: -1, matchHow = m?.how)
+                (if (m != null) spare[e.key] else slots[e.key]) ?: -1, e.packageName !in installed, matchSlot = m?.slot ?: -1, matchHow = m?.how)
         }
     }
 

@@ -522,6 +522,23 @@ object SafeRestoreRunner {
                 }
             }
             driveStop.set(true)
+            // 0.2.47 (owner): duplicates an earlier restore made of the copies just filled go to
+            // «کلون‌های حذف‌شده» by themselves (30 days, restorable); once per job (a restart skips it)
+            if (j.dupsRemoved == null) {
+                val filled = synchronized(lock) {
+                    j.items.filter { it.state == RestoreJob.State.DONE && it.replace && it.matched && it.targetSlot == it.matchSlot }
+                        .groupBy { it.packageName }.mapValues { e -> e.value.map { it.targetSlot }.toSet() }
+                }
+                val touched = synchronized(lock) {
+                    j.items.filter { it.selected && !it.appMissing }.groupBy { it.packageName }
+                        .mapValues { e -> e.value.flatMap { listOf(it.targetSlot, it.matchSlot) }.filter { it >= 0 }.toSet() }
+                }
+                val removed = if (CloneOrigin.debugLikeOld) emptyList() else runCatching {
+                    SafeBackupService.exclusive { BackupService.autoDedupe(c, j.id, filled, touched) }
+                }.onFailure { CrashLog.record("safe restore auto dedupe", it) }.getOrDefault(emptyList())
+                synchronized(lock) { j.dupsRemoved = removed; save(c) }
+                if (removed.isNotEmpty()) Log.i(TAG, "duplicates moved to the trash: $removed")
+            }
             synchronized(lock) { j.finish(System.currentTimeMillis()); save(c) }
             Log.i(TAG, "finished done=${j.doneCopies} failed=${j.count(RestoreJob.State.FAILED)} cancelled=${j.count(RestoreJob.State.CANCELLED)}")
             runCatching { reportResult(c, j, manifest, filesFound, retried) }.onFailure { CrashLog.record("safe restore result report", it) }
@@ -557,6 +574,8 @@ object SafeRestoreRunner {
         // restore into the first one's report)
         val tag = j.id.filter { it.isLetterOrDigit() }.takeLast(6).map { ch -> 'g' + (maxOf(0, Character.digit(ch, 36)) % 20) }.joinToString("")
         sb.append("restore $tag finished: done=${j.doneCopies}/${j.items.size} notRestored=$notDone emptyAfterCommit=$lowData")
+        sb.append(" duplicatesToTrash=").append(j.dupsRemoved?.size ?: 0)
+        j.dupsRemoved?.takeIf { it.isNotEmpty() }?.let { sb.append(" [").append(it.joinToString(",")).append("]") }
         sb.append("\nsource=${if (j.fromDrive) "drive:" + j.keyKind else "file"} backupApp=${m?.appVersionName}(${m?.appVersionCode}) backupKind=${m?.kind} format=${m?.formatVersion} layout=${m?.homeLayout != null}")
         for (i in j.items.sortedBy { it.archiveIndex }) {
             val e = m?.clones?.firstOrNull { it.key == i.key }
