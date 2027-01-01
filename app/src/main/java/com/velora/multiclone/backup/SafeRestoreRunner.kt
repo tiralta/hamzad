@@ -378,6 +378,29 @@ object SafeRestoreRunner {
         return BackupArchive.Reader(BufferedInputStream(input, 256 * 1024)).also { if (manifest == null) manifest = it.manifest }
     }
 
+    /**
+     * 0.2.47: reads the whole backup once (Drive: as it downloads) and throws when any encrypted chunk
+     * fails its authentication, the file is cut short, or a zip entry's CRC does not match. Writes nothing.
+     */
+    private fun verifyWhole(c: Context, spec: BackupCrypto.KeySpec) {
+        val raw: java.io.InputStream = if (job?.fromDrive == true && !driveComplete)
+            DriveRestore.GrowingFileInput(backupFile(c), { driveComplete }, { driveFailure })
+        else FileInputStream(backupFile(c))
+        BackupCrypto.decrypt(BufferedInputStream(raw, 256 * 1024)) { spec }.use { plain ->
+            val zip = java.util.zip.ZipInputStream(BufferedInputStream(plain, 256 * 1024))
+            val buf = ByteArray(64 * 1024)
+            var entries = 0
+            while (zip.nextEntry != null) {
+                entries++
+                while (zip.read(buf) >= 0) Unit
+                if (job?.items?.all { it.state == RestoreJob.State.CANCELLED || !it.state.active } == true) throw InterruptedException("cancelled")
+            }
+            if (entries == 0) throw BackupCrypto.CorruptBackup("no entries")
+            // the rest of the encrypted stream (its last chunk / end mark) must check out too
+            while (plain.read(buf) >= 0) Unit
+        }
+    }
+
     private fun work(c: Context) {
         val pm = c.getSystemService(Context.POWER_SERVICE) as PowerManager
         val wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "hamzad:safe-restore").apply { setReferenceCounted(false) }
@@ -400,7 +423,24 @@ object SafeRestoreRunner {
             } else {
                 if (manifest == null) runCatching { openReader(c, d).close() }.onFailure { CrashLog.record("safe restore open", it) }
                 val m = manifest
+                // 0.2.47 (owner: a tampered file must be refused the same way every time): before the
+                // first copy is committed, the WHOLE file is read once and every encrypted chunk (and
+                // every zip entry's CRC) must check out; one bad chunk anywhere and nothing is restored.
+                // Until 0.2.46 only the copy holding the bad chunk failed (restore-proof A4: 1 of 2).
+                val damaged = if (m == null || j.items.any { it.state == RestoreJob.State.DONE || it.state == RestoreJob.State.COMMITTING }) null
+                    else runCatching { verifyWhole(c, d) }.exceptionOrNull()?.also { Log.w(TAG, "backup file refused before any copy: $it") }
                 if (m == null) synchronized(lock) { j.items.filter { it.state.active }.forEach { j.markFailed(it, "open") }; save(c) }
+                else if (damaged != null) {
+                    val why = when {
+                        damaged is InterruptedException -> "cancelled"
+                        j.fromDrive && driveFailure != null -> if (driveFailure?.message == "drive_consent") "drive_consent" else "drive"
+                        BackupCrypto.isWrongKey(damaged) -> "key"
+                        else -> "damaged"
+                    }
+                    if (why != "drive" && why != "drive_consent" && why != "cancelled") CrashLog.record("safe restore file refused", damaged)
+                    synchronized(lock) { j.items.filter { it.state.active }.forEach { j.markFailed(it, why) }; save(c) }
+                    changed(c, force = true)
+                }
                 else while (true) {
                     var commitOnly = false
                     val item = synchronized(lock) {

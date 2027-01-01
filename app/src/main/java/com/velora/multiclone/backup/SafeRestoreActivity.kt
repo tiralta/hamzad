@@ -334,6 +334,7 @@ class SafeRestoreActivity : AppCompatActivity() {
     private fun errorText(e: String) = when (e) {
         "no_slot" -> getString(R.string.job_state_no_slot)
         "key", "open" -> getString(R.string.job_err_open)
+        "damaged" -> getString(R.string.job_err_damaged)
         "drive" -> getString(R.string.job_err_drive)
         "drive_consent" -> getString(R.string.job_err_drive_consent)
         else -> e.take(80)

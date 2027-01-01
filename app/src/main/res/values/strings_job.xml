@@ -81,4 +81,5 @@
     <string name="match_info">نسخه‌های موجود با اطلاعات پشتیبان جایگزین می‌شن</string>
     <string name="job_result_dups">%1$s نسخهٔ تکراری حذف شد (تا ۳۰ روز قابل برگرداندن)</string>
     <string name="safety_hint">اطلاعات قبلی نسخه‌هایی که بازیابی جایگزین کرد؛ پاک نشده و قابل برگرداندن است.</string>
+    <string name="job_err_damaged">فایل پشتیبان آسیب دیده یا دست‌کاری شده؛ هیچ نسخه‌ای از آن بازیابی نشد</string>
 </resources>

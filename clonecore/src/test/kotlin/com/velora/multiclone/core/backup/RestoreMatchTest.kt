@@ -112,9 +112,11 @@ class RestoreMatchTest {
         assertTrue(AutoDedupe.plan("now", mapOf("a" to emptySet()), emptyMap(), copies).isEmpty())
         // a copy this restore itself made is never removed
         assertTrue(AutoDedupe.plan("now", mapOf("a" to setOf(0)), mapOf("a" to setOf(0, 2, 3)), copies).none { it.copy.slot in setOf(2, 3) })
-        // names: «Work» filled, «Work (2)» from an earlier restore goes
+        // a name alone is never enough: «Work» filled, «Work (2)» from an earlier restore with another identity is kept
         val n = AutoDedupe.plan("now", mapOf("a" to setOf(7)), mapOf("a" to setOf(7)), copies + c(7, "Work", at = 100, job = "now", id = "I7"))
-        assertTrue(n.any { it.copy.slot == 6 && it.why == "name" })
+        assertTrue(n.isEmpty())
+        // a user-made copy with the SAME identity (cannot normally happen) is still never removed: no restore mark
+        assertTrue(AutoDedupe.plan("now", mapOf("a" to setOf(0)), mapOf("a" to setOf(0)), listOf(copies[0], c(9, id = "I0", src = setOf("b:old/a@0")))).isEmpty())
     }
 
     @Test fun draftDefaultsToReplaceAndCanMakeNew() {

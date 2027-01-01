@@ -143,9 +143,10 @@ object RestoreMatch {
  *
  * A candidate is a copy of an app this restore filled (at least one copy DONE into an existing copy),
  * that this restore did not touch, and that a restore made (a restore mark of another restore). It is
- * a duplicate of a copy this restore filled when they share a source id, the same device identity
- * (ANDROID_ID carried from one backup entry), or the same non-empty name (counter ignored:
- * «X» / «X (2)»). A copy never restored (made by the user) is never removed.
+ * a duplicate of a copy this restore filled ONLY with a definite marker: a shared source id, or the
+ * same device identity (ANDROID_ID carried from one backup entry). Names and times are never enough
+ * (owner 1 Jan 2027 18:13: nothing may be deleted by mistake). A copy never restored (made by the
+ * user, e.g. a second copy with its own data) is never removed; an uncertain copy is left untouched.
  */
 object AutoDedupe {
     data class Copy(
@@ -182,7 +183,7 @@ object AutoDedupe {
                     why = when {
                         c.sources.isNotEmpty() && c.sources.any { it in r.sources } -> "source"
                         c.identity != null && c.identity == r.identity -> "identity"
-                        c.customName != null && r.customName != null && RestoreMatch.baseName(c.customName) == RestoreMatch.baseName(r.customName) -> "name"
+                        // 0.2.47 (owner 18:13): a name or a time alone is never enough
                         else -> null
                     }
                     if (why != null) { of = r.slot; break }

@@ -278,7 +278,7 @@ class RestoreJob(
 
     companion object {
         /** Failure reasons that a second try cannot change (no key, file unreadable, Drive gone, no slot). */
-        private val FINAL_ERRORS = setOf("key", "open", "missing", "drive", "drive_consent", "no_slot")
+        private val FINAL_ERRORS = setOf("key", "open", "missing", "drive", "drive_consent", "no_slot", "damaged", "cancelled")
         fun retryable(error: String?): Boolean = error != null && error !in FINAL_ERRORS
 
         const val KEY_PASSWORD = "password"
