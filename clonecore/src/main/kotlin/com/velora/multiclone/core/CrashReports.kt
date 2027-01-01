@@ -175,6 +175,15 @@ object CrashReports {
     private val LONG_HEX = Regex("""\b[0-9a-fA-F]{16,}\b""")
     private val ACCOUNT = Regex("""(Account\s*\{\s*name=)[^,}]*""")
     private val NAME_KV = Regex("""\b(accountName|account_name|authAccount|userName|username|user|email|phone|password|token)=([^\s,;&}]+)""", RegexOption.IGNORE_CASE)
+    // 0.2.49 (audit, privacy): secrets the rules above missed. Manual reports carry 6 min of the
+    // copies' own log lines, and apps log auth headers, OAuth/JWT tokens and cookies.
+    private val AUTH_HEADER = Regex("""(?i)\b(authorization|proxy-authorization|cookie|set-cookie|x-goog-api-key|x-api-key)(\s*[:=]\s*)[^\n]+""")
+    private val AUTH_SCHEME = Regex("""(?i)\b(Bearer|Basic|OAuth|GoogleLogin\s+auth=?)\s+[A-Za-z0-9._~+/=\-]{8,}""")
+    private val SECRET_KV = Regex("""(?i)([A-Za-z0-9_.\-]*(?:token|secret|password|passwd|pwd|passphrase|cookie|session(?:_?id)?|sid|api_?key|auth|authcode|otp|pin))(\"?\s*[=:]\s*\"?)([^\s,;&}\"]+)""")
+    private val JWT = Regex("""\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*""")
+    private val KNOWN_TOKEN = Regex("""\b(?:ya29\.[A-Za-z0-9._\-]+|1//[A-Za-z0-9_\-]{20,}|AIza[0-9A-Za-z_\-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|oauth2rt_[A-Za-z0-9._\-]+|aas_et/[A-Za-z0-9._\-]+)""")
+    /** A long random-looking run (letters AND digits, 40+ chars) that is not a mangled C++ name. */
+    private val RANDOM_RUN = Regex("""(?<![A-Za-z0-9_+/=\-])(?!_Z)(?=[A-Za-z0-9_+/\-]*[0-9])(?=[A-Za-z0-9_+/\-]*[a-z])(?=[A-Za-z0-9_+/\-]*[A-Z])[A-Za-z0-9_+/\-]{40,}={0,2}""")
     private val SHARED = Regex("""(/(?:storage/emulated/\d+|sdcard|storage/[0-9A-F]{4}-[0-9A-F]{4}))/[^\s:'")\]]+""")
 
     /**
@@ -185,6 +194,12 @@ object CrashReports {
      */
     fun redact(text: String): String {
         var s = text
+        s = AUTH_HEADER.replace(s) { it.groupValues[1] + it.groupValues[2] + "[redacted]" }
+        s = AUTH_SCHEME.replace(s) { it.groupValues[1] + " [redacted]" }
+        s = JWT.replace(s, "[token]")
+        s = KNOWN_TOKEN.replace(s, "[token]")
+        s = SECRET_KV.replace(s) { it.groupValues[1] + it.groupValues[2] + "[redacted]" }
+        s = RANDOM_RUN.replace(s, "[secret]")
         s = ACCOUNT.replace(s) { it.groupValues[1] + "[account]" }
         s = EMAIL.replace(s, "[email]")
         s = URL.replace(s) { "${it.groupValues[1]}://${it.groupValues[2]}/[…]" }

@@ -133,3 +133,21 @@ object SafeBackup {
     fun autoReady(hasKey: Boolean, hasFolder: Boolean, hasDrive: Boolean, cloneCount: Int): Boolean =
         hasKey && (hasFolder || hasDrive) && cloneCount > 0
 }
+
+/**
+ * 0.2.49 (audit): which files of Hamzad's «safe-tmp» cache folder a sweep may delete. A sweep runs
+ * after every automatic / manual backup; before 0.2.49 it deleted every file there, including a
+ * backup the user had just downloaded or picked for «بازیابی» and was still typing the key for
+ * (the restore then failed), and a backup another thread was writing. Now: leftovers of backups
+ * («safe-…», the caller holds the backup lock so none is being written), and downloaded / picked
+ * files only once they are older than [STALE_MS] (a restore moves its file out within minutes).
+ */
+object TempSweep {
+    const val STALE_MS = 6L * 60 * 60 * 1000
+
+    fun shouldDelete(name: String, ageMs: Long): Boolean = when {
+        name.startsWith("safe-") -> true
+        name.startsWith("restore-") || name.startsWith("picked-") -> ageMs >= STALE_MS
+        else -> ageMs >= STALE_MS
+    }
+}

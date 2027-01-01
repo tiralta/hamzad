@@ -106,6 +106,18 @@ class CrashReportsTest {
             "open /storage/emulated/0/Download/Ali passport.pdf: ENOENT" to "open /storage/emulated/0/[file] passport.pdf: ENOENT",
             "open /sdcard/DCIM/IMG_1.jpg failed" to "open /sdcard/[file] failed",
             "username=ali.r password=hunter2" to "username=[redacted] password=[redacted]",
+            // 0.2.49 audit: secrets in copies' log lines
+            "Authorization: Bearer ya29.a0AfH6SMBx-abc_DEF123" to "Authorization: [redacted]",
+            "sending Bearer abcdefgh12345678 now" to "sending Bearer [redacted] now",
+            "access_token=ya29.a0AfH6SMBx refresh_token=1//0gAbCdEf" to "access_token=[redacted] refresh_token=[redacted]",
+            "{\"authToken\":\"s3cr3tValue\",\"ok\":true}" to "{\"authToken\":\"[redacted]\",\"ok\":true}",
+            "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NSJ9.abcDEF_123 end" to "jwt [token] end",
+            "key AIzaSyA1b2C3d4E5f6G7h8I9j0KlMnOpQrStUvW end" to "key [token] end",
+            "tok ghp_ABCdef1234567890ABCdef1234567890 end" to "tok [token] end",
+            "Cookie: SID=abc; HSID=def" to "Cookie: [redacted]",
+            "blob Zm9vYmFyQmF6MTIzNDU2Nzg5MGFiY2RlZmdoaWprbG1ub3A= x" to "blob [secret] x",
+            "#00 pc 0004e7c8  libart.so (_ZN3art9ArtMethod14GetOatQuickCodeEPNS_11ClassLinkerEv+12)" to "#00 pc 0004e7c8  libart.so (_ZN3art9ArtMethod14GetOatQuickCodeEPNS_11ClassLinkerEv+12)",
+            "\tat com.velora.multiclone.backup.SafeRestoreRunner.verifyWhole(SafeRestoreRunner.kt:536)" to "\tat com.velora.multiclone.backup.SafeRestoreRunner.verifyWhole(SafeRestoreRunner.kt:536)",
             // stack frames, line numbers, pids, versions stay
             "\tat a.B.c(B.java:756)" to "\tat a.B.c(B.java:756)",
             "process=com.whatsapp:p3 pid=12345 uid=10234" to "process=com.whatsapp:p3 pid=12345 uid=10234",

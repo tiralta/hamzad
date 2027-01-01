@@ -85,14 +85,30 @@ public class BroadcastManager implements PackageMonitor {
                 List<BPackage.ActivityIntentInfo> intents = receiver.intents;
                 for (BPackage.ActivityIntentInfo intent : intents) {
                     ProxyBroadcastReceiver proxyBroadcastReceiver = new ProxyBroadcastReceiver();
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        BlackBoxCore.getContext().registerReceiver(proxyBroadcastReceiver, intent.intentFilter, Context.RECEIVER_EXPORTED);
-                    }else{
-                        BlackBoxCore.getContext().registerReceiver(proxyBroadcastReceiver, intent.intentFilter);
-                    }
+                    // 0.2.49 (audit, security): these receivers only act on the engine's own
+                    // shadow broadcasts (extra "_B_|_target_", sent by copies = Hamzad's uid, see
+                    // BActivityManagerService.sendBroadcast). Registered EXPORTED, any app on the
+                    // phone could put a forged target intent into every copy's receivers. Now only
+                    // Hamzad's uid (and the system) can reach them: NOT_EXPORTED on API 33+, and a
+                    // signature permission only Hamzad holds on every version.
+                    registerEngineReceiver(BlackBoxCore.getContext(), proxyBroadcastReceiver, intent.intentFilter);
                     addReceiver(bPackage.packageName, proxyBroadcastReceiver);
                 }
             }
+        }
+    }
+
+    /** Permission (protectionLevel signature, declared by Bcore) a sender must hold. */
+    public static String enginePermission(Context context) {
+        return context.getPackageName() + ".permission.ENGINE_BROADCAST";
+    }
+
+    static void registerEngineReceiver(Context context, BroadcastReceiver receiver, android.content.IntentFilter filter) {
+        String permission = enginePermission(context);
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.registerReceiver(receiver, filter, permission, null, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            context.registerReceiver(receiver, filter, permission, null);
         }
     }
 

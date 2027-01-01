@@ -25,7 +25,9 @@ public class ProxyContentProvider extends ContentProvider {
     @Override
     public Bundle call(@NonNull String method, @Nullable String arg, @Nullable Bundle extras) {
         if (method.equals("_Black_|_init_process_")) {
-            assert extras != null;
+            // 0.2.49 (audit, security): only Hamzad's own uid reaches this (exported="false");
+            // no Binder.getCallingUid check here, copies hook it (native uid table).
+            if (extras == null) return null;
             extras.setClassLoader(AppConfig.class.getClassLoader());
             AppConfig appConfig = extras.getParcelable(AppConfig.KEY);
             BlackBoxCore.currentActivityThread().initProcess(appConfig);

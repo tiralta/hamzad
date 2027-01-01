@@ -35,8 +35,16 @@ object SafeBackupService {
 
     private fun tempDir(c: Context) = File(c.cacheDir, "safe-tmp").apply { mkdirs() }
 
-    fun cleanTemp(c: Context) {
-        tempDir(c).listFiles()?.forEach { it.delete() } // our own cache files only
+    /**
+     * 0.2.49 (audit): under the backup lock (no backup is writing its «safe-» file then), and a backup
+     * the user downloaded / picked for «بازیابی» stays until it is stale ([TempSweep]); before, the sweep
+     * after any automatic backup deleted it while the user was typing the key.
+     */
+    fun cleanTemp(c: Context) = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        tempDir(c).listFiles()?.forEach { f -> // our own cache files only
+            if (com.velora.multiclone.core.backup.TempSweep.shouldDelete(f.name, now - f.lastModified())) f.delete()
+        }
     }
 
     /** The phone folder (picked SAF folder, or the debug test directory), when set up. */
